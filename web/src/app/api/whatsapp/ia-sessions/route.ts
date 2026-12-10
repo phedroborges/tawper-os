@@ -25,6 +25,7 @@ import {
   saveLearnedRules,
 } from "@/server/ai/whatsapp/learned-rules";
 import { jsonAuthError, withSession } from "@/server/auth/http";
+import { getStevoStatusCached } from "@/server/integrations/stevo-proof/client";
 
 export const dynamic = "force-dynamic";
 
@@ -703,8 +704,14 @@ export async function GET(request: Request) {
       });
     }
 
+    // null = não deu para consultar a Stevo; a tela não afirma nada nesse caso.
+    const whatsappConnected = await getStevoStatusCached()
+      .then((status) => (status.configured ? status.loggedIn : null))
+      .catch(() => null);
+
     const payload = {
       live: true,
+      whatsappConnected,
       sessions: blocks,
       allowlist,
       externalCallers,

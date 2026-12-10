@@ -159,7 +159,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
   );
   const [learnedRules, setLearnedRules] = useState<LearnedRule[]>(() => DEFAULT_LEARNED_RULES);
 
-  const [isLive, setIsLive] = useState(false);
+  const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(false);
   const [mainTab, setMainTab] = useState<MainTab>(initialTab);
@@ -189,15 +189,15 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
       }
       setLoadError("");
       const json = (await res.json()) as {
-        live?: boolean;
+        whatsappConnected?: boolean | null;
         sessions?: IaSessionBlock[];
         allowlist?: AllowlistMember[];
         externalCallers?: ExternalCallerBlock[];
         learnedRules?: LearnedRule[];
       };
+      setWhatsappConnected(json.whatsappConnected ?? null);
       if (Array.isArray(json.sessions)) {
         setSessions(json.sessions);
-        setIsLive(Boolean(json.live));
       }
       if (Array.isArray(json.allowlist)) {
         setAllowlist(json.allowlist);
@@ -468,9 +468,11 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
         subtitle="Acompanhe o que cada vendedor está tratando com a IA, clique no atendimento para ler a conversa completa e gerencie a lista de acesso e as regras do prompt."
         actions={
           <div className="flex items-center gap-2">
-            <Badge tone={isLive ? "green" : "ai"}>
-              {isLive ? "WhatsApp conectado" : "Auditoria ativa"}
-            </Badge>
+            {whatsappConnected !== null && (
+              <Badge tone={whatsappConnected ? "green" : "amber"}>
+                {whatsappConnected ? "WhatsApp conectado" : "WhatsApp desconectado"}
+              </Badge>
+            )}
             <Button
               variant="outline"
               size="sm"
