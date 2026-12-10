@@ -535,6 +535,22 @@ services:
         "log_min_messages=fatal" # prevents Realtime polling queries from appearing in logs
       ]
 
+  # Backup diário (ver backup.sh)
+  backup:
+    image: supabase/postgres:17.6.1.084
+    restart: unless-stopped
+    entrypoint: ["bash", "/backup.sh"]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_DIAS: "14"
+    volumes:
+      - ./backup.sh:/backup.sh:ro,z
+      - ./volumes/storage:/storage:ro,z
+      - db-backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
   vector:
     image: timberio/vector:0.53.0-alpine
     restart: unless-stopped
@@ -617,5 +633,6 @@ networks:
     external: true
 
 volumes:
+  db-backups:
   db-config:
   deno-cache:
