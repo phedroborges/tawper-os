@@ -52,6 +52,7 @@ import {
   type LearnedRule,
 } from "@/lib/ia-sessions";
 import { useStore } from "@/lib/store";
+import { isSupabaseEnabled } from "@/lib/supabase/browser";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 
@@ -139,11 +140,12 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
   const activities = useStore((s) => s.activities);
   const toast = useUI((s) => s.toast);
 
+  // Dados de demonstração só existem sem banco; com banco, a tela começa vazia.
   const [sessions, setSessions] = useState<IaSessionBlock[]>(() =>
-    buildDemoIaSessions({ users, companies, interactions, activities }),
+    isSupabaseEnabled ? [] : buildDemoIaSessions({ users, companies, interactions, activities }),
   );
   const [allowlist, setAllowlist] = useState<AllowlistMember[]>(() =>
-    users.map((u, idx) => ({
+    isSupabaseEnabled ? [] : users.map((u, idx) => ({
       phone: u.phone || `55349991${idx + 1}00${idx + 1}0`,
       name: u.name,
       role: u.role === "admin" ? "admin" : u.role === "gestor" ? "gestor" : "vendedor",
@@ -153,11 +155,12 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
     })),
   );
   const [externalCallers, setExternalCallers] = useState<ExternalCallerBlock[]>(() =>
-    buildDemoExternalCallers(companies),
+    isSupabaseEnabled ? [] : buildDemoExternalCallers(companies),
   );
   const [learnedRules, setLearnedRules] = useState<LearnedRule[]>(() => DEFAULT_LEARNED_RULES);
 
   const [isLive, setIsLive] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(false);
   const [mainTab, setMainTab] = useState<MainTab>(initialTab);
   const [filter, setFilter] = useState<FilterTab>("todos");
@@ -180,7 +183,11 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
   const fetchSessions = useCallback(async () => {
     try {
       const res = await fetch("/api/whatsapp/ia-sessions", { cache: "no-store" });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setLoadError("Não foi possível carregar os atendimentos. Toque em Atualizar para tentar de novo.");
+        return;
+      }
+      setLoadError("");
       const json = (await res.json()) as {
         live?: boolean;
         sessions?: IaSessionBlock[];
@@ -188,21 +195,21 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
         externalCallers?: ExternalCallerBlock[];
         learnedRules?: LearnedRule[];
       };
-      if (Array.isArray(json.sessions) && json.sessions.length > 0) {
+      if (Array.isArray(json.sessions)) {
         setSessions(json.sessions);
         setIsLive(Boolean(json.live));
       }
-      if (Array.isArray(json.allowlist) && json.allowlist.length > 0) {
+      if (Array.isArray(json.allowlist)) {
         setAllowlist(json.allowlist);
       }
       if (Array.isArray(json.externalCallers)) {
         setExternalCallers(json.externalCallers);
       }
-      if (Array.isArray(json.learnedRules) && json.learnedRules.length > 0) {
+      if (Array.isArray(json.learnedRules)) {
         setLearnedRules(json.learnedRules);
       }
     } catch {
-      // mantém dados atuais sem travar a interface
+      setLoadError("Sem conexão para carregar os atendimentos. Toque em Atualizar para tentar de novo.");
     } finally {
       setLoading(false);
     }
@@ -590,7 +597,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
             </span>
           </div>
           <div className="mt-1 text-[11.5px] text-muted">
-            Tempo médio {formatLatency(summary.avgLatencyMs)} · Fluidez {summary.fluencyScorePct}%
+            Tempo médio {formatLatency(summary.avgLatencyMs)} · Fluidez {sessions.length ? `${summary.fluencyScorePct}%` : "—"}
           </div>
         </button>
 
@@ -608,7 +615,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
           </div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-[24px] font-bold leading-none tabular-nums text-ink">
-              {summary.teamOrderQualityPct}%
+              {sessions.length ? `${summary.teamOrderQualityPct}%` : "—"}
             </span>
             <span className="text-[12px] text-muted">clareza dos pedidos</span>
           </div>
@@ -719,14 +726,24 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
       {/* =====================================================================
           ABA 1: ATENDIMENTOS DA EQUIPE (BLOCOS ENXUTOS -> CLIQUE ABRE A CONVERSA)
          ===================================================================== */}
+      {loadError && (
+        <p role="alert" className="text-[13px] text-red-500">
+          {loadError}
+        </p>
+      )}
+
       {mainTab === "equipe" && (
         <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
           {filteredSessions.length === 0 && (
             <Card className="lg:col-span-2">
               <Empty
                 icon={<Bot size={20} />}
-                title="Nenhum atendimento neste filtro"
-                text="Altere os filtros acima para visualizar os atendimentos da equipe."
+                title={sessions.length === 0 ? "Nenhum atendimento ainda" : "Nenhum atendimento neste filtro"}
+                text={
+                  sessions.length === 0
+                    ? "As conversas da equipe com a IA aparecem aqui."
+                    : "Altere os filtros acima para visualizar os atendimentos da equipe."
+                }
               />
             </Card>
           )}

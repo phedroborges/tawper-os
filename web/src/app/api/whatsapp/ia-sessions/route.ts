@@ -24,7 +24,7 @@ import {
   loadLearnedRules,
   saveLearnedRules,
 } from "@/server/ai/whatsapp/learned-rules";
-import { withSession } from "@/server/auth/http";
+import { jsonAuthError, withSession } from "@/server/auth/http";
 
 export const dynamic = "force-dynamic";
 
@@ -83,11 +83,7 @@ type ProfileRow = {
   id: string;
   full_name: string;
   short_name: string;
-  initials: string;
-  color: string;
-  role: string;
-  region: string;
-  whatsapp?: string | null;
+  phone_e164: string | null;
 };
 
 type CompanyRow = {
@@ -188,7 +184,7 @@ async function buildAllowlistSummary(
         (u.profileId ? profilesById.get(u.profileId) : undefined) ??
         allProfiles.find(
           (p) =>
-            (p.whatsapp && phoneKey(p.whatsapp) === phoneKey(u.phone)) ||
+            (p.phone_e164 && phoneKey(p.phone_e164) === phoneKey(u.phone)) ||
             p.full_name.toLowerCase() === u.name.toLowerCase() ||
             p.short_name.toLowerCase() === u.name.split(" ")[0]?.toLowerCase(),
         ) ??
@@ -214,13 +210,16 @@ async function buildAllowlistSummary(
     });
   }
 
+  // Com banco ligado, só aparece quem está cadastrado de verdade.
+  if (process.env.DATABASE_URL) return [];
+
   return seed.users.map((u, idx) => {
     const dbProfile = profilesById.get(u.id);
     const s = sessionBySeller.get(u.id);
     const role: "admin" | "gestor" | "vendedor" =
       u.role === "admin" ? "admin" : u.role === "gestor" ? "gestor" : "vendedor";
     return {
-      phone: dbProfile?.whatsapp ?? s?.phone ?? `+55 34 9991${idx + 1}-00${idx + 1}0`,
+      phone: dbProfile?.phone_e164 ?? s?.phone ?? `+55 34 9991${idx + 1}-00${idx + 1}0`,
       name: dbProfile?.full_name ?? u.name,
       role,
       profileId: u.id,
@@ -379,7 +378,7 @@ export async function GET(request: Request) {
         .limit(80),
       admin
         .from("profiles")
-        .select("id, full_name, short_name, initials, color, role, region, whatsapp")
+        .select("id, full_name, short_name, phone_e164")
         .eq("is_active", true),
       admin
         .from("companies")
@@ -578,7 +577,7 @@ export async function GET(request: Request) {
         sellerId: profile?.id ?? s.profile_id ?? s.sender_key,
         sellerName: profile?.full_name ?? s.sender_phone ?? "Vendedor WhatsApp",
         sellerShort: profile?.short_name ?? (s.sender_phone ? s.sender_phone.slice(-4) : "WA"),
-        phone: s.sender_phone ?? profile?.whatsapp ?? s.sender_key,
+        phone: s.sender_phone ?? profile?.phone_e164 ?? s.sender_key,
         status: s.status === "closed" ? "closed" : s.status === "expired" ? "expired" : "active",
         attendant:
           classification.level === "intervencao"
@@ -638,7 +637,7 @@ export async function GET(request: Request) {
         sellerId: profile.id,
         sellerName: profile.full_name,
         sellerShort: profile.short_name,
-        phone: profile.whatsapp ?? "App / WhatsApp",
+        phone: profile.phone_e164 ?? "App / WhatsApp",
         status: "active",
         attendant: "IA WhatsApp (Autônoma)",
         modelLabel: normalizeModelLabel(latestRun?.model),
@@ -660,19 +659,6 @@ export async function GET(request: Request) {
         evaluatorSummary: latestEvaluator,
         runs: sortedRuns.slice(0, 15),
         messages: synthesizedMessages.slice(-40),
-      });
-    }
-
-    if (blocks.length === 0) {
-      const demoSessions = buildDemoIaSessions(seed);
-      const allowlist = await buildAllowlistSummary(profilesById, demoSessions);
-      const externalCallers = buildDemoExternalCallers(seed.companies);
-      return NextResponse.json({
-        live: false,
-        sessions: demoSessions,
-        allowlist,
-        externalCallers,
-        learnedRules,
       });
     }
 
@@ -721,27 +707,17 @@ export async function GET(request: Request) {
       live: true,
       sessions: blocks,
       allowlist,
-      externalCallers:
-        externalCallers.length > 0
-          ? externalCallers
-          : buildDemoExternalCallers(seed.companies),
+      externalCallers,
       learnedRules,
     };
     cachedResponseData = payload;
     cachedResponseAt = Date.now();
     return NextResponse.json(payload);
-  } catch {
-    const learnedRules = await loadLearnedRules().catch(() => [] as LearnedRule[]);
-    const sessions = buildDemoIaSessions(seed);
-    const allowlist = await buildAllowlistSummary(new Map(), sessions);
-    const externalCallers = buildDemoExternalCallers(seed.companies);
-    return NextResponse.json({
-      live: false,
-      sessions,
-      allowlist,
-      externalCallers,
-      learnedRules,
-    });
+  } catch (error) {
+    const denied = jsonAuthError(error);
+    if (denied) return denied;
+    console.error("[ia-sessions] falha ao carregar", error);
+    return NextResponse.json({ error: "Não foi possível carregar os atendimentos." }, { status: 500 });
   }
 }
 
