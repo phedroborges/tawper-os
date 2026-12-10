@@ -5,6 +5,9 @@ set -euo pipefail
 
 sql() { PGPASSWORD="${POSTGRES_PASSWORD:?Rode dentro do contêiner db}" psql -X -At -v ON_ERROR_STOP=1 -h localhost -U supabase_admin -d postgres -c "$1"; }
 
+# A imagem do Supabase traz o openssl fora do PATH
+command -v openssl >/dev/null || PATH="$PATH:$(dirname "$(ls /nix/store/*-openssl-*-bin/bin/openssl | head -n1)")"
+
 D="$(sql 'show data_directory')"
 openssl req -new -x509 -days 3650 -nodes -subj /CN=tawper-db \
   -keyout "$D/server.key" -out "$D/server.crt" 2>/dev/null
