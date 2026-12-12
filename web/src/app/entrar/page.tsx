@@ -6,6 +6,10 @@ import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useStore } from "@/lib/store";
 
+// Login com Google desligado até o OAuth ser configurado no Supabase.
+// A rota /api/auth/google continua pronta; para ligar, defina NEXT_PUBLIC_TAWPER_GOOGLE_LOGIN=true.
+const GOOGLE_LOGIN_ENABLED = process.env.NEXT_PUBLIC_TAWPER_GOOGLE_LOGIN === "true";
+
 function GoogleIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" className="shrink-0">
@@ -133,6 +137,7 @@ function EnterForm() {
   }
 
   function handleGoogleLogin() {
+    if (!GOOGLE_LOGIN_ENABLED) return;
     setBusyGoogle(true);
     setError("");
     window.location.href = `/api/auth/google?next=${encodeURIComponent(next)}`;
@@ -281,19 +286,28 @@ function EnterForm() {
               Entrar no Tawper OS
             </h2>
             <p className="mt-2 text-[14px] leading-relaxed text-[#626b7d]">
-              Entre com sua conta Google corporativa ou utilize seu e-mail e senha cadastrados na equipe.
+              {GOOGLE_LOGIN_ENABLED
+                ? "Entre com sua conta Google corporativa ou utilize seu e-mail e senha cadastrados na equipe."
+                : "Entre com o e-mail e a senha cadastrados na equipe."}
             </p>
           </div>
 
           {/* Botão OAuth do Google */}
           <button
             type="button"
-            disabled={busy || busyGoogle}
+            disabled={!GOOGLE_LOGIN_ENABLED || busy || busyGoogle}
+            title={GOOGLE_LOGIN_ENABLED ? undefined : "Login com Google indisponível no momento"}
             onClick={handleGoogleLogin}
             className="flex h-11 w-full items-center justify-center gap-3 rounded-[8px] border border-[#dce0e8] bg-[#fff] px-4 text-[14px] font-bold text-[#141d35] shadow-2xs transition-all hover:border-[#29387f]/40 hover:bg-[#f5f5f2]/60 active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <GoogleIcon />
-            <span>{busyGoogle ? "Conectando ao Google…" : "Continuar com o Google"}</span>
+            <span>
+              {!GOOGLE_LOGIN_ENABLED
+                ? "Login com Google em breve"
+                : busyGoogle
+                  ? "Conectando ao Google…"
+                  : "Continuar com o Google"}
+            </span>
           </button>
 
           {/* Divisor */}

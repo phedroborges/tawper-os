@@ -11,7 +11,13 @@ export async function GET(request: Request) {
   const reqUrl = new URL(request.url);
   const rawNext = reqUrl.searchParams.get("next") || "/meu-dia";
   const next = rawNext.startsWith("/") ? rawNext : "/meu-dia";
-  const origin = reqUrl.origin;
+  // Atrás do proxy do EasyPanel, request.url chega como http://0.0.0.0:4100: use o endereço público.
+  const origin = (process.env.APP_PUBLIC_URL || "").replace(/\/$/, "") || reqUrl.origin;
+
+  if (process.env.NEXT_PUBLIC_TAWPER_GOOGLE_LOGIN !== "true") {
+    const msg = "Login com Google indisponível no momento. Entre com e-mail e senha.";
+    return NextResponse.redirect(`${origin}/entrar?next=${encodeURIComponent(next)}&oauth_error=${encodeURIComponent(msg)}`);
+  }
 
   try {
     const auth = getSupabaseAnon();
