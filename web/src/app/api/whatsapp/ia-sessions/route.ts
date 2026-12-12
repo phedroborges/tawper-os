@@ -16,7 +16,7 @@ import {
   type OrderQualityExample,
 } from "@/lib/ia-sessions";
 import { buildSeed } from "@/lib/seed";
-import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { whatsappAgentUsers } from "@/server/ai/whatsapp/config";
 import { evaluateSessionById } from "@/server/ai/whatsapp/evaluator";
 import {
@@ -109,6 +109,119 @@ type LiveMsgRow = {
   body: string;
   created_at: string;
 };
+
+// Linhas como estão no banco (migrations ai_multiagent_foundation, whatsapp_internal_agent_readonly e live).
+type Json = Record<string, unknown>;
+type DbSessionRow = { id: string; external_channel_user_id: string | null; profile_id: string | null; status: string | null; updated_at: string };
+type DbMessageRow = { id: string; session_id: string; direction: "in" | "out"; body: string; metadata: Json | null; created_at: string };
+type DbRunRow = {
+  id: string; agent_key: string; session_id: string | null; actor_profile_id: string | null; company_id: string | null;
+  input_summary: Json | null; output_summary: Json | null; model: string | null; status: string; latency_ms: number | null;
+  input_tokens: number | null; output_tokens: number | null; error_message: string | null; created_at: string; finished_at: string | null;
+};
+type DbStepRow = {
+  id: string; run_id: string; step_number: number; kind: string; tool_name: string | null; status: string;
+  request_summary: Json | null; response_summary: Json | null; duration_ms: number | null; error_message: string | null;
+};
+type DbLiveConvRow = { peer: string; last_message_at: string | null; unread: number | null };
+type DbLiveMsgRow = { id: string; peer: string; direction: "in" | "out"; body: string; contact_name: string | null; sent_at: string };
+
+function textOf(value: unknown) {
+  return typeof value === "string" ? value : "";
+}
+
+function sessionFromDb(row: DbSessionRow): SessionRow {
+  const sender = row.external_channel_user_id ?? row.id;
+  return {
+    id: row.id,
+    sender_key: sender,
+    sender_phone: row.external_channel_user_id,
+    profile_id: row.profile_id,
+    status: row.status,
+    last_message_at: row.updated_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function messageFromDb(row: DbMessageRow): MessageRow {
+  const metadata = row.metadata ?? {};
+  return {
+    id: row.id,
+    session_id: row.session_id,
+    direction: row.direction === "in" ? "inbound" : "outbound",
+    media_kind: metadata.audio === true || metadata.media_kind === "audio" ? "audio" : "text",
+    body_text: row.body,
+    raw_payload: metadata,
+    created_at: row.created_at,
+  };
+}
+
+const RUN_STATUS: Record<string, RunRow["status"]> = { completed: "completed", failed: "failed", cancelled: "blocked", waiting_approval: "blocked" };
+
+function runFromDb(row: DbRunRow): RunRow & { marcasDb: string[]; gravouDb: string[]; audioDb: boolean } {
+  const input = row.input_summary ?? {};
+  const output = row.output_summary ?? {};
+  const list = (value: unknown) => (Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : []);
+  const tokens = (row.input_tokens ?? 0) + (row.output_tokens ?? 0);
+  return {
+    id: row.id,
+    channel: row.agent_key === "whatsapp_agent" ? "whatsapp" : row.agent_key,
+    session_id: row.session_id,
+    actor_profile_id: row.actor_profile_id,
+    company_id: row.company_id,
+    question: textOf(input.pergunta) || textOf(input.question),
+    response_text: textOf(output.resposta) || textOf(output.response) || null,
+    model: row.model ?? "",
+    status: RUN_STATUS[row.status] ?? "running",
+    used_fallback: input.caminho === "fluxo_antigo",
+    latency_ms: row.latency_ms,
+    total_tokens: tokens || null,
+    error_message: row.error_message,
+    created_at: row.created_at,
+    finished_at: row.finished_at,
+    marcasDb: list(output.marcas),
+    gravouDb: list(output.gravou),
+    audioDb: input.audio === true,
+  };
+}
+
+function stepFromDb(row: DbStepRow): StepRow {
+  const name = row.tool_name ?? row.kind;
+  // A gravação no CRM é feita por ferramentas cujo nome indica escrita (registrar_, criar_, mover_ ...).
+  const writes = row.kind === "tool" && /^(registrar|criar|mover|atualizar|concluir|reagendar|adicionar|cancelar|colocar|confirmar|excluir|ganhar|perder|retomar|gravar)/.test(name);
+  return {
+    id: row.id,
+    run_id: row.run_id,
+    step_index: row.step_number,
+    tool_name: name,
+    tool_kind: writes ? "write" : "read",
+    status: row.status === "completed" ? "ok" : row.status === "skipped" ? "blocked" : "error",
+    request_summary: row.request_summary,
+    response_summary: row.response_summary,
+    latency_ms: row.duration_ms,
+    error_message: row.error_message,
+  };
+}
+
+function liveMsgFromDb(row: DbLiveMsgRow): LiveMsgRow & { contact_name: string | null } {
+  return { id: row.id, conversation_id: row.peer, direction: row.direction, body: row.body, created_at: row.sent_at, contact_name: row.contact_name };
+}
+
+function liveConvFromDb(row: DbLiveConvRow, messages: (LiveMsgRow & { contact_name: string | null })[]): LiveConvRow {
+  const named = messages.find((m) => m.conversation_id === row.peer && m.direction === "in" && m.contact_name);
+  return {
+    id: row.peer,
+    contact_name: named?.contact_name ?? null,
+    phone: row.peer.replace(/@.*$/, ""),
+    company_id: null,
+    last_message_at: row.last_message_at,
+    unread_count: row.unread,
+  };
+}
+
+function throwOnError(res: { error: { message: string } | null }) {
+  if (res.error) throw new Error(res.error.message);
+}
 
 function cleanDigits(value: string | null | undefined) {
   return String(value ?? "").replace(/\D/g, "");
@@ -360,21 +473,24 @@ export async function GET(request: Request) {
     ] = await Promise.all([
       loadLearnedRules().catch(() => [] as LearnedRule[]),
       admin
-        .from("ai_channel_sessions")
-        .select("id, sender_key, sender_phone, profile_id, status, last_message_at, updated_at")
+        .from("ai_agent_sessions")
+        .select("id, external_channel_user_id, profile_id, status, updated_at")
+        .eq("organization_id", TAWPER_ORG_ID)
         .eq("channel", "whatsapp")
-        .order("last_message_at", { ascending: false })
+        .order("updated_at", { ascending: false })
         .limit(40),
       admin
         .from("ai_channel_messages")
-        .select("id, session_id, direction, media_kind, body_text, raw_payload, created_at")
+        .select("id, session_id, direction, body, metadata, created_at")
+        .eq("organization_id", TAWPER_ORG_ID)
         .order("created_at", { ascending: false })
         .limit(160),
       admin
         .from("ai_agent_runs")
         .select(
-          "id, channel, session_id, actor_profile_id, company_id, question, response_text, model, status, used_fallback, latency_ms, total_tokens, error_message, created_at, finished_at",
+          "id, agent_key, session_id, actor_profile_id, company_id, input_summary, output_summary, model, status, latency_ms, input_tokens, output_tokens, error_message, created_at, finished_at",
         )
+        .eq("organization_id", TAWPER_ORG_ID)
         .order("created_at", { ascending: false })
         .limit(80),
       admin
@@ -384,21 +500,27 @@ export async function GET(request: Request) {
       admin
         .from("companies")
         .select("id, trade_name, legal_name")
-        .is("deleted_at", null)
-        .limit(150),
+        .eq("organization_id", TAWPER_ORG_ID)
+        .limit(2000),
       admin
         .from("whatsapp_live_conversations")
-        .select("id, contact_name, phone, company_id, last_message_at, unread_count")
+        .select("peer, last_message_at, unread")
         .order("last_message_at", { ascending: false })
         .limit(30),
       admin
         .from("whatsapp_live_messages")
-        .select("id, conversation_id, direction, body, created_at")
-        .order("created_at", { ascending: false })
+        .select("id, peer, direction, body, contact_name, sent_at")
+        .is("hidden_at", null)
+        .order("sent_at", { ascending: false })
         .limit(80),
     ]);
 
-    const rawRuns = ((runsRes.data ?? []) as RunRow[]).filter(
+    const loadError = [sessionsRes, messagesRes, runsRes, profilesRes, companiesRes, liveConvsRes, liveMsgsRes]
+      .map((res) => res.error)
+      .find(Boolean);
+    if (loadError) throw new Error(`consulta do Atendimento IA falhou: ${loadError.message}`);
+
+    const rawRuns = ((runsRes.data ?? []) as DbRunRow[]).map(runFromDb).filter(
       (r) => r.channel === "whatsapp" || r.channel === "web_assistant",
     );
     const runIds = rawRuns.map((r) => r.id);
@@ -411,12 +533,13 @@ export async function GET(request: Request) {
       const stepsRes = await admin
         .from("ai_agent_steps")
         .select(
-          "id, run_id, step_index, tool_name, tool_kind, status, request_summary, response_summary, latency_ms, error_message",
+          "id, run_id, step_number, kind, tool_name, status, request_summary, response_summary, duration_ms, error_message",
         )
         .in("run_id", runIds)
-        .order("step_index", { ascending: true });
+        .order("step_number", { ascending: true });
+      if (stepsRes.error) throw new Error(`consulta dos passos do agente falhou: ${stepsRes.error.message}`);
 
-      for (const row of (stepsRes.data ?? []) as StepRow[]) {
+      for (const row of ((stepsRes.data ?? []) as DbStepRow[]).map(stepFromDb)) {
         if (row.tool_name === "anotacao_interna") {
           const req = row.request_summary ?? {};
           const gravou = Array.isArray(req.gravou)
@@ -463,7 +586,7 @@ export async function GET(request: Request) {
     }
 
     const messagesBySession = new Map<string, IaMessageItem[]>();
-    for (const m of (messagesRes.data ?? []) as MessageRow[]) {
+    for (const m of ((messagesRes.data ?? []) as DbMessageRow[]).map(messageFromDb)) {
       const list = messagesBySession.get(m.session_id) ?? [];
       const payload = m.raw_payload ?? {};
       const gravou = Array.isArray(payload.gravou)
@@ -488,8 +611,8 @@ export async function GET(request: Request) {
 
     for (const r of rawRuns) {
       const steps = stepsByRun.get(r.id) ?? [];
-      const gravou = writesByRun.get(r.id) ?? [];
-      const marcas = [...(marksByRun.get(r.id) ?? [])];
+      const gravou = [...new Set([...(writesByRun.get(r.id) ?? []), ...r.gravouDb])];
+      const marcas = [...new Set([...(marksByRun.get(r.id) ?? []), ...r.marcasDb])];
       if (r.used_fallback && !marcas.includes("fluxo_antigo")) {
         marcas.push("fluxo_antigo");
       }
@@ -508,7 +631,7 @@ export async function GET(request: Request) {
         tokens: r.total_tokens ?? 0,
         pergunta: r.question,
         resposta: r.response_text ?? "",
-        audio: marcas.includes("audio"),
+        audio: r.audioDb || marcas.includes("audio"),
         companyId: r.company_id ?? undefined,
         companyName,
         gravou,
@@ -536,7 +659,7 @@ export async function GET(request: Request) {
       }
     }
 
-    const sessionRows = (sessionsRes.data ?? []) as SessionRow[];
+    const sessionRows = ((sessionsRes.data ?? []) as DbSessionRow[]).map(sessionFromDb);
     const blocks: IaSessionBlock[] = [];
     const coveredProfiles = new Set<string>();
 
@@ -670,13 +793,14 @@ export async function GET(request: Request) {
 
     const externalCallers: ExternalCallerBlock[] = [];
     const liveMsgsByConv = new Map<string, LiveMsgRow[]>();
-    for (const lm of (liveMsgsRes.data ?? []) as LiveMsgRow[]) {
+    const liveMsgRows = ((liveMsgsRes.data ?? []) as DbLiveMsgRow[]).map(liveMsgFromDb);
+    for (const lm of liveMsgRows) {
       const list = liveMsgsByConv.get(lm.conversation_id) ?? [];
       list.push(lm);
       liveMsgsByConv.set(lm.conversation_id, list);
     }
 
-    for (const lc of (liveConvsRes.data ?? []) as LiveConvRow[]) {
+    for (const lc of ((liveConvsRes.data ?? []) as DbLiveConvRow[]).map((row) => liveConvFromDb(row, liveMsgRows))) {
       const key = phoneKey(lc.phone);
       if (key && allowlistKeys.has(key)) continue;
       const msgs = (liveMsgsByConv.get(lc.id) ?? [])
@@ -866,12 +990,9 @@ export async function POST(req: Request) {
       if (latestRun?.id) {
         await admin
           .from("ai_agent_runs")
-          .update({
-            status: "completed",
-            used_fallback: false,
-            error_message: null,
-          })
-          .eq("id", latestRun.id);
+          .update({ status: "completed", error_message: null, error_code: null })
+          .eq("id", latestRun.id)
+          .then(throwOnError);
       }
     } else if (body.action === "flag") {
       const { data: latestRun } = await admin
@@ -888,12 +1009,16 @@ export async function POST(req: Request) {
           .update({
             error_message: `intervencao_gestor:${body.note?.trim() || "Revisar atendimento"}`,
           })
-          .eq("id", latestRun.id);
+          .eq("id", latestRun.id)
+          .then(throwOnError);
       }
     }
 
     return NextResponse.json({ ok: true });
-  } catch {
-    return NextResponse.json({ ok: true, mode: "fallback" });
+  } catch (error) {
+    const denied = jsonAuthError(error);
+    if (denied) return denied;
+    console.error("[ia-sessions] falha ao gravar", error);
+    return NextResponse.json({ ok: false, error: "Não foi possível gravar a ação no atendimento." }, { status: 500 });
   }
 }

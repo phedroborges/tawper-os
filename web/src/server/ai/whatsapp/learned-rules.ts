@@ -5,6 +5,7 @@ import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { supabaseOn } from "@/server/auth/team";
 
 const SETTING_KEY = "whatsapp_ia_learned_rules";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const memoryStore: { rules: LearnedRule[]; loadedAt: number } = {
   rules: [...DEFAULT_LEARNED_RULES],
@@ -12,7 +13,7 @@ const memoryStore: { rules: LearnedRule[]; loadedAt: number } = {
 };
 
 /**
- * Carrega as Regras Aprendidas (do banco via audit_log/settings ou fallback em memória).
+ * Carrega as Regras Aprendidas (do banco, em audit_events, ou do padrão em memória).
  * Usa cache curto (20s) para que o agente do WhatsApp injete as regras ativas sem custo de latência.
  */
 export async function loadLearnedRules(forceRefresh = false): Promise<LearnedRule[]> {
@@ -28,17 +29,20 @@ export async function loadLearnedRules(forceRefresh = false): Promise<LearnedRul
 
   try {
     const db = getSupabaseAdmin();
+    // Cada gravação é um evento novo (audit_events só aceita inclusão); vale o mais recente.
     const res = await db
-      .from("audit_logs")
-      .select("id, created_at, metadata")
+      .from("audit_events")
+      .select("id, occurred_at, metadata")
       .eq("organization_id", TAWPER_ORG_ID)
-      .eq("action", SETTING_KEY)
-      .order("created_at", { ascending: false })
+      .eq("entity_type", "ai_agent")
+      .eq("field", SETTING_KEY)
+      .order("occurred_at", { ascending: false })
       .limit(1);
 
+    if (res.error) console.warn("[ia] não leu as regras aprendidas", res.error.message);
     if (!res.error && res.data && res.data.length > 0) {
       const meta = res.data[0].metadata as { rules?: LearnedRule[] } | null;
-      if (meta && Array.isArray(meta.rules) && meta.rules.length > 0) {
+      if (meta && Array.isArray(meta.rules)) {
         memoryStore.rules = meta.rules;
         memoryStore.loadedAt = now;
         return memoryStore.rules;
@@ -57,19 +61,20 @@ export async function saveLearnedRules(rules: LearnedRule[], actorProfileId?: st
   memoryStore.loadedAt = Date.now();
 
   if (supabaseOn()) {
-    try {
-      const db = getSupabaseAdmin();
-      await db.from("audit_logs").insert({
-        organization_id: TAWPER_ORG_ID,
-        actor_profile_id: actorProfileId ?? null,
-        entity_type: "ai_agent",
-        action: SETTING_KEY,
-        summary: `Atualização de regras aprendidas da IA (${rules.filter((r) => r.active).length} ativas)`,
-        metadata: { rules },
-      });
-    } catch {
-      // Falha de persistência não bloqueia atualização em memória
-    }
+    const db = getSupabaseAdmin();
+    const ativas = rules.filter((r) => r.active).length;
+    const { error } = await db.from("audit_events").insert({
+      organization_id: TAWPER_ORG_ID,
+      actor_id: actorProfileId && UUID.test(actorProfileId) ? actorProfileId : null,
+      actor_type: actorProfileId ? "user" : "ai",
+      entity_type: "ai_agent",
+      entity_id: TAWPER_ORG_ID,
+      field: SETTING_KEY,
+      new_value: `Regras aprendidas da IA atualizadas (${ativas} ativas)`,
+      metadata: { rules },
+    });
+    // Mantém em memória para o agente seguir funcionando, mas avisa quem salvou que não ficou gravado.
+    if (error) throw new Error(`Não foi possível gravar as regras aprendidas: ${error.message}`);
   }
 
   return memoryStore.rules;
