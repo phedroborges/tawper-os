@@ -11,6 +11,7 @@ type SnapshotBody = {
   snapshot: Pick<DemoData, "companies" | "contacts" | "deals" | "activities" | "users" | "quotes" | "routes"> | null;
   actorMap?: Record<string, string> | null;
   config?: AppConfig;
+  sessionUserId?: string;
 };
 
 let snapshotRequest: Promise<SnapshotBody> | null = null;
@@ -34,6 +35,7 @@ export function SupabaseBridge() {
   if (typeof window !== "undefined") loadSnapshot();
   const hydrateCrm = useStore((s) => s.hydrateCrm);
   const setDbHealth = useUI((s) => s.setDbHealth);
+  const setSessionReady = useUI((s) => s.setSessionReady);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,22 +50,27 @@ export function SupabaseBridge() {
           });
           if (body.actorMap) setActorAliases(body.actorMap);
           const current = useStore.getState().currentUserId;
-          const mapped = current && body.actorMap ? body.actorMap[current] : undefined;
+          // O cookie de sessão manda: sem isso, ao recarregar a tela voltava ao usuário padrão (Murilo).
+          const mapped = body.sessionUserId ?? (current && body.actorMap ? body.actorMap[current] : undefined);
           if (mapped && mapped !== current) useStore.setState({ currentUserId: mapped });
           if (body.snapshot) hydrateCrm(body.snapshot);
           if (body.config) adoptConfig(body.config);
+          setSessionReady(true);
         } else {
           const reason = body.health?.reason === "missing_schema" ? "schema ainda não aplicado no projeto" : body.health?.detail ?? "falha";
           setDbHealth({ ok: false, label: reason });
+          setSessionReady(true);
         }
       })
       .catch((e: unknown) => {
-        if (!cancelled) setDbHealth({ ok: false, label: e instanceof Error ? e.message : "erro de rede" });
+        if (cancelled) return;
+        setDbHealth({ ok: false, label: e instanceof Error ? e.message : "erro de rede" });
+        setSessionReady(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [hydrateCrm, setDbHealth]);
+  }, [hydrateCrm, setDbHealth, setSessionReady]);
 
   return null;
 }

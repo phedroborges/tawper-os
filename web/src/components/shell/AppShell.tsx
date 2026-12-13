@@ -507,6 +507,8 @@ function Splash() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const mounted = useMounted();
+  // Com banco, espera saber quem está logado: senão as telas abrem com o usuário de demonstração (Murilo).
+  const sessionReady = useUI((s) => s.sessionReady) || process.env.NEXT_PUBLIC_TAWPER_USE_SUPABASE !== "true";
   const pathname = usePathname();
   const mobileNav = useUI((s) => s.mobileNav);
   const setMobileNav = useUI((s) => s.setMobileNav);
@@ -534,7 +536,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <SupabaseBridge />
       <CrmSync />
       <InboxUnreadSync />
-      {!mounted ? (
+      {!mounted || !sessionReady ? (
         <Splash />
       ) : (
         <div className="min-h-dvh bg-paper">

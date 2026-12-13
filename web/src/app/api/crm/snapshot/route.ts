@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    await withSession(request);
+    const session = await withSession(request);
     const body = await readCrmBootstrap();
     if (proofEnabled() && stevoConfigured()) {
       void getStevoStatusCached()
@@ -17,7 +17,8 @@ export async function GET(request: Request) {
         })
         .catch(() => undefined);
     }
-    return NextResponse.json(body);
+    // Quem está logado vem do cookie: a tela adota este usuário ao recarregar (o estado da tela fica só na memória).
+    return NextResponse.json({ ...body, sessionUserId: session.userId });
   } catch (e) {
     return jsonAuthError(e) ?? NextResponse.json({ error: e instanceof Error ? e.message : "Falha ao ler o CRM." }, { status: 500 });
   }

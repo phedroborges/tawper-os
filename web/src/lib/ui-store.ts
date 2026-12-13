@@ -45,6 +45,9 @@ interface UIState {
   activeConversation: string | null;
   setActiveConversation: (id: string | null) => void;
   dbHealth: { ok: boolean; label: string } | null;
+  /** Com banco: já se sabe quem está logado (cookie). Antes disso as telas não são montadas. */
+  sessionReady: boolean;
+  setSessionReady: (v: boolean) => void;
   setDbHealth: (v: { ok: boolean; label: string } | null) => void;
   conversasLoading: boolean;
   beginConversasLoad: () => void;
@@ -103,6 +106,8 @@ export const useUI = create<UIState>()((set, get) => ({
   activeConversation: null,
   setActiveConversation: (activeConversation) => set({ activeConversation }),
   dbHealth: null,
+  sessionReady: false,
+  setSessionReady: (sessionReady) => set({ sessionReady }),
   setDbHealth: (dbHealth) => set({ dbHealth }),
   conversasLoading: false,
   beginConversasLoad: () => set({ conversasLoading: true }),
