@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, Columns3, FileSpreadsheet, History, ListChecks, Target, UserRound, Users, Workflow } from "lucide-react";
+import { Bell, Columns3, FileSpreadsheet, History, Target, UserRound, Users, Workflow } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -19,7 +19,6 @@ const ITEMS: { href: string; label: string; icon: ReactNode; access: Access; gro
   { href: "/configuracoes/propostas", label: "Condições da proposta", icon: <FileSpreadsheet size={16} />, access: "admin", group: "Processo" },
   { href: "/configuracoes/equipe", label: "Equipe", icon: <Users size={16} />, access: "admin", group: "Sistema" },
   { href: "/configuracoes/auditoria", label: "Auditoria", icon: <History size={16} />, access: "gestor", group: "Sistema" },
-  { href: "/configuracoes/implementacao", label: "Implementação", icon: <ListChecks size={16} />, access: "admin", group: "Sistema" },
 ];
 
 /** Configurações: um menu só para conta, processo e sistema. Cada pessoa vê o que pode mexer. */
