@@ -265,7 +265,7 @@ function EnterForm() {
         {/* Topo mobile / Status de segurança */}
         <div className="flex items-center justify-between">
           <div className="lg:hidden">
-            <img src="/brand/tawper-logo.png" alt="Tawper" className="h-8 w-auto" />
+            <img src="/brand/tawper-logo.svg" alt="Tawper" className="h-8 w-auto" />
           </div>
           <div className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-[#dce0e8] bg-[#fff] px-3 py-1 text-[11.5px] font-bold text-[#29387f] shadow-2xs">
             <ShieldCheck size={13} className="text-[#e31c3f]" />
