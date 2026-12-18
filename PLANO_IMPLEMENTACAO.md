@@ -1495,3 +1495,5 @@ Ao concluir a Fase 0:
 3. mudar F0 para `CONCLUÍDA`;
 4. mudar F1 para `PRONTA PARA INICIAR`;
 5. adicionar uma linha no Registro de execução.
+
+| 18/12/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Claude | SM-2026-12-18-001: entrega da revisão 1.0 pedida por Phedro (reunião de 17/11 com o Murilo). Rotas com várias empresas e local real, cadastro mínimo de 8 itens com tarefa única, classes A/B/C e conta foco, lembrete dos vendedores desligado por padrão, importação de vendas com conferência, orçamento dos RCAs (só gestor) e indicadores CAC/ROI/LTV no Painel; meta com mês de início. Migrations 0031 a 0034 aditivas, a aplicar por Phedro. 237 testes, typecheck, lint e build aprovados; revisão visual em 375 px e 1440 px no modo demonstração. Fase 2 listada em `docs/fase-2.md`. Nenhum gate concluído. |
