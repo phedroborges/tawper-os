@@ -1,6 +1,7 @@
 import "server-only";
 
 import { haversineMeters, isValidLatLng, type LatLng } from "@/lib/geo";
+import { cidadesDoCadastro, mesmaCidade, nomeBuscavelSemCidade, normBusca as norm } from "@/lib/geo-busca";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { regionIdForUf } from "@/server/persist";
 
@@ -10,9 +11,10 @@ import { regionIdForUf } from "@/server/persist";
  * 2) senão, o centro da cidade → "city" (aproximado, o vendedor ajusta no cadastro);
  * 3) senão, fica sem localização e entra na pendência do cadastro.
  * Quando a cidade gravada não é cidade (ex.: "Nordeste") e o Google acha a empresa, a cidade real é gravada.
+ * Sem cidade para conferir, nome curto não é procurado; sem UF, só vale o resultado que o Google não marcou como parcial.
  */
 
-type Hit = LatLng & { types: string[]; uf?: string; cidade?: string };
+type Hit = LatLng & { types: string[]; uf?: string; cidade?: string; parcial: boolean };
 
 const PLACE_TYPES = new Set(["establishment", "point_of_interest", "premise", "subpremise", "industrial"]);
 const CITY_TYPES = new Set(["locality", "administrative_area_level_2"]);
@@ -20,14 +22,6 @@ const CITY_TYPES = new Set(["locality", "administrative_area_level_2"]);
 function apiKey() {
   return (process.env.GOOGLE_GEOCODING_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "").trim();
 }
-
-const norm = (s?: string | null) =>
-  String(s ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
 
 async function geocode(query: string, key: string): Promise<Hit[]> {
   const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
@@ -41,7 +35,7 @@ async function geocode(query: string, key: string): Promise<Hit[]> {
   const body = (await res.json()) as {
     status: string;
     error_message?: string;
-    results?: { types?: string[]; geometry?: { location?: { lat: number; lng: number } }; address_components?: { long_name: string; short_name: string; types: string[] }[] }[];
+    results?: { types?: string[]; partial_match?: boolean; geometry?: { location?: { lat: number; lng: number } }; address_components?: { long_name: string; short_name: string; types: string[] }[] }[];
   };
   if (body.status === "ZERO_RESULTS") return [];
   if (body.status !== "OK") throw new Error(body.error_message || `Google: ${body.status}`);
@@ -51,7 +45,7 @@ async function geocode(query: string, key: string): Promise<Hit[]> {
     const comp = r.address_components ?? [];
     const uf = comp.find((c) => c.types.includes("administrative_area_level_1"))?.short_name;
     const cidade = (comp.find((c) => c.types.includes("locality")) ?? comp.find((c) => c.types.includes("administrative_area_level_2")))?.long_name;
-    return [{ lat: loc.lat, lng: loc.lng, types: r.types ?? [], uf, cidade }];
+    return [{ lat: loc.lat, lng: loc.lng, types: r.types ?? [], uf, cidade, parcial: Boolean(r.partial_match) }];
   });
 }
 
@@ -63,18 +57,19 @@ async function findCity(cidade: string | null, uf: string | null, key: string): 
   if (cityCache.has(cacheKey)) return cityCache.get(cacheKey)!;
   const hits = await geocode([cidade, uf, "Brasil"].filter(Boolean).join(", "), key);
   // Só vale se o Google devolveu uma cidade de verdade, na mesma UF e com o mesmo nome (sem acento).
-  const hit = hits.find((h) => h.types.some((t) => CITY_TYPES.has(t)) && (!uf || h.uf === uf) && norm(h.cidade) === norm(cidade)) ?? null;
+  const hit = hits.find((h) => h.types.some((t) => CITY_TYPES.has(t)) && (!uf || h.uf === uf) && mesmaCidade(h.cidade, cidade)) ?? null;
   cityCache.set(cacheKey, hit);
   return hit;
 }
 
 async function findPlace(names: string[], city: Hit | null, cidade: string | null, uf: string | null, key: string): Promise<Hit | null> {
   for (const name of names) {
+    if (!city && !nomeBuscavelSemCidade(name)) continue;
     const hits = await geocode([name, city ? cidade : null, uf, "Brasil"].filter(Boolean).join(", "), key);
     const hit = hits.find(
       (h) =>
         h.types.some((t) => PLACE_TYPES.has(t)) &&
-        (!uf || h.uf === uf) &&
+        (uf ? h.uf === uf : Boolean(city) || !h.parcial) &&
         // Usina fica na zona rural, mas não a mais de 80 km da sede do município.
         (!city || haversineMeters(city, h) <= 80_000),
     );
@@ -91,9 +86,14 @@ export async function locateCompany(row: LocateRow): Promise<LocateOutcome> {
   const key = apiKey();
   if (!key) throw new Error("Falta a chave do Google (GOOGLE_GEOCODING_API_KEY) no servidor.");
   const uf = row.state?.trim().toUpperCase() || null;
-  const city = await findCity(row.city, uf, key);
+  const cidades = cidadesDoCadastro(row.city, uf);
+  let city: Hit | null = null;
+  for (const c of cidades) {
+    city = await findCity(c, uf, key);
+    if (city) break;
+  }
   const names = [...new Set([row.trade_name, row.legal_name].map((n) => (n ?? "").replace(/\s+/g, " ").trim()).filter((n) => n.length >= 3))];
-  const place = await findPlace(names, city, row.city, uf, key);
+  const place = await findPlace(names, city, city?.cidade ?? null, uf, key);
   const update: Record<string, unknown> = { geo_checked_at: new Date().toISOString() };
   let outcome: LocateOutcome = "none";
   if (place) {
@@ -111,8 +111,8 @@ export async function locateCompany(row: LocateRow): Promise<LocateOutcome> {
     Object.assign(update, { latitude: city.lat, longitude: city.lng, geo_precision: "city" });
     outcome = "city";
   }
-  // Mesma cidade com outra grafia ("Chapadao do Sul") fica com o nome certo.
-  if (city?.cidade && row.city && city.cidade !== row.city && norm(city.cidade) === norm(row.city)) update.city = city.cidade;
+  // Mesma cidade com outra grafia ("Chapadao do Sul", "Maringá - Pr") fica com o nome certo; cadastro com duas cidades não muda.
+  if (city?.cidade && cidades.length === 1 && city.cidade !== row.city && mesmaCidade(city.cidade, cidades[0])) update.city = city.cidade;
   const upd = await getSupabaseAdmin().from("companies").update(update).eq("id", row.id).eq("organization_id", TAWPER_ORG_ID);
   if (upd.error) {
     if (/geo_precision|geo_checked_at/.test(upd.error.message)) throw new Error("Aplique a migration 0031 antes de localizar os clientes.");
