@@ -71,7 +71,7 @@ interface Actions {
   logout: () => void;
   hydrateCrm: (snapshot: Partial<DemoData>) => void;
   /** Grava uma parte da configuração (no banco quando ligado) e aplica na hora. */
-  saveConfig: <K extends "stageRules" | "activityRules" | "goals" | "proposalStandard">(key: K, value: AppConfig[K]) => Promise<void>;
+  saveConfig: <K extends "stageRules" | "activityRules" | "goals" | "proposalStandard" | "remindersEnabled" | "carteira">(key: K, value: AppConfig[K]) => Promise<void>;
   setReminder: (enabled: boolean) => Promise<void>;
   adoptSaved: (saved: { company: Company; contacts: Contact[]; deal: Deal; activity: Activity }) => void;
   removeCompany: (id: string) => void;
@@ -164,6 +164,7 @@ function fmtField(key: keyof Company, v: unknown, users: DemoData["users"], comp
   if (key === "influenciadoraId") return companies.find((c) => c.id === v)?.nome ?? String(v);
   if (key === "potencialMensal") return money(v as number);
   if (key === "cnpj") return formatCNPJ(String(v));
+  if (Array.isArray(v)) return v.length ? v.join(", ") : undefined;
   return String(v);
 }
 
@@ -224,14 +225,27 @@ export function goToLogin() {
   window.location.assign(`/entrar?next=${encodeURIComponent(window.location.pathname)}`);
 }
 
-export async function refreshCrm(): Promise<boolean> {
+/** Versão (ETag) do último CRM recebido: a releitura periódica só baixa de novo quando algo mudou. */
+let snapshotEtag: string | null = null;
+export function rememberSnapshotEtag(etag: string | null) {
+  if (etag) snapshotEtag = etag;
+}
+
+/**
+ * Relê o CRM do banco. Depois de uma gravação a leitura é completa (a tela volta ao que está gravado);
+ * a releitura periódica passa `ifChanged` e recebe 304, sem corpo, quando nada mudou.
+ */
+export async function refreshCrm(opts: { ifChanged?: boolean } = {}): Promise<boolean> {
   if (!USE_SUPABASE || typeof window === "undefined" || inflight > 0) return false;
   const mine = ++refreshSeq;
-  const res = await fetch("/api/crm/snapshot", { cache: "no-store" });
+  const headers: Record<string, string> = opts.ifChanged && snapshotEtag ? { "If-None-Match": snapshotEtag } : {};
+  const res = await fetch("/api/crm/snapshot", { cache: "no-store", headers });
   if (res.status === 401) {
     goToLogin();
     return false;
   }
+  if (res.status === 304) return true;
+  rememberSnapshotEtag(res.headers.get("ETag"));
   const body = (await res.json()) as { health?: { ok: boolean; detail?: string; reason?: string }; snapshot?: Partial<DemoData> | null; actorMap?: Record<string, string> | null; config?: AppConfig };
   if (!body.health?.ok || !body.snapshot) throw new Error(body.health?.detail || "O banco não respondeu.");
   if (body.actorMap) setActorAliases(body.actorMap);
@@ -240,6 +254,49 @@ export async function refreshCrm(): Promise<boolean> {
     if (body.config) adoptConfig(body.config);
   }
   return true;
+}
+
+/** Grava no banco e só devolve depois da resposta; o erro sobe para a tela mostrar. */
+async function postMutate<T>(body: Record<string, unknown>): Promise<T> {
+  const res = await fetch("/api/crm/mutate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(data.error || "O banco recusou a gravação.");
+  return data;
+}
+
+/**
+ * Salva o cadastro da empresa (e, se vier, o contato novo) esperando o banco responder.
+ * Erro sobe para a tela; com sucesso, relê o CRM e reaplica as regras de etapa.
+ */
+export async function saveCompanyCadastro(id: string, patch: Partial<Company>, contact?: Omit<Contact, "id">): Promise<void> {
+  const clean: Partial<Company> = { ...patch };
+  if (clean.cnpj !== undefined) clean.cnpj = storedCNPJ(clean.cnpj);
+  if (clean.uf !== undefined) clean.regiao = regionForUf(clean.uf) || undefined;
+  if (Object.keys(clean).length) {
+    if (!USE_SUPABASE) useStore.getState().updateCompany(id, clean);
+    else await postMutate({ action: "updateCompany", id, patch: clean });
+  }
+  if (contact) {
+    const row = { ...contact, whatsapp: storedWhatsApp(contact.whatsapp) };
+    if (!USE_SUPABASE) useStore.getState().addContact(row);
+    else await postMutate({ action: "addContact", contact: row });
+  }
+  if (!USE_SUPABASE) return;
+  await refreshCrm().catch(() => undefined);
+  const get = useStore.getState;
+  queueAdvance(get, get().deals.find((d) => d.companyId === id && d.status === "aberta")?.id);
+}
+
+/** Cria ou edita uma rota (nome, vendedor e empresas). Gestor e admin. */
+export async function saveSalesRoute(route: { id?: string; nome: string; ownerId?: string | null; companyIds?: string[] }): Promise<string> {
+  const { id } = await postMutate<{ id: string }>({ action: "saveSalesRoute", route });
+  await refreshCrm().catch(() => undefined);
+  return id;
+}
+
+export async function deleteSalesRoute(id: string): Promise<void> {
+  await postMutate({ action: "deleteSalesRoute", id });
+  await refreshCrm().catch(() => undefined);
 }
 
 /** Troca a configuração da tela e reaplica as regras de etapa. */
@@ -310,6 +367,8 @@ function emptyCrm(): DemoData & Session {
     audit: [],
     notifications: [],
     routes: [],
+    salesRoutes: [],
+    vendas: [],
     seq: { codigo: 1, quote: 1 },
     currentUserId: DEFAULT_USER_ID,
     config: EMPTY_CONFIG,
@@ -408,6 +467,8 @@ export const useStore = create<AppState>()(
             activities: snapshot.activities ?? s.activities,
             quotes: snapshot.quotes ?? s.quotes,
             routes: snapshot.routes ?? s.routes,
+            salesRoutes: snapshot.salesRoutes ?? s.salesRoutes,
+            vendas: snapshot.vendas ?? s.vendas,
             interactions: snapshot.interactions ?? s.interactions,
             audit: snapshot.audit ?? s.audit,
             strategies: snapshot.strategies ?? s.strategies,
@@ -535,7 +596,8 @@ export const useStore = create<AppState>()(
           if (!c) return;
           if (patch.cnpj !== undefined) patch = { ...patch, cnpj: storedCNPJ(patch.cnpj) };
           if (patch.uf !== undefined) patch = { ...patch, regiao: regionForUf(patch.uf) || undefined };
-          const changed = (Object.keys(patch) as (keyof Company)[]).filter((k) => patch[k] !== c[k]);
+          const same = (a: unknown, b: unknown) => (Array.isArray(a) || Array.isArray(b) ? JSON.stringify(a ?? []) === JSON.stringify(b ?? []) : a === b);
+          const changed = (Object.keys(patch) as (keyof Company)[]).filter((k) => !same(patch[k], c[k]));
           if (!changed.length) return;
           const entries = changed
             .filter((k) => FIELD_LABELS[k])

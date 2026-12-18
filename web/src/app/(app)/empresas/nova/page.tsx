@@ -179,7 +179,7 @@ function NovaEmpresa() {
     }
   };
 
-  const useCurrentLocation = async () => {
+  const fillCurrentLocation = async () => {
     setGpsLoading(true);
     setCepHint("Obtendo GPS…");
     try {
@@ -396,7 +396,7 @@ function NovaEmpresa() {
                   variant="outline"
                   className="shrink-0 sm:mb-0.5"
                   disabled={gpsLoading || cepStatus === "loading"}
-                  onClick={() => void useCurrentLocation()}
+                  onClick={() => void fillCurrentLocation()}
                 >
                   <LocateFixed size={14} />
                   {gpsLoading ? "Localizando…" : "Preencher com localização atual"}

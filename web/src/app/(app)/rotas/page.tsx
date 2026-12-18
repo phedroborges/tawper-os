@@ -1,15 +1,16 @@
 "use client";
 
-import { AlertTriangle, ArrowDown, ArrowUp, CalendarDays, Car, Check, Clock, ExternalLink, LocateFixed, MapPin, Navigation, Route, Search, Sparkles, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, CalendarDays, Car, Check, CheckCheck, Clock, ExternalLink, LocateFixed, MapPin, Navigation, Route, Search, Settings2, SlidersHorizontal, Sparkles, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 import { AIBadge } from "@/components/ai/ai";
-import { CompanyLink, matchesRota, RegionSelect, RotaSelect, StagePill, UserAvatar } from "@/components/crm/crm";
+import { ClasseBadge, CompanyLink, matchesRota, RegionSelect, RotaSelect, StagePill, UserAvatar } from "@/components/crm/crm";
 import { RouteMap, type DrivingRouteSummary } from "@/components/maps/RouteMap";
 import { Badge, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Select } from "@/components/ui/primitives";
 import { isManager, placeOf } from "@/lib/constants";
 import { addDays, dayDiff, fmtDateShort, fmtTime, longToday, startOfDay } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
-import { companyLatLng, coordsForCity, estimateRoadKm, openGoogleMapsNavigation, openGoogleMapsRoute, optimizeRouteOrder, type LatLng, type RouteStrategy } from "@/lib/geo";
+import { estimateRoadKm, isValidLatLng, openGoogleMapsNavigation, openGoogleMapsRoute, optimizeRouteOrder, type LatLng, type RouteStrategy } from "@/lib/geo";
 import { matchesRegionFilter, regionFilterLabel } from "@/lib/regions";
 import { fallbackDriveMinutes, isBusinessDay, scheduleRoute, toBusinessDay, WORK_END, WORK_START } from "@/lib/route-schedule";
 import { composeRouteDescription } from "@/lib/route-text";
@@ -17,6 +18,17 @@ import { alertsOf, daysInStage, lastInteractionAt, openDealOf, stageOf } from "@
 import { useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
 import { cn, normalize } from "@/lib/utils";
+import { routeLabel } from "@/lib/sales-routes";
+import { classeOf } from "@/lib/carteira";
+import { geoLabel } from "@/lib/constants";
+
+/** O Google traça no máximo 25 paradas por rota (origem + 23 + destino). */
+const MAX_STOPS = 25;
+
+function posOfCompany(c: { latitude?: number; longitude?: number }): LatLng | undefined {
+  const pos = { lat: c.latitude ?? NaN, lng: c.longitude ?? NaN };
+  return isValidLatLng(pos) ? pos : undefined;
+}
 
 function toDateInputValue(d: Date) {
   const x = startOfDay(d);
@@ -43,6 +55,8 @@ export default function RotasPage() {
   const users = useStore((s) => s.users);
   const conversations = useStore((s) => s.conversations);
   const routes = useStore((s) => s.routes);
+  const salesRoutes = useStore((s) => s.salesRoutes);
+  const carteiraCfg = useStore((s) => s.config.carteira);
   const planRoute = useStore((s) => s.planRoute);
   const confirmRoute = useStore((s) => s.confirmRoute);
   const deleteRoute = useStore((s) => s.deleteRoute);
@@ -52,6 +66,9 @@ export default function RotasPage() {
   const toast = useUI((u) => u.toast);
   const [regiao, setRegiao] = useState("");
   const [rota, setRota] = useState("");
+  /** Rota cadastrada escolhida nos atalhos do topo ("" = nenhuma). */
+  const [routeId, setRouteId] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
   const [q, setQ] = useState("");
   const [owner, setOwner] = useState("");
   const [dataVisita, setDataVisita] = useState(() => toDateInputValue(toBusinessDay(addDays(now, 2))));
@@ -65,12 +82,12 @@ export default function RotasPage() {
   /** Rota salva que está desenhada no mapa. */
   const [viewing, setViewing] = useState<string | null>(null);
   const data = useMemo(
-    () => ({ companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations }),
-    [companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations],
+    () => ({ companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations, salesRoutes, config: { carteira: carteiraCfg } }),
+    [companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations, salesRoutes, carteiraCfg],
   );
 
   const companyMap = useMemo(() => new Map(companies.map((c) => [c.id, c])), [companies]);
-  const posMap = useMemo(() => new Map(companies.map((c) => [c.id, companyLatLng(c)])), [companies]);
+  const posMap = useMemo(() => new Map(companies.map((c) => [c.id, posOfCompany(c)])), [companies]);
 
   const mine = useMemo(
     () => companies.filter((c) => (c.status === "ativa" || c.status === "espera") && (manager || c.ownerId === user.id)),
@@ -83,7 +100,8 @@ export default function RotasPage() {
     return mine
       .filter((c) => {
         if (!matchesRegionFilter(regiao, c.uf)) return false;
-        if (!matchesRota(rota, c.rota)) return false;
+        if (!matchesRota(rota, c.rotas)) return false;
+        if (routeId && !c.rotaIds?.includes(routeId)) return false;
         if (owner && c.ownerId !== owner) return false;
         if (n && !normalize(`${c.nome} ${c.cidade ?? ""} ${c.uf ?? ""}`).includes(n)) return false;
         return true;
@@ -94,16 +112,23 @@ export default function RotasPage() {
         const myAlerts = al.filter((a) => a.companyId === c.id);
         let score = 0;
         const motivos: string[] = [];
-        if (c.urgencia === "Alta") { score += 3; motivos.push("urgência alta"); }
-        if (c.potencial === "Alto") { score += 2; motivos.push("potencial alto"); }
+        const semContato = last ? -dayDiff(last, now) : 999;
         if (myAlerts.some((a) => a.tipo === "atraso")) { score += 3; motivos.push("atividade atrasada"); }
-        if (myAlerts.some((a) => a.tipo === "estagnacao")) { score += 2; motivos.push("parada na etapa"); }
+        if (c.urgencia === "Alta") { score += 3; motivos.push("urgência alta"); }
+        const classe = classeOf(c.potencialMensal, carteiraCfg);
+        if (classe === "A") { score += 3; motivos.push("classe A"); }
+        else if (classe === "B") { score += 1; motivos.push("classe B"); }
+        else if (!classe && c.potencial === "Alto") { score += 2; motivos.push("potencial alto"); }
+        if (myAlerts.some((a) => a.tipo === "foco")) { score += 4; motivos.unshift("conta foco sem contato"); }
+        else if (c.foco) { score += 1; motivos.push("conta foco"); }
         if (deal && ["homologacao", "posvenda", "relacionamento", "negociacao"].includes(deal.stageId)) { score += 2; motivos.push(`etapa pede visita (${stageOf(deal).nome})`); }
-        if (last && dayDiff(last, now) < -20) { score += 1; motivos.push("sem contato há mais de 20 dias"); }
-        return { c, deal, score, motivos };
+        if (myAlerts.some((a) => a.tipo === "estagnacao")) { score += 1; motivos.push("parada na etapa"); }
+        // Quanto mais tempo sem contato, mais sobe: 1 ponto a cada 15 dias, até 4.
+        if (semContato > 20) { score += Math.min(4, Math.floor(semContato / 15)); motivos.push(semContato >= 999 ? "nunca teve contato" : `${semContato} dias sem contato`); }
+        return { c, deal, score, motivos, semContato };
       })
-      .sort((a, b) => b.score - a.score);
-  }, [data, mine, regiao, rota, owner, q, now]);
+      .sort((a, b) => b.score - a.score || b.semContato - a.semContato);
+  }, [data, mine, regiao, rota, routeId, owner, q, now, carteiraCfg]);
 
   const candidateMap = useMemo(() => new Map(candidates.map((item) => [item.c.id, item])), [candidates]);
 
@@ -119,24 +144,50 @@ export default function RotasPage() {
   );
   const viewed = viewing ? myRoutes.find((r) => r.id === viewing) : undefined;
 
+  /** Rotas cadastradas que aparecem nos atalhos: as minhas (vendedor) ou as do vendedor filtrado (gestor). */
+  const shortcutRoutes = useMemo(() => {
+    const who = manager ? owner : user.id;
+    const list = salesRoutes.filter((r) => !who || r.ownerId === who);
+    const count = new Map<string, number>();
+    for (const c of mine) for (const id of c.rotaIds ?? []) count.set(id, (count.get(id) ?? 0) + 1);
+    return list.map((r) => ({ r, n: count.get(r.id) ?? 0 })).filter((x) => x.n > 0);
+  }, [salesRoutes, manager, owner, user.id, mine]);
+
   const mapStops = useMemo(() => {
     const ids = new Set(candidates.map((x) => x.c.id));
     const extra = viewed ? viewed.paradas.map((p) => companyMap.get(p.companyId)).filter((c) => c && !ids.has(c.id)) : [];
-    return [...candidates.map((x) => x.c), ...extra].map((c) => ({ id: c!.id, nome: c!.nome, cidade: c!.cidade, uf: c!.uf, latitude: c!.latitude, longitude: c!.longitude }));
-  }, [candidates, viewed, companyMap]);
+    return [...candidates.map((x) => x.c), ...extra].map((c) => ({
+      id: c!.id,
+      nome: c!.nome,
+      cidade: c!.cidade,
+      uf: c!.uf,
+      latitude: c!.latitude,
+      longitude: c!.longitude,
+      ownerId: c!.ownerId,
+      geoPrecisao: c!.geoPrecisao,
+      sub: [classeOf(c!.potencialMensal, carteiraCfg) ? `Classe ${classeOf(c!.potencialMensal, carteiraCfg)}` : "", c!.foco ? "conta foco" : "", c!.rotas?.length ? `Rota: ${c!.rotas.join(" + ")}` : ""].filter(Boolean).join(" · ") || undefined,
+    }));
+  }, [candidates, viewed, companyMap, carteiraCfg]);
+  const semLocal = useMemo(() => candidates.filter((x) => !posOfCompany(x.c)).length, [candidates]);
 
   const posOf = useCallback((id: string) => posMap.get(id), [posMap]);
 
+  /** Cidades de partida: qualquer cidade da carteira com cliente localizado (média dos clientes de lá). */
   const originCities = useMemo(() => {
-    const seen = new Map<string, { key: string; label: string; pos: LatLng }>();
+    const acc = new Map<string, { key: string; label: string; lat: number; lng: number; n: number }>();
     for (const c of mine) {
-      if (!c.cidade) continue;
-      const key = `${c.cidade}|${c.uf ?? ""}`;
-      if (seen.has(key)) continue;
-      const pos = coordsForCity(c.cidade, c.uf);
-      if (pos) seen.set(key, { key, label: c.uf ? `${c.cidade}/${c.uf}` : c.cidade, pos });
+      const pos = posOfCompany(c);
+      if (!c.cidade || !pos) continue;
+      const key = `${normalize(c.cidade)}|${c.uf ?? ""}`;
+      const cur = acc.get(key) ?? { key, label: c.uf ? `${c.cidade}/${c.uf}` : c.cidade, lat: 0, lng: 0, n: 0 };
+      cur.lat += pos.lat;
+      cur.lng += pos.lng;
+      cur.n += 1;
+      acc.set(key, cur);
     }
-    return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+    return [...acc.values()]
+      .map((x) => ({ key: x.key, label: x.label, pos: { lat: x.lat / x.n, lng: x.lng / x.n } }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
   }, [mine]);
 
   const startPoint = useMemo(() => {
@@ -250,10 +301,24 @@ export default function RotasPage() {
     setViewing(null);
     setDriving(null);
     setManualOrder(false);
-    setPicked((p) => {
-      const next = (p ?? []).includes(id) ? (p ?? []).filter((x) => x !== id) : [...(p ?? []), id];
-      return next.length ? next : null;
-    });
+    const cur = picked ?? [];
+    if (!cur.includes(id) && cur.length >= MAX_STOPS) {
+      toast(`No máximo ${MAX_STOPS} paradas por rota`, { tone: "warn", sub: "O Google traça até 25 paradas. Divida em duas rotas." });
+      return;
+    }
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    setPicked(next.length ? next : null);
+  };
+
+  /** Marca todos os clientes da lista que têm local no mapa (até 25). */
+  const pickAll = () => {
+    const ids = candidates.filter((x) => posOfCompany(x.c)).map((x) => x.c.id);
+    if (!ids.length) return toast("Nenhum cliente desta lista tem local no mapa", { tone: "warn", sub: "Complete a localização no cadastro." });
+    setViewing(null);
+    setDriving(null);
+    setManualOrder(false);
+    setPicked(ids.slice(0, MAX_STOPS));
+    if (ids.length > MAX_STOPS) toast(`Marcados os ${MAX_STOPS} primeiros por prioridade`, { tone: "warn", sub: `A lista tem ${ids.length}: o Google traça até 25 paradas por rota.` });
   };
 
   const moveStop = (index: number, dir: -1 | 1) => {
@@ -274,7 +339,7 @@ export default function RotasPage() {
   const save = (confirm: boolean) => {
     if (!stopOrder.length) return;
     planRoute({
-      regiao: rota && rota !== "__sem__" ? rota : regionFilterLabel(regiao),
+      regiao: routeId ? salesRoutes.find((r) => r.id === routeId)?.nome ?? regionFilterLabel(regiao) : rota && rota !== "__sem__" ? rota : regionFilterLabel(regiao),
       data: (agenda.stops[0]?.arrive ?? fromDateInputValue(dataVisita)).toISOString(),
       paradas: stopOrder.map((id, i) => {
         const x = candidateMap.get(id);
@@ -316,11 +381,58 @@ export default function RotasPage() {
       <PageHeader
         kicker={`Visitas e rotas · ${longToday(now)}`}
         title="Rotas"
-        subtitle={`Marque as contas na lista ou no mapa: o trajeto é otimizado e as visitas são encaixadas das ${WORK_START}h às ${WORK_END}h, com almoço, sem fim de semana.`}
+        subtitle={`Escolha a rota, marque os clientes e o trajeto é otimizado. As visitas entram das ${WORK_START}h às ${WORK_END}h, com almoço, sem fim de semana.`}
+        actions={
+          manager ? (
+            <Link href="/rotas/gerenciar">
+              <Button variant="outline" size="sm">
+                <Settings2 size={14} /> Gerenciar rotas
+              </Button>
+            </Link>
+          ) : undefined
+        }
       />
 
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <Field label="Buscar conta" className="w-full sm:w-60">
+      {shortcutRoutes.length > 0 && (
+        <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+          <button
+            type="button"
+            onClick={() => {
+              setRouteId("");
+              resetSelection();
+            }}
+            className={cn("shrink-0 rounded-full border px-3 py-1.5 text-[12.5px] font-medium", !routeId ? "border-navy bg-navy text-white" : "border-line bg-white text-ink")}
+          >
+            {manager && !owner ? "Todas" : "Todas as minhas"}
+          </button>
+          {shortcutRoutes.map(({ r, n }) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => {
+                setRouteId(routeId === r.id ? "" : r.id);
+                resetSelection();
+              }}
+              className={cn("shrink-0 rounded-full border px-3 py-1.5 text-[12.5px] font-medium", routeId === r.id ? "border-navy bg-navy text-white" : "border-line bg-white text-ink")}
+            >
+              {manager && !owner ? routeLabel(r, users) : r.nome} <span className={routeId === r.id ? "text-white/70" : "text-muted"}>{n}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="mb-3 flex items-end gap-2 sm:hidden">
+        <div className="relative min-w-0 flex-1">
+          <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente ou cidade" className="pl-9" />
+        </div>
+        <Button variant={showFilters ? "primary" : "outline"} size="sm" className="h-10" onClick={() => setShowFilters((v) => !v)}>
+          <SlidersHorizontal size={14} /> Filtros
+        </Button>
+      </div>
+
+      <div className={cn("mb-4 flex-wrap items-end gap-3", showFilters ? "flex" : "hidden sm:flex")}>
+        <Field label="Buscar conta" className="hidden w-full sm:block sm:w-60">
           <div className="relative">
             <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome ou cidade..." className="pl-9" />
@@ -338,7 +450,7 @@ export default function RotasPage() {
             </Select>
           </Field>
         )}
-        <Field label="Rota" hint="rota do vendedor" className="w-full sm:w-56">
+        <Field label="Rota (por nome)" hint="junta a mesma rota de vários vendedores" className="w-full sm:w-56">
           <RotaSelect
             value={rota}
             onChange={(v) => {
@@ -586,14 +698,27 @@ export default function RotasPage() {
           optimizeWaypoints={false}
           onRouteComputed={onRouteComputed}
           height={360}
+          users={users}
         />
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
+          <span>{candidates.length - semLocal} no mapa</span>
+          {semLocal > 0 && <span className="text-amber-700">{semLocal} sem localização: complete no cadastro do cliente</span>}
+          <span>Pino tracejado = local aproximado (centro da cidade)</span>
+        </div>
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_clamp(360px,30vw,520px)]">
-        <Card className="min-w-0">
+        <Card className="order-2 min-w-0 xl:order-1">
           <CardHeader
-            kicker={`${candidates.length} conta(s) · ${regionFilterLabel(regiao)}${picked?.length ? ` · ${picked.length} selecionada(s)` : ""}`}
-            title="Contas com visita necessária ou recomendada"
+            kicker={`${candidates.length} conta(s) · ${routeId ? salesRoutes.find((r) => r.id === routeId)?.nome ?? "" : regionFilterLabel(regiao)}${picked?.length ? ` · ${picked.length} selecionada(s)` : ""}`}
+            title="Clientes por prioridade de visita"
+            action={
+              candidates.length > 0 ? (
+                <Button size="xs" variant="outline" onClick={pickAll}>
+                  <CheckCheck size={13} /> Selecionar todos{candidates.length > MAX_STOPS ? ` (até ${MAX_STOPS})` : ""}
+                </Button>
+              ) : undefined
+            }
           />
           {candidates.length === 0 ? (
             <Empty icon={<MapPin size={22} />} title={regiao || q ? "Nenhuma conta com esse filtro" : "Nenhuma conta disponível"} text={regiao || q ? "Ajuste a busca ou troque a região." : "Cadastre empresas ativas ou revise a carteira."} />
@@ -603,6 +728,7 @@ export default function RotasPage() {
                 const on = picked?.includes(c.id);
                 const order = stopOrder.indexOf(c.id);
                 const hasPos = Boolean(posOf(c.id));
+                const approx = hasPos && c.geoPrecisao === "cidade";
                 return (
                   <li key={c.id} className={cn("flex items-start gap-3 border-b border-line/70 px-4 py-3 last:border-b-0", on && "bg-ai-soft/50")}>
                     <button
@@ -618,20 +744,24 @@ export default function RotasPage() {
                         {order >= 0 && <span className="grid size-5 place-items-center rounded-full bg-navy text-[10px] font-bold text-white">{order + 1}</span>}
                         <CompanyLink company={c} className="text-[13.5px]" />
                         <StagePill deal={deal} />
-                        {deal && <span className="text-[11.5px] text-muted">{daysInStage(deal)}d na etapa</span>}
-                        {!hasPos && <Badge tone="amber">sem GPS</Badge>}
+                        {deal && <span className="hidden text-[11.5px] text-muted sm:inline">{daysInStage(deal)}d na etapa</span>}
+                        <ClasseBadge company={c} />
+                        {!hasPos && <Badge tone="amber">sem local</Badge>}
+                        {approx && (
+                          <span title={geoLabel(c)}>
+                            <Badge tone="outline">local aprox.</Badge>
+                          </span>
+                        )}
                       </div>
-                      <div className="text-[12px] text-muted">
+                      <div className="truncate text-[12px] text-muted">
                         <MapPin size={11} className="mr-0.5 inline" />
-                        {placeOf(c)} · {c.colhedoras ? `${c.colhedoras} colhedoras` : "frota ?"}
+                        {placeOf(c)}
+                        {c.colhedoras ? ` · ${c.colhedoras} colhedoras` : ""}
                       </div>
                       {motivos.length > 0 && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {motivos.map((m) => (
-                            <Badge key={m} tone="outline">
-                              {m}
-                            </Badge>
-                          ))}
+                        <div className="mt-0.5 truncate text-[11.5px] text-navy-3" title={motivos.join(" · ")}>
+                          {motivos[0]}
+                          {motivos.length > 1 ? ` · +${motivos.length - 1}` : ""}
                         </div>
                       )}
                     </div>
@@ -647,8 +777,8 @@ export default function RotasPage() {
           )}
         </Card>
 
-        <div className="min-w-0 space-y-5">
-          {myRoutes.length === 0 && <Empty icon={<Route size={22} />} title="Nenhuma rota salva" text="Marque contas na lista, monte a rota e confirme." />}
+        <div className="order-1 min-w-0 space-y-5 xl:order-2">
+          {myRoutes.length === 0 && <Empty icon={<Route size={22} />} title="Nenhuma visita planejada" text="Marque clientes na lista ou no mapa, monte o trajeto e confirme." />}
           {myRoutes.map((route) => (
             <Card key={route.id} className={cn(route.status === "planejada" && "border-amber-300/60", viewing === route.id && "ring-2 ring-navy-3/30")}>
               <CardHeader

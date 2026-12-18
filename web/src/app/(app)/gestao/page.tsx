@@ -16,6 +16,7 @@ import { useUI } from "@/lib/ui-store";
 import { cn, money, moneyShort, normalize } from "@/lib/utils";
 
 const ORDER: AlertType[] = [
+  "foco",
   "atraso",
   "sem_proximo_passo",
   "estagnacao",
@@ -464,6 +465,9 @@ export default function GestaoPage() {
                       />
                       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] text-muted">
                         <span>{st.contas} contas</span>
+                        <span className={st.cadastroCompleto < 100 ? "font-semibold text-amber-700" : "text-ok"} title={`${st.cadastroIncompleto} cliente(s) sem o cadastro mínimo`}>
+                          cadastro {st.cadastroCompleto}%
+                        </span>
                         <span>{st.feitas} feitas</span>
                         <span>{st.avancos} avanços</span>
                         <span>

@@ -4,7 +4,9 @@ import { AlertTriangle, ArrowUpDown, LayoutGrid, List, Plus, Search, SlidersHori
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { DaysInStage, DueLabel, matchesRota, StagePill, StatusBadge, UserAvatar, userName, RegionSelect } from "@/components/crm/crm";
+import { ClasseBadge, DaysInStage, DueLabel, matchesRota, StagePill, StatusBadge, UserAvatar, userName, RegionSelect } from "@/components/crm/crm";
+import { classeOf } from "@/lib/carteira";
+import { distinctRouteNames } from "@/lib/sales-routes";
 import { Badge, Card, CountUp, Input, LinkButton, PageHeader, Segmented, Select } from "@/components/ui/primitives";
 import { FUNNELS, MARCAS, PRENSAS, isManager, placeOf } from "@/lib/constants";
 import { matchesRegionFilter } from "@/lib/regions";
@@ -36,7 +38,7 @@ function KpiCard({
       type="button"
       onClick={onClick}
       className={cn(
-        "lift rounded-[10px] border p-3.5 text-left hover:border-navy-3/40 active:scale-[0.98]",
+        "lift min-w-0 rounded-[10px] border p-2 text-left hover:border-navy-3/40 active:scale-[0.98] sm:p-3.5",
         active
           ? "border-navy bg-navy text-white shadow-[0_8px_18px_-8px_rgba(10,29,63,0.55)]"
           : tone === "danger" && value > 0
@@ -44,11 +46,11 @@ function KpiCard({
           : "border-line bg-white text-ink shadow-card"
       )}
     >
-      <div className={cn("text-[11.5px] font-medium", active ? "text-white/80" : "text-muted")}>{label}</div>
-      <div className={cn("mt-1 text-[26px] font-bold tracking-tight tabular-nums", active ? "text-white" : tone === "danger" && value > 0 ? "text-brand" : "text-ink")}>
+      <div className={cn("line-clamp-2 text-[10.5px] leading-tight font-medium sm:text-[11.5px]", active ? "text-white/80" : "text-muted")}>{label}</div>
+      <div className={cn("mt-1 text-[20px] font-bold tracking-tight tabular-nums sm:text-[26px]", active ? "text-white" : tone === "danger" && value > 0 ? "text-brand" : "text-ink")}>
         <CountUp value={value} />
       </div>
-      <div className={cn("mt-0.5 truncate text-[11px]", active ? "text-white/70" : "text-muted")}>{sub}</div>
+      <div className={cn("mt-0.5 hidden truncate text-[11px] sm:block", active ? "text-white/70" : "text-muted")}>{sub}</div>
     </button>
   );
 }
@@ -73,8 +75,12 @@ export default function CarteiraPage() {
   const [marca, setMarca] = useState("");
   const [prensa, setPrensa] = useState("");
   const [risco, setRisco] = useState(false);
+  /** "" todas · A/B/C · "sem" sem potencial · "foco" só contas foco */
+  const [classe, setClasse] = useState("");
+  const carteiraCfg = useStore((st) => st.config.carteira);
   const [maisFiltros, setMaisFiltros] = useState(false);
-  const [sortField, setSortField] = useState<"risco" | "nome" | "etapa" | "proximo" | "interacao">("risco");
+  const [filtrosCelular, setFiltrosCelular] = useState(false);
+  const [sortField, setSortField] = useState<"risco" | "nome" | "etapa" | "proximo" | "interacao" | "classe">("risco");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   const toggleSort = (field: typeof sortField) => {
@@ -91,7 +97,7 @@ export default function CarteiraPage() {
 
   const allVisible = useMemo(() => visibleCompanies(s, user), [s, user]);
   const rotas = useMemo(
-    () => Array.from(new Set(allVisible.filter((c) => c.rota && (!owner || c.ownerId === owner)).map((c) => c.rota as string))).sort((a, b) => a.localeCompare(b, "pt-BR")),
+    () => distinctRouteNames(allVisible.filter((c) => !owner || c.ownerId === owner)),
     [allVisible, owner],
   );
   const countTotal = useMemo(() => allVisible.filter((c) => c.status !== "arquivada").length, [allVisible]);
@@ -118,15 +124,20 @@ export default function CarteiraPage() {
         if (status === "todas" && c.status === "arquivada") return false;
         if (owner && c.ownerId !== owner) return false;
         if (!matchesRegionFilter(regiao, c.uf)) return false;
-        if (!matchesRota(rota, c.rota)) return false;
+        if (!matchesRota(rota, c.rotas)) return false;
         if (funil && deal?.funnel !== funil) return false;
         if (etapa && deal?.stageId !== etapa) return false;
         if (marca && c.marcaAtual !== marca) return false;
         if (prensa && c.prensa !== prensa) return false;
         if (risco && !riskIds.has(c.id)) return false;
+        if (classe === "foco" && !c.foco) return false;
+        if (classe && classe !== "foco") {
+          const k = classeOf(c.potencialMensal, carteiraCfg) ?? "sem";
+          if (k !== classe) return false;
+        }
         if (n) {
           const haystack = normalize(
-            `${c.nome} ${c.razaoSocial ?? ""} ${c.rota ?? ""} ${c.cidade ?? ""} ${c.uf ?? ""} ${c.codigo ?? ""} ${c.cnpj ?? ""} ${c.ramo ?? ""}`
+            `${c.nome} ${c.razaoSocial ?? ""} ${(c.rotas ?? []).join(" ")} ${c.cidade ?? ""} ${c.uf ?? ""} ${c.codigo ?? ""} ${c.cnpj ?? ""} ${c.ramo ?? ""}`
           );
           const hasText = haystack.includes(n);
           const hasDigits = digitsQueryMatch(q, c.cnpj, c.cpf, ...s.contacts.filter((ct) => ct.companyId === c.id).map((ct) => ct.whatsapp));
@@ -150,6 +161,10 @@ export default function CarteiraPage() {
           const tb = b.last ? new Date(b.last).getTime() : 0;
           return mul * (ta - tb);
         }
+        if (sortField === "classe") {
+          const rank = (c: typeof a.c) => (c.foco ? 0 : 1) * 10 + ({ A: 0, B: 1, C: 2 }[classeOf(c.potencialMensal, carteiraCfg) ?? "C"] ?? 3) + (c.potencialMensal ? 0 : 1);
+          return mul * (rank(a.c) - rank(b.c)) || (b.c.potencialMensal ?? 0) - (a.c.potencialMensal ?? 0);
+        }
         if (sortField === "proximo") {
           const da = a.next?.dueAt ?? "9999";
           const db = b.next?.dueAt ?? "9999";
@@ -160,7 +175,7 @@ export default function CarteiraPage() {
         if (ra !== rb) return ra - rb;
         return (a.next?.dueAt ?? "9").localeCompare(b.next?.dueAt ?? "9");
       });
-  }, [allVisible, s, q, owner, regiao, rota, funil, etapa, status, marca, prensa, risco, riskIds, sortField, sortDir]);
+  }, [allVisible, s, q, owner, regiao, rota, funil, etapa, status, marca, prensa, risco, classe, carteiraCfg, riskIds, sortField, sortDir]);
 
   const stages = funil ? FUNNELS[funil as "aquisicao"].stages : [...FUNNELS.aquisicao.stages, ...FUNNELS.recorrencia.stages];
   const limpar = () => {
@@ -172,11 +187,12 @@ export default function CarteiraPage() {
     setMarca("");
     setPrensa("");
     setRisco(false);
+    setClasse("");
     setStatus("ativas");
     setSortField("risco");
     setSortDir("asc");
   };
-  const hasFilters = q || owner || regiao || funil || etapa || marca || prensa || risco || status !== "ativas" || sortField !== "risco";
+  const hasFilters = q || owner || regiao || funil || etapa || marca || prensa || risco || classe || status !== "ativas" || sortField !== "risco";
 
   return (
     <div>
@@ -203,7 +219,7 @@ export default function CarteiraPage() {
       />
 
       {/* Cards de métricas rápidas e filtros da carteira */}
-      <div className="stagger mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="stagger mb-3 grid grid-cols-4 gap-2 sm:mb-4 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
         <KpiCard
           label="Total da carteira"
           value={countTotal}
@@ -255,6 +271,14 @@ export default function CarteiraPage() {
             <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome, cidade, UF, código ou contato" className="pl-9" />
           </div>
+          <button
+            type="button"
+            onClick={() => setFiltrosCelular((v) => !v)}
+            className={cn("inline-flex h-10 items-center gap-1.5 rounded-[6px] border px-3 text-[12.5px] md:hidden", filtrosCelular || hasFilters ? "border-navy text-navy" : "border-line text-muted")}
+          >
+            <SlidersHorizontal size={14} /> Filtros{hasFilters ? " ·" : ""}
+          </button>
+          <div className={cn("contents", !filtrosCelular && "max-md:hidden")}>
           {manager && (
             <Select value={owner} onChange={(e) => setOwner(e.target.value)} className="w-auto min-w-[140px]">
               <option value="">Todos os responsáveis</option>
@@ -273,6 +297,14 @@ export default function CarteiraPage() {
               </option>
             ))}
             <option value="__sem__">Sem rota</option>
+          </Select>
+          <Select value={classe} onChange={(e) => setClasse(e.target.value)} className="w-auto" aria-label="Classe">
+            <option value="">Todas as classes</option>
+            <option value="A">Classe A</option>
+            <option value="B">Classe B</option>
+            <option value="C">Classe C</option>
+            <option value="sem">Sem potencial</option>
+            <option value="foco">Só contas foco</option>
           </Select>
           <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-auto">
             <option value="ativas">Ativas e em espera</option>
@@ -293,6 +325,7 @@ export default function CarteiraPage() {
           <button type="button" onClick={() => setMaisFiltros((v) => !v)} className="inline-flex h-10 items-center gap-1.5 rounded-[6px] px-2.5 text-[12.5px] text-muted hover:text-ink">
             <SlidersHorizontal size={14} /> {maisFiltros ? "menos filtros" : "mais filtros"}
           </button>
+          </div>
           {hasFilters && (
             <button type="button" onClick={limpar} className="inline-flex h-10 items-center gap-1 px-2 text-[12.5px] text-muted hover:text-ink">
               <X size={14} /> limpar
@@ -339,6 +372,16 @@ export default function CarteiraPage() {
                 <tr className="border-b border-line bg-soft/40 text-left select-none">
                   <th className="label px-4 py-2.5 cursor-pointer hover:text-ink" onClick={() => toggleSort("nome")}>
                     <span className="inline-flex items-center gap-1">Empresa {sortField === "nome" ? (sortDir === "asc" ? "↑" : "↓") : <ArrowUpDown size={11} className="text-muted/60" />}</span>
+                    <button
+                      type="button"
+                      className={cn("ml-2 normal-case hover:text-ink", sortField === "classe" ? "text-ink" : "text-muted/70")}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSort("classe");
+                      }}
+                    >
+                      · por classe {sortField === "classe" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+                    </button>
                   </th>
                   <th className="label px-4 py-2.5">Responsável</th>
                   <th className="label px-4 py-2.5 cursor-pointer hover:text-ink" onClick={() => toggleSort("etapa")}>
@@ -371,6 +414,7 @@ export default function CarteiraPage() {
                           <Link href={`/empresas/${c.id}`} className="text-[13.5px] font-semibold text-ink hover:text-brand" onClick={(e) => e.stopPropagation()}>
                             {c.nome}
                           </Link>
+                          <ClasseBadge company={c} />
                           {risk && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-brand">
                               <AlertTriangle size={11} /> risco
@@ -479,6 +523,7 @@ export default function CarteiraPage() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="truncate text-[14px] font-semibold text-ink">{c.nome}</span>
+                    <ClasseBadge company={c} />
                     {riskIds.has(c.id) && (
                       <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
                         risco

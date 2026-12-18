@@ -7,7 +7,7 @@ import { Modal } from "@/components/ui/overlay";
 import { Avatar, Badge, Button, Card, Empty, Field, Input, PageHeader, Select } from "@/components/ui/primitives";
 import { formatWhatsApp } from "@/lib/br-ids";
 import { isAdmin, ROLE_LABEL } from "@/lib/constants";
-import { refreshCrm, useCurrentUser } from "@/lib/store";
+import { refreshCrm, useCurrentUser, useStore } from "@/lib/store";
 import type { User } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
 
@@ -126,6 +126,12 @@ export default function EquipePage() {
 }
 
 function MemberList({ title, members, selfId, onDialog, onReactivate }: { title: string; members: Member[]; selfId: string; onDialog: (d: Dialog) => void; onReactivate: (m: Member) => void }) {
+  const salesRoutes = useStore((s) => s.salesRoutes);
+  const routesOf = (id: string) =>
+    salesRoutes
+      .filter((r) => r.ownerId === id)
+      .map((r) => r.nome)
+      .sort((a, b) => a.localeCompare(b, "pt-BR"));
   return (
     <section>
       <div className="label mb-2">{title}</div>
@@ -147,6 +153,11 @@ function MemberList({ title, members, selfId, onDialog, onReactivate }: { title:
                 {m.title ? ` · ${m.title}` : ""}
               </div>
               <div className="mt-0.5 text-[11.5px] text-muted">{carteiraText(m.carteira)}</div>
+              {routesOf(m.id).length > 0 && (
+                <div className="mt-0.5 text-[11.5px] text-muted">
+                  Rotas: <span className="text-ink">{routesOf(m.id).join(", ")}</span>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {m.ativo ? (

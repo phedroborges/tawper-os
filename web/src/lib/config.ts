@@ -1,5 +1,6 @@
 // Configuração do sistema editada em Configurações: regras de etapa, regras de atividade, metas e lembretes.
 
+import { DEFAULT_CARTEIRA, parseCarteira, type CarteiraConfig } from "./carteira";
 import {
   CONDICOES_PAGAMENTO,
   FUNNELS,
@@ -65,6 +66,11 @@ export interface AwardWeightsConfig {
 
 export interface Goals {
   ano: number;
+  /**
+   * Mês (0 = janeiro … 11 = dezembro) em que a meta começa a contar no ano. Antes dele não há cobrança:
+   * a meta anual é proporcional aos meses que restam. Evita jogar o ano inteiro num mês só quando o sistema entra no meio do ano.
+   */
+  inicioMes?: number;
   /** Meta anual da empresa, em reais. */
   anual: number;
   /** Meta anual de cada vendedor (id → reais). Sem valor, divide o que sobra por igual. */
@@ -124,6 +130,13 @@ export interface AppConfig {
   goals: Goals | null;
   /** Quem desligou o lembrete diário por WhatsApp. */
   remindersOff: string[];
+  /**
+   * Chave geral do lembrete diário (só o administrador liga). Começa desligada:
+   * mensagem em massa pelo número do agente pode fazer o WhatsApp bloquear o número.
+   */
+  remindersEnabled: boolean;
+  /** Limites da classe A/B/C (potencial mensal) e prazo da conta foco. */
+  carteira: CarteiraConfig;
   /** Padrão oficial da Proposta Comercial (alterado somente pelo Administrador). */
   proposalStandard?: ProposalStandardConfig | null;
 }
@@ -133,6 +146,8 @@ export const EMPTY_CONFIG: AppConfig = {
   activityRules: {},
   goals: null,
   remindersOff: [],
+  remindersEnabled: false,
+  carteira: DEFAULT_CARTEIRA,
   proposalStandard: null,
 };
 
@@ -220,6 +235,7 @@ export function parseConfig(raw: Partial<Record<keyof AppConfig, unknown>>): App
         ? {
             ano: goals.ano,
             anual: goals.anual,
+            ...(typeof goals.inicioMes === "number" && goals.inicioMes >= 1 && goals.inicioMes <= 11 ? { inicioMes: Math.round(goals.inicioMes) } : {}),
             porVendedor: obj(goals.porVendedor) as Record<string, number>,
             participantes: Array.isArray(goals.participantes) ? goals.participantes.filter((x): x is string => typeof x === "string") : [],
             atividades: Array.isArray(goals.atividades) ? (goals.atividades as ActivityTarget[]) : [],
@@ -228,6 +244,8 @@ export function parseConfig(raw: Partial<Record<keyof AppConfig, unknown>>): App
           }
         : null,
     remindersOff: Array.isArray(raw.remindersOff) ? raw.remindersOff.filter((x): x is string => typeof x === "string") : [],
+    remindersEnabled: raw.remindersEnabled === true,
+    carteira: parseCarteira(raw.carteira),
     proposalStandard: (() => {
       const ps = obj(raw.proposalStandard);
       const hasAny =

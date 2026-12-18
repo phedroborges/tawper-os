@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import type { AppConfig } from "@/lib/config";
-import { adoptConfig, goToLogin, refreshCrm, setActorAliases, useStore } from "@/lib/store";
+import { adoptConfig, goToLogin, refreshCrm, rememberSnapshotEtag, setActorAliases, useStore } from "@/lib/store";
 import type { DemoData } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
 
@@ -18,9 +18,11 @@ let snapshotRequest: Promise<SnapshotBody> | null = null;
 
 function loadSnapshot(): Promise<SnapshotBody> {
   if (!snapshotRequest) {
-    snapshotRequest = fetch("/api/crm/snapshot")
+    // no-store: o cache do navegador nunca responde por nós (a versão é controlada pelo ETag em refreshCrm).
+    snapshotRequest = fetch("/api/crm/snapshot", { cache: "no-store" })
       .then((r) => {
         if (r.status === 401) goToLogin();
+        rememberSnapshotEtag(r.headers.get("ETag"));
         return r.json() as Promise<SnapshotBody>;
       })
       .catch((e: unknown) => {
@@ -39,7 +41,7 @@ export function SupabaseBridge() {
 
   useEffect(() => {
     let cancelled = false;
-    setDbHealth({ ok: false, label: "Consultando Supabase…" });
+    setDbHealth(null);
     loadSnapshot()
       .then((body) => {
         if (cancelled) return;
@@ -87,7 +89,7 @@ export function CrmSync() {
     const sync = async () => {
       if (stopped || document.hidden) return;
       try {
-        await refreshCrm();
+        await refreshCrm({ ifChanged: true });
         if (failing) {
           failing = false;
           setDbHealth({ ok: true, label: "conexão com o banco restabelecida" });
@@ -116,7 +118,8 @@ export function CrmSync() {
 
 export function DbStatus() {
   const dbHealth = useUI((s) => s.dbHealth);
-  if (!dbHealth) return null;
+  // Com o banco respondendo não há nada a dizer: a faixa só aparece quando há problema.
+  if (!dbHealth || dbHealth.ok) return null;
   return (
     <div className={`border-b px-4 py-2 text-[12.5px] md:px-8 ${dbHealth.ok ? "border-line bg-soft text-muted" : "border-amber-200 bg-amber-50 text-amber-950"}`}>
       <span className="font-medium">{dbHealth.ok ? "Banco conectado — " : "Banco pendente — "}</span>

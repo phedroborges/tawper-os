@@ -6,14 +6,14 @@ import "server-only";
 import { regionForUf } from "@/lib/regions";
 import { checklistFromRequirements, hasRetornoNote, stageKeyToUi } from "@/lib/crm-map";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
-import type { Activity, AuditEntry, Canal, Company, Contact, Deal, DemoData, Interaction, InteractionKind, Strategy, User, WidgetGridPrefs } from "@/lib/types";
+import type { Activity, AuditEntry, Canal, Company, Contact, Deal, DemoData, GeoPrecisao, Interaction, InteractionKind, SalesRoute, Strategy, User, Venda, WidgetGridPrefs } from "@/lib/types";
 import { FUNNELS, USERS } from "@/lib/constants";
 import { buildAgentPhoneLookup } from "@/server/auth/whatsapp-phone-fallback";
 import { ensureOperators } from "@/server/persist";
 import { listQuotes } from "@/server/quotes";
 
 /** Tudo que a tela precisa do banco; vem sempre inteiro, nunca guardado no navegador. */
-export type CrmSlice = Pick<DemoData, "companies" | "contacts" | "deals" | "activities" | "users" | "quotes" | "interactions" | "audit" | "strategies" | "strategyHistory" | "routes">;
+export type CrmSlice = Pick<DemoData, "companies" | "contacts" | "deals" | "activities" | "users" | "quotes" | "interactions" | "audit" | "strategies" | "strategyHistory" | "routes" | "salesRoutes" | "vendas">;
 
 const CHANNEL_FROM_DB: Record<string, Canal> = { whatsapp: "WhatsApp", phone: "Ligação", email: "E-mail", visit: "Visita", meeting: "Reunião", note: "Nota", system: "Sistema", ai: "IA" };
 const KIND_FROM_DB: Record<string, InteractionKind> = { nudge: "cobranca", message: "note" };
@@ -101,7 +101,7 @@ export async function getDbHealth(): Promise<DbHealth> {
 
 export async function loadCrmSnapshot(): Promise<CrmSlice> {
   const sb = getSupabaseAdmin();
-  const [companiesRes, contactsRes, oppsRes, stagesRes, activitiesRes, membershipsRes, profilesRes, funnelsRes, stageReqsRes, reqValsRes, historyRes, quotes, routes, detailRows, salesRoutesRes] = await Promise.all([
+  const [companiesRes, contactsRes, oppsRes, stagesRes, activitiesRes, membershipsRes, profilesRes, funnelsRes, stageReqsRes, reqValsRes, historyRes, quotes, routes, detailRows, salesRoutesRes, routeMemberships, salesRes] = await Promise.all([
     pagedRes("companies", "*", { order: "created_at", notStatus: "merged" }),
     pagedRes("contacts", "*", { order: "created_at" }),
     pagedRes("opportunities", "*", { order: "created_at" }),
@@ -116,10 +116,21 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
     listQuotes(),
     loadRoutes(),
     loadDealDetailRows(),
-    sb.from("sales_routes").select("id, name").eq("organization_id", TAWPER_ORG_ID),
+    sb.from("sales_routes").select("id, name, owner_id").eq("organization_id", TAWPER_ORG_ID),
+    loadRouteMemberships(),
+    pagedRes("sales", "*", { order: "sold_at" }),
   ]);
   // Sem a migration 0030 a tabela de rotas não existe: segue sem rota.
-  const routeNames = new Map((salesRoutesRes.error ? [] : salesRoutesRes.data ?? []).map((r) => [r.id as string, r.name as string]));
+  const salesRoutes: SalesRoute[] = (salesRoutesRes.error ? [] : salesRoutesRes.data ?? [])
+    .map((r) => ({ id: r.id as string, nome: r.name as string, ownerId: (r.owner_id as string | null) ?? undefined }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const routeNames = new Map(salesRoutes.map((r) => [r.id, r.nome]));
+  // Sem a migration 0031 vale a rota única da 0030 (companies.route_id).
+  const routesByCompany = routeMemberships ?? new Map<string, string[]>();
+  const rotaIdsOf = (row: Row) => {
+    const ids = routeMemberships ? routesByCompany.get(row.id as string) ?? [] : row.route_id ? [row.route_id as string] : [];
+    return ids.filter((id) => routeNames.has(id)).sort((a, b) => routeNames.get(a)!.localeCompare(routeNames.get(b)!, "pt-BR"));
+  };
 
   for (const r of [companiesRes, contactsRes, oppsRes, stagesRes, activitiesRes]) {
     if (r.error) throw new Error(r.error.message);
@@ -185,8 +196,9 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
     razaoSocial: (row.legal_name as string) ?? "",
     cnpj: (row.cnpj as string) ?? undefined,
     cpf: (row.cpf as string) ?? undefined,
-    rotaId: (row.route_id as string) ?? undefined,
-    rota: row.route_id ? routeNames.get(row.route_id as string) : undefined,
+    rotaIds: rotaIdsOf(row),
+    rotas: rotaIdsOf(row).map((id) => routeNames.get(id)!),
+    geoPrecisao: GEO_FROM_DB[(row.geo_precision as string) ?? ""] ?? undefined,
     compra: row.purchase_status === "yes" ? "Sim" : row.purchase_status === "no" ? "Não" : row.purchase_status === "unknown" ? "Não sei" : undefined,
     status: STATUS[(row.status as string) ?? "active"] ?? "ativa",
     ownerId: (row.owner_id as string) ?? users[0]?.id,
@@ -202,6 +214,8 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
     origem: (row.source as string) ?? "manual",
     potencial: row.potential === "high" ? "Alto" : row.potential === "low" ? "Baixo" : row.potential ? "Médio" : undefined,
     potencialMensal: row.monthly_potential != null ? Number(row.monthly_potential) : undefined,
+    foco: row.is_focus === true,
+    focoDesde: (row.focus_marked_at as string) ?? undefined,
     colhedoras: row.harvesters_count != null ? Number(row.harvesters_count) : undefined,
     modelos: (row.machine_models as string) ?? undefined,
     prensa: PRESS[(row.press_type as string) ?? ""] ?? undefined,
@@ -306,7 +320,19 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
 
   void ownerToDemo;
   const extra = mapDealDetails({ companies, deals, users, stageKey, stagesRows: stagesRes.data ?? [] }, detailRows);
-  return { companies: extra.companies, contacts, deals: extra.deals, activities, users, quotes, routes, interactions: extra.interactions, audit: extra.audit, strategies: extra.strategies, strategyHistory: extra.strategyHistory };
+  const ownerOfDeal = new Map(extra.deals.map((d) => [d.id, d.ownerId]));
+  const vendas: Venda[] = (salesRes.error ? [] : salesRes.data ?? []).map((row) => ({
+    id: row.id as string,
+    companyId: row.company_id as string,
+    dealId: (row.opportunity_id as string) ?? undefined,
+    sellerId: (row.seller_id as string) ?? ownerOfDeal.get(row.opportunity_id as string) ?? undefined,
+    valor: Number(row.amount) || 0,
+    at: row.sold_at as string,
+    tipo: row.kind === "first_sale" ? "primeira" : "recompra",
+    origem: row.opportunity_id ? "funil" : "importada",
+    descricao: (row.notes as string) ?? undefined,
+  }));
+  return { companies: extra.companies, contacts, deals: extra.deals, activities, users, quotes, routes, salesRoutes, vendas, interactions: extra.interactions, audit: extra.audit, strategies: extra.strategies, strategyHistory: extra.strategyHistory };
 }
 
 export type CrmBootstrap = {
@@ -384,6 +410,24 @@ async function selectPaged(table: string, columns: string, opts: { order: string
 }
 
 /** Mesmo formato de uma consulta direta ({ data, error }), para o restante do código não mudar. */
+const GEO_FROM_DB: Record<string, GeoPrecisao> = { manual: "manual", address: "endereco", place: "nome", city: "cidade" };
+
+/** Empresas de cada rota (0031). Sem a tabela, devolve null e vale a rota única de companies.route_id. */
+async function loadRouteMemberships(): Promise<Map<string, string[]> | null> {
+  try {
+    const rows = await selectPaged("sales_route_companies", "id, route_id, company_id", { order: "created_at" });
+    const byCompany = new Map<string, string[]>();
+    for (const r of rows) {
+      const list = byCompany.get(r.company_id as string) ?? [];
+      list.push(r.route_id as string);
+      byCompany.set(r.company_id as string, list);
+    }
+    return byCompany;
+  } catch {
+    return null;
+  }
+}
+
 async function pagedRes(table: string, columns: string, opts: Parameters<typeof selectPaged>[2]) {
   return { data: await selectPaged(table, columns, opts), error: null as { message: string } | null };
 }

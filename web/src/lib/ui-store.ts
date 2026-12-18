@@ -16,7 +16,7 @@ export type Flow =
   | { kind: "standby"; companyId: string }
   | { kind: "quote"; dealId: string; quoteId?: string }
   | { kind: "contact"; companyId: string; preset?: { nome?: string; whatsapp?: string } }
-  | { kind: "editCompany"; companyId: string }
+  | { kind: "editCompany"; companyId: string; /** Próximas empresas do mutirão "Salvar e próximo". */ queue?: string[] }
   | { kind: "cobranca"; companyId: string; texto?: string }
   | { kind: "deleteCompany"; companyId: string }
   | { kind: "archiveCompany"; companyId: string }

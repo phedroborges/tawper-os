@@ -36,7 +36,7 @@ export function FlowHost() {
     case "contact":
       return <ContactModal key={key} companyId={flow.companyId} preset={flow.preset} />;
     case "editCompany":
-      return <EditCompanyModal key={key} companyId={flow.companyId} />;
+      return <EditCompanyModal key={key} companyId={flow.companyId} queue={flow.queue} />;
     case "cobranca":
       return <CobrancaModal key={key} companyId={flow.companyId} texto={flow.texto} />;
     case "deleteCompany":

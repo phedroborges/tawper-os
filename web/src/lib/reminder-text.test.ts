@@ -23,8 +23,25 @@ describe("lembrete diário", () => {
     expect(text).toContain("*Hoje (1)*");
     expect(text).toContain("12:00 Ligação — Usina Teste: Tarefa hoje");
     expect(text).toContain("*Atrasadas (1)*");
-    expect(text).toContain("Tarefa segunda");
+    expect(text).toContain("Usina Teste: Tarefa velha (10/11)");
+    expect(text).toContain("*Para segunda-feira, 16/11:* 1 tarefa");
     expect(text).not.toContain("Tarefa longe");
+  });
+
+  it("fica curto: até 3 itens por bloco, tarefa de cadastro só na contagem", () => {
+    const many = Array.from({ length: 40 }, (_, i) => act(`v${i}`, "2026-11-05T15:00:00Z"));
+    const cad = Array.from({ length: 30 }, (_, i) => act(`c${i}`, "2026-11-05T15:00:00Z", { tipo: "Cadastro", titulo: "Completar o cadastro do cliente" }));
+    const text = buildReminder({ ...base, activities: [...many, ...cad, act("h1", "2026-11-12T15:00:00Z"), act("h2", "2026-11-12T16:00:00Z"), act("h3", "2026-11-12T17:00:00Z"), act("h4", "2026-11-12T18:00:00Z")], cadastrosIncompletos: 30, focoSemContato: 2, link: "https://exemplo/meu-dia" })!;
+    expect(text).toContain("*Atrasadas (40)*");
+    expect(text).toContain("*Hoje (4)* · as 3 primeiras");
+    expect(text).not.toContain("Completar o cadastro");
+    expect(text).toContain("*Cadastros incompletos:* 30 clientes");
+    expect(text).toContain("*Contas foco sem contato:* 2 clientes");
+    expect(text.split("\n").filter((l) => l.trim()).length).toBeLessThanOrEqual(14);
+  });
+
+  it("só cadastro incompleto já é motivo para lembrar", () => {
+    expect(buildReminder({ ...base, activities: [], cadastrosIncompletos: 5 })).toContain("*Cadastros incompletos:* 5 clientes");
   });
 
   it("quinta olha a segunda; sexta e fim de semana não contam como os 2 dias", () => {

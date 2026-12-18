@@ -19,7 +19,7 @@
     "@vis.gl/react-google-maps": "^1.10.1",
     "ai": "^7.0.143",
     "lucide-react": "^1.44.0",
-    "next": "^16.4.2",
+    "next": "^16.4.6",
     "pdf-lib": "^1.17.1",
     "postgres": "^3.4.9",
     "react": "19.2.8",
@@ -34,7 +34,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "^16.4.2",
+    "eslint-config-next": "^16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.0.5"

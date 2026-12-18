@@ -15,6 +15,7 @@ import {
   elapsed,
   multidimensionalRanking,
   PERIOD_LABEL,
+  goalStartOf,
   periodGoal,
   periodRange,
   ranking,
@@ -92,7 +93,8 @@ export default function MetasPage() {
   const sellers = useMemo(() => sellersOf(users, goals?.participantes), [users, goals?.participantes]);
   const [who, setWho] = useState("");
   const [records, setRecords] = useState<AgentRecord[]>([]);
-  const sales = useMemo(() => salesOf(deals), [deals]);
+  const vendas = useStore((st) => st.vendas);
+  const sales = useMemo(() => salesOf(deals, vendas), [deals, vendas]);
 
   // Busca registros do WhatsApp IA para medir volume de conversas e qualidade/clareza dos pedidos
   useEffect(() => {
@@ -163,7 +165,8 @@ export default function MetasPage() {
   const awardCfg = { ...DEFAULT_AWARD_CONFIG, ...(goals.premiacao ?? {}) };
   const fracao = elapsed(range, now);
   const metaEmpresa = basePeriodGoal(goals.anual, period);
-  const metaEmpresaCobranca = periodGoal(goals.anual, sales, period, now);
+  const inicio = goalStartOf(goals, now);
+  const metaEmpresaCobranca = periodGoal(goals.anual, sales, period, now, undefined, inicio);
   const vendidoEmpresa = sold(sales, range);
   const vendidoAnoEmpresa = sold(sales, periodRange("ano", now));
   const rows = ranking(goals, users, sales, period, now, true);
@@ -185,7 +188,7 @@ export default function MetasPage() {
   const mes = periodRange("mes", now);
   const fracaoMes = elapsed(mes, now);
   const metaMes = basePeriodGoal(metaAnualFoco, "mes");
-  const metaMesCobranca = periodGoal(metaAnualFoco, sales, "mes", now, foco.id);
+  const metaMesCobranca = periodGoal(metaAnualFoco, sales, "mes", now, foco.id, inicio);
   const vendidoMes = sold(sales, mes, foco.id);
   const faltaMes = Math.max(0, metaMes - vendidoMes);
   const openDealsFoco = deals.filter((d) => d.status === "aberta" && d.ownerId === foco.id);

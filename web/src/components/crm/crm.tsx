@@ -2,6 +2,8 @@
 
 import { presetPeriod, type Period, type PeriodPreset } from "@/lib/dates";
 import { REGIOES, UFS_POR_REGIAO } from "@/lib/regions";
+import { distinctRouteNames, routeNameKey } from "@/lib/sales-routes";
+import { CLASSE_LABEL, classeOf, classeRegra } from "@/lib/carteira";
 import {
   AlertTriangle,
   ArrowRight,
@@ -21,6 +23,7 @@ import {
   Pause,
   Phone,
   Sparkles,
+  Star,
   StickyNote,
   Target,
   Trophy,
@@ -413,7 +416,41 @@ const ALERT_ICON: Record<Alert["tipo"], ReactNode> = {
   orcamento: <FileText size={14} />,
   sugestao: <Sparkles size={14} />,
   dependencia: <GitMerge size={14} />,
+  foco: <Star size={14} />,
 };
+
+/** Selo da classe (A/B/C pelo potencial mensal) e da conta foco. Sem potencial, não mostra classe. */
+export function ClasseBadge({ company, showEmpty, className }: { company: Pick<Company, "potencialMensal" | "foco">; showEmpty?: boolean; className?: string }) {
+  const cfg = useStore((s) => s.config.carteira);
+  const classe = classeOf(company.potencialMensal, cfg);
+  if (!classe && !company.foco && !showEmpty) return null;
+  return (
+    <span className={cn("inline-flex items-center gap-1", className)}>
+      {classe ? (
+        <span
+          title={`${CLASSE_LABEL[classe]} · ${classeRegra(cfg)}`}
+          className={cn(
+            "inline-grid h-[18px] min-w-[18px] place-items-center rounded-[4px] px-1 text-[11px] font-bold",
+            classe === "A" ? "bg-navy text-white" : classe === "B" ? "bg-navy-3/15 text-navy" : "bg-soft text-muted",
+          )}
+        >
+          {classe}
+        </span>
+      ) : (
+        showEmpty && (
+          <span title="Sem potencial mensal: complete o cadastro" className="inline-grid h-[18px] place-items-center rounded-[4px] border border-dashed border-line px-1 text-[10.5px] text-muted">
+            sem classe
+          </span>
+        )
+      )}
+      {company.foco && (
+        <span title="Conta foco" className="inline-flex items-center gap-0.5 rounded-[4px] bg-amber-100 px-1 text-[11px] font-semibold text-amber-800">
+          <Star size={10} className="fill-current" /> foco
+        </span>
+      )}
+    </span>
+  );
+}
 
 export function AlertRow({ a, onAction, actionLabel }: { a: Alert; onAction?: () => void; actionLabel?: string }) {
   const companies = useStore((s) => s.companies);
@@ -466,9 +503,9 @@ export function RegionSelect({ value, onChange, ufs, className }: { value: strin
   );
 }
 
-/** Rotas dos vendedores (a organização que o RCA usa). "" = todas; "__sem__" = clientes ainda sem rota. */
-export function RotaSelect({ value, onChange, companies, className }: { value: string; onChange: (v: string) => void; companies: { rota?: string }[]; className?: string }) {
-  const rotas = Array.from(new Set(companies.map((c) => c.rota).filter((r): r is string => Boolean(r)))).sort((a, b) => a.localeCompare(b, "pt-BR"));
+/** Rotas dos vendedores, pelo nome ("Goiás" junta as de todos). "" = todas; "__sem__" = clientes ainda sem rota. */
+export function RotaSelect({ value, onChange, companies, className }: { value: string; onChange: (v: string) => void; companies: { rotas?: string[] }[]; className?: string }) {
+  const rotas = distinctRouteNames(companies);
   return (
     <Select value={value} onChange={(e) => onChange(e.target.value)} className={className ?? "w-auto"} aria-label="Rota">
       <option value="">Todas as rotas</option>
@@ -482,10 +519,12 @@ export function RotaSelect({ value, onChange, companies, className }: { value: s
   );
 }
 
-/** O cliente passa no filtro de rota? */
-export function matchesRota(filter: string, rota?: string) {
+/** O cliente passa no filtro de rota? (por nome, sem diferença de acento) */
+export function matchesRota(filter: string, rotas?: string[]) {
   if (!filter) return true;
-  return filter === "__sem__" ? !rota : rota === filter;
+  if (filter === "__sem__") return !rotas?.length;
+  const key = routeNameKey(filter);
+  return Boolean(rotas?.some((r) => routeNameKey(r) === key));
 }
 
 const PERIOD_PRESETS: { value: PeriodPreset; label: string }[] = [

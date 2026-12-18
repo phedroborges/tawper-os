@@ -937,6 +937,8 @@ export function buildSeed(now = new Date()): DemoData {
     audit,
     notifications,
     routes,
+    salesRoutes: [],
+    vendas: [],
     seq: { codigo: 150, quote: 190 },
   };
 }

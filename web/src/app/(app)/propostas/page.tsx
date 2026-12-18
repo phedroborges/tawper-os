@@ -51,7 +51,8 @@ import {
   type ProposalBudgetMeta,
   type ProposalDocumentInput,
 } from "@/lib/proposal";
-import { openDealOf, visibleCompanies } from "@/lib/selectors";
+import { cadastroOfCompany, openDealOf, visibleCompanies } from "@/lib/selectors";
+import { CadastroResumo } from "@/components/crm/CadastroResumo";
 import { useCurrentUser, useStore } from "@/lib/store";
 import { buildTawperPresentationDeck, type PresentationDeckMode } from "@/lib/tawper-presentation";
 import type { Quote } from "@/lib/types";
@@ -158,7 +159,7 @@ interface PdfAssetBundle {
 function PropostasInner() {
   const s = useStore();
   const user = useCurrentUser();
-  const { toast } = useUI();
+  const { toast, open: openFlow } = useUI();
   const params = useSearchParams();
   const initialCompanyId = params.get("empresa");
 
@@ -191,6 +192,9 @@ function PropostasInner() {
   );
 
   const deal = company ? openDealOf(s, company.id) : undefined;
+  /** Proposta só sai para cliente com o cadastro mínimo completo (os 8 itens). */
+  const cad = company ? cadastroOfCompany(s, company) : null;
+  const cadOk = Boolean(cad?.complete);
   const contacts = useMemo(() => {
     if (!company) return [];
     return s.contacts
@@ -664,7 +668,7 @@ function PropostasInner() {
         {[
           { n: 1 as const, label: "Passo 1", title: company ? company.nome : "Escolher o Cliente", enabled: true },
           { n: 2 as const, label: "Passo 2", title: "Orçamento ERP & Condições", enabled: Boolean(company) },
-          { n: 3 as const, label: "Passo 3", title: "Apresentação & PDF Prontos", enabled: Boolean(company && draft) },
+          { n: 3 as const, label: "Passo 3", title: "Apresentação & PDF Prontos", enabled: Boolean(company && draft && cadOk) },
         ].map((st) => (
           <button
             key={st.n}
@@ -766,8 +770,28 @@ function PropostasInner() {
         </Card>
       )}
 
+      {step >= 2 && company && cad && !cadOk && (
+        <Card className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button size="xs" variant="outline" onClick={() => setStep(1)}>
+              <ArrowLeft size={13} /> Trocar cliente
+            </Button>
+            <div className="text-[15px] font-bold text-ink">{company.nome}</div>
+          </div>
+          <p className="text-[13px] text-muted">A proposta só é gerada para cliente com o cadastro completo. Complete os itens abaixo e volte aqui.</p>
+          <CadastroResumo
+            cad={cad}
+            action={
+              <Button size="xs" variant="primary" onClick={() => openFlow({ kind: "editCompany", companyId: company.id })}>
+                Completar cadastro
+              </Button>
+            }
+          />
+        </Card>
+      )}
+
       {/* PASSO 2: ORÇAMENTO ERP + DESTINATÁRIO + CONDIÇÕES */}
-      {step === 2 && company && draft && (
+      {step === 2 && company && draft && cadOk && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-line bg-white px-5 py-3.5 shadow-2xs">
             <div className="flex items-center gap-3">
@@ -1157,7 +1181,7 @@ function PropostasInner() {
       )}
 
       {/* PASSO 3: APRESENTAÇÃO HTML OFICIAL + PDF */}
-      {step === 3 && company && draft && builtDeck && (
+      {step === 3 && company && draft && builtDeck && cadOk && (
         <div className="space-y-4">
           <Card className="overflow-hidden border-line bg-white shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-4 border-t-4 border-brand border-b border-b-line bg-white px-5 py-4">

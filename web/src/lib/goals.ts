@@ -1,7 +1,7 @@
 // Metas: da meta anual sai o que falta por mês, trimestre e semestre, o ranking e o caminho em atividades.
 
 import type { ActivityTarget, AwardWeightsConfig, Goals, RecordGoalConfig } from "./config";
-import type { Activity, Deal, Interaction, User } from "./types";
+import type { Activity, Deal, Interaction, User, Venda } from "./types";
 
 export type GoalPeriod = "mes" | "trimestre" | "semestre" | "ano";
 
@@ -14,8 +14,28 @@ export interface Sale {
   at: Date;
 }
 
-export function salesOf(deals: Deal[]): Sale[] {
-  return deals.filter((d) => d.status === "ganha" && d.closedAt).map((d) => ({ ownerId: d.ownerId, valor: d.valorRealizado ?? d.valor ?? 0, at: new Date(d.closedAt!) }));
+/**
+ * Vendido = negócios ganhos no funil + vendas importadas do sistema da empresa.
+ * A venda do funil também vira linha em `sales`; por isso daqui só entram as importadas (sem negócio), sem contar duas vezes.
+ */
+export function salesOf(deals: Deal[], vendas: Venda[] = []): Sale[] {
+  const fromDeals = deals.filter((d) => d.status === "ganha" && d.closedAt).map((d) => ({ ownerId: d.ownerId, valor: d.valorRealizado ?? d.valor ?? 0, at: new Date(d.closedAt!) }));
+  const imported = vendas.filter((v) => !v.dealId && v.sellerId).map((v) => ({ ownerId: v.sellerId!, valor: v.valor, at: new Date(v.at) }));
+  return [...fromDeals, ...imported];
+}
+
+/**
+ * Mês em que a meta passa a contar neste ano: o informado na configuração quando a meta é do ano corrente.
+ * Meta de um ano que ainda não começou (ex.: meta de 2027 lançada em dezembro de 2026) não cobra nada: devolve 12.
+ */
+export function goalStartOf(goals: Pick<Goals, "ano" | "inicioMes">, now: Date): number {
+  if (goals.ano > now.getFullYear()) return 12;
+  return goals.ano === now.getFullYear() ? Math.min(11, Math.max(0, goals.inicioMes ?? 0)) : 0;
+}
+
+/** Meta anual que vale para os meses contados (do mês de início até dezembro). */
+export function countedAnnual(annual: number, inicioMes = 0) {
+  return (annual * (12 - inicioMes)) / 12;
 }
 
 /** Início e fim (exclusivo) do período que contém `now`. */
@@ -55,13 +75,19 @@ export function basePeriodGoal(annual: number, period: GoalPeriod): number {
  * Meta regressiva do período atual: o que falta no ano (descontado o que já foi vendido ANTES deste período)
  * dividido pelos períodos que restam, contando o atual. Vendeu pouco num mês, os próximos sobem sozinhos.
  */
-export function periodGoal(annual: number, sales: Sale[], period: GoalPeriod, now: Date, ownerId?: string): number {
-  if (period === "ano") return annual;
-  const size = MONTHS_IN[period];
+export function periodGoal(annual: number, sales: Sale[], period: GoalPeriod, now: Date, ownerId?: string, inicioMes = 0): number {
+  if (inicioMes >= 12) return 0;
+  const start = Math.min(11, Math.max(0, inicioMes));
+  const counted = countedAnnual(annual, start);
+  if (period === "ano") return counted;
   const range = periodRange(period, now);
-  const before = sold(sales, { from: new Date(now.getFullYear(), 0, 1), to: range.from }, ownerId);
-  const left = (12 - range.from.getMonth()) / size;
-  return Math.max(0, annual - before) / left;
+  const endMonth = range.to.getFullYear() > now.getFullYear() ? 12 : range.to.getMonth();
+  const fromMonth = Math.max(range.from.getMonth(), start);
+  // Período inteiro antes do início da meta: nada a cobrar.
+  if (endMonth <= fromMonth) return 0;
+  const before = sold(sales, { from: new Date(now.getFullYear(), start, 1), to: new Date(now.getFullYear(), fromMonth, 1) }, ownerId);
+  // O que falta, na proporção dos meses contados deste período sobre os meses contados que restam no ano.
+  return (Math.max(0, counted - before) * (endMonth - fromMonth)) / (12 - fromMonth);
 }
 
 /** Quanto do período já passou (0 a 1): o ritmo esperado para hoje. */
@@ -83,7 +109,8 @@ export function ranking(goals: Goals, users: User[], sales: Sale[], period: Goal
   return users
     .map((user) => {
       const annual = annualGoalOf(goals, sellers, user.id);
-      const meta = useBase ? basePeriodGoal(annual, period) : periodGoal(annual, sales, period, now, user.id);
+      const start = goalStartOf(goals, now);
+      const meta = useBase ? (start >= 12 ? 0 : basePeriodGoal(annual, period)) : periodGoal(annual, sales, period, now, user.id, start);
       const vendido = sold(sales, range, user.id);
       return { user, vendido, meta, pct: meta > 0 ? (vendido / meta) * 100 : 0 };
     })

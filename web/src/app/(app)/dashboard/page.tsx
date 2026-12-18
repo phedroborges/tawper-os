@@ -25,12 +25,13 @@ import { HBarChart } from "@/components/charts/HBar";
 import { DotMatrixChart, PillSparkBars, ProportionalBarList, SegmentedMixBar } from "@/components/charts/MicroCharts";
 import { PeriodFilter, UserAvatar } from "@/components/crm/crm";
 import { DraggableWidgetGrid, type DashboardWidgetDef } from "@/components/dashboard/DraggableWidgetGrid";
+import { IndicadoresComerciais } from "@/components/dashboard/IndicadoresComerciais";
 import { TvModeOverlay } from "@/components/dashboard/TvModeOverlay";
 import { Button, Empty, PageHeader, Segmented, Select, Stat } from "@/components/ui/primitives";
 import { FUNNELS, isManager, saleLabel } from "@/lib/constants";
 import { activitiesByType, cumulativeSales, lossesByReason, MONTH_LABELS, salesByMonth, scopeData, sellerDetail, type SellerDetail } from "@/lib/dashboard";
 import { fmtDateShort, inPeriod, presetPeriod, type Period } from "@/lib/dates";
-import { annualGoalOf, elapsed, periodGoal, salesOf, sellerDailyActivityMatrix, sellersOf, sold, periodRange } from "@/lib/goals";
+import { annualGoalOf, elapsed, goalStartOf, periodGoal, salesOf, sellerDailyActivityMatrix, sellersOf, sold, periodRange } from "@/lib/goals";
 import { useNow } from "@/lib/hooks";
 import { recordResult, type AgentRecord } from "@/lib/registros";
 import { avgTimeByStage, computeMetrics, dealValue, stageDistribution, type Metric } from "@/lib/selectors";
@@ -160,16 +161,16 @@ export default function DashboardPage() {
 
   const pace = useMemo(() => {
     const monthRange = periodRange("mes", now);
-    const sales = salesOf(d.deals);
+    const sales = salesOf(d.deals, s.vendas);
     const monthSold = sold(sales, monthRange, ownerId);
-    const monthGoal = metaAnual > 0 ? periodGoal(metaAnual, sales, "mes", now, ownerId) : 0;
+    const monthGoal = metaAnual > 0 && goals ? periodGoal(metaAnual, sales, "mes", now, ownerId, goalStartOf(goals, now)) : 0;
     const elapsedFrac = Math.max(0.03, elapsed(monthRange, now));
     const elapsedPct = Math.round(elapsedFrac * 100);
     const expectedNow = monthGoal * elapsedFrac;
     const projected = monthSold / elapsedFrac;
     const pct = monthGoal > 0 ? Math.round((monthSold / monthGoal) * 100) : 0;
     return { monthSold, monthGoal, elapsedPct, expectedNow, projected, pct };
-  }, [d.deals, metaAnual, now, ownerId]);
+  }, [d.deals, s.vendas, goals, metaAnual, now, ownerId]);
 
   // Inteligência empresarial: Forecast ponderado, Ticket médio, Ciclo médio e Maior gargalo do funil.
   const insights = useMemo(() => {
@@ -319,6 +320,20 @@ export default function DashboardPage() {
         </div>
       ),
     },
+    ...(manager
+      ? [
+          {
+            id: "indicadores-comerciais",
+            title: "Indicadores comerciais",
+            subtitle: "Receita, clientes, custo dos RCAs, CAC, ROI e LTV · só gestores veem",
+            defaultSize: "lg",
+            allowedSizes: ["md", "lg"],
+            defaultRows: 3,
+            allowedRows: [2, 3, 4],
+            render: () => <IndicadoresComerciais ownerId={ownerId} />,
+          } satisfies DashboardWidgetDef,
+        ]
+      : []),
     {
       id: "inteligencia-funil",
       title: "Previsão, Ticket & Gargalo",

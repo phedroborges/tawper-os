@@ -1,22 +1,27 @@
 "use client";
 
-import { Archive, Building2, ExternalLink, LocateFixed, Megaphone, Mic, Trash2, UserPlus } from "lucide-react";
+import { Archive, Building2, ExternalLink, LocateFixed, MapPin, Megaphone, Mic, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DueLabel, StagePill, StatusBadge, UserAvatar } from "@/components/crm/crm";
+import { CadastroResumo } from "@/components/crm/CadastroResumo";
+import { PinPicker } from "@/components/maps/PinPicker";
 import { Modal } from "@/components/ui/overlay";
-import { Button, Field, Input, Select, Textarea } from "@/components/ui/primitives";
+import { Button, Checkbox, Field, Input, Select, Textarea } from "@/components/ui/primitives";
 import { getCurrentPosition } from "@/lib/browser-geo";
 import { formatCNPJ, formatCPF, formatWhatsApp, isValidCNPJ, isValidWhatsApp, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import { formatCEP, isValidCEP, lookupViaCep, normalizeCEP } from "@/lib/cep";
-import { CARGOS_SUGERIDOS, influenciaDoPapel, isMuriloLouis, JA_COMPRA, MARCAS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS, placeOf } from "@/lib/constants";
+import { CARGOS_SUGERIDOS, geoLabel, influenciaDoPapel, isManager, isMuriloLouis, JA_COMPRA, MARCAS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS, placeOf } from "@/lib/constants";
 import { currentDealOf, nextStepOf, qualityOf } from "@/lib/selectors";
-import { useCurrentUser, useStore } from "@/lib/store";
+import { saveCompanyCadastro, useCurrentUser, useStore } from "@/lib/store";
 import { useAction } from "@/lib/use-action";
 import type { Company, JaCompra, Papel, Potencial, Prensa, Urgencia } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
+import { cadastroOf } from "@/lib/cadastro";
+import { CLASSE_LABEL, classeOf, classeRegra, POTENCIAL_DA_CLASSE } from "@/lib/carteira";
 import { regionForUf } from "@/lib/regions";
+import { routeLabel } from "@/lib/sales-routes";
 import { cn } from "@/lib/utils";
 import { aiTranscribe } from "@/server/ai/actions";
 import { geocodeCepOrAddress, reverseGeocode } from "@/server/geo/geocode";
@@ -81,9 +86,10 @@ export function ContactModal({ companyId, preset }: { companyId: string; preset?
   );
 }
 
-export function EditCompanyModal({ companyId }: { companyId: string }) {
+export function EditCompanyModal({ companyId, queue }: { companyId: string; queue?: string[] }) {
   const s = useStore();
-  const { close, toast } = useUI();
+  const me = useCurrentUser();
+  const { close, open, toast } = useUI();
   const company = s.companies.find((c) => c.id === companyId);
   const [f, setF] = useState<Partial<Company>>(
     company ? { ...company, cnpj: formatCNPJ(company.cnpj), cep: formatCEP(company.cep) } : {},
@@ -98,6 +104,11 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
   );
   const [gpsLoading, setGpsLoading] = useState(false);
   const [fromGps, setFromGps] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [contato, setContato] = useState({ nome: "", whatsapp: "" });
+  const [saving, setSaving] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const manager = isManager(me);
   if (!company) return null;
   const set = <K extends keyof Company>(k: K, v: Company[K]) => setF((x) => ({ ...x, [k]: v }));
 
@@ -143,6 +154,7 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
         regiao: regionForUf(addr.uf),
         latitude: geo.lat,
         longitude: geo.lng,
+        geoPrecisao: geo.source === "cidade" ? "cidade" : "endereco",
       }));
       setCepStatus("ok");
       const origem = geo.source === "google" ? "Google" : geo.source === "nominatim" ? "OpenStreetMap" : "cidade";
@@ -175,6 +187,7 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
         cep: place.cep ? formatCEP(place.cep) : x.cep,
         latitude: place.lat,
         longitude: place.lng,
+        geoPrecisao: "manual",
       }));
       setCepStatus("ok");
       setCepHint(`GPS · ${place.cidade}/${place.uf} · ${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`);
@@ -192,11 +205,28 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
     }
   };
 
-  const routeOptions = Array.from(
-    new Set(s.companies.filter((c) => c.rota && c.ownerId === (f.ownerId ?? company.ownerId)).map((c) => c.rota as string)),
-  ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const rotaIds = f.rotaIds ?? [];
+  const routeById = new Map(s.salesRoutes.map((r) => [r.id, r]));
+  // Primeiro as rotas do responsável pelo cliente; depois as dos outros vendedores.
+  const ownerNow = f.ownerId ?? company.ownerId;
+  const addableRoutes = s.salesRoutes
+    .filter((r) => !rotaIds.includes(r.id))
+    .sort((a, b) => Number(b.ownerId === ownerNow) - Number(a.ownerId === ownerNow) || a.nome.localeCompare(b.nome, "pt-BR"));
+  const setRotas = (ids: string[]) =>
+    setF((x) => ({ ...x, rotaIds: ids, rotas: ids.map((id) => routeById.get(id)?.nome ?? "").filter(Boolean) }));
 
-  const save = () => {
+  const phoneContacts = s.contacts.filter((x) => x.companyId === company.id && x.ativo && isValidWhatsApp(x.whatsapp));
+  const contatoTyped = Boolean(contato.nome.trim() || contato.whatsapp.trim());
+  const contatoOk = contato.nome.trim().length >= 2 && isValidWhatsApp(contato.whatsapp);
+  const cad = cadastroOf(f, phoneContacts.length > 0 || contatoOk, s.salesRoutes.map((r) => r.nome));
+  const classeAtual = classeOf(f.potencialMensal, s.config.carteira);
+  const next = () => (queue?.length ? open({ kind: "editCompany", companyId: queue[0]!, queue: queue.slice(1) }) : close());
+
+  const save = async (goNext = false) => {
+    if (contatoTyped && !contatoOk) {
+      toast("Contato incompleto", { sub: "Informe o nome e o WhatsApp com DDD, ou deixe os dois em branco.", tone: "warn" });
+      return;
+    }
     if (String(f.cep ?? "").trim() && !isValidCEP(f.cep)) {
       toast("CEP inválido", { sub: "Informe 8 dígitos ou deixe em branco.", tone: "warn" });
       return;
@@ -206,9 +236,9 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
       return;
     }
     const keys: (keyof Company)[] = [
-      "nome", "razaoSocial", "cnpj", "cpf", "rota", "compra", "cep", "endereco", "cidade", "uf", "latitude", "longitude", "regiao", "ramo",
+      "nome", "razaoSocial", "cnpj", "cpf", "compra", "cep", "endereco", "cidade", "uf", "latitude", "longitude", "geoPrecisao", "regiao", "ramo",
       "colhedoras", "modelos", "prensa", "marcaAtual", "concorrente", "potencial", "potencialMensal", "urgencia",
-      "ownerId", "observacoes", "influenciadoraId", "condicaoDependencia",
+      "ownerId", "observacoes", "influenciadoraId", "condicaoDependencia", "foco",
     ];
     const patch: Partial<Company> = {};
     keys.forEach((k) => {
@@ -231,34 +261,72 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
       return;
     }
     if ("cpf" in patch) patch.cpf = cpfDigits || undefined;
-    if ("rota" in patch) patch.rota = String(patch.rota ?? "").replace(/\s+/g, " ").trim() || undefined;
-    s.updateCompany(company.id, patch);
-    toast("Cadastro atualizado", { sub: `${Object.keys(patch).length} campo(s) alterado(s) · registrado na auditoria` });
-    close();
+    const sameRoutes = [...(f.rotaIds ?? [])].sort().join("|") === [...(company.rotaIds ?? [])].sort().join("|");
+    if (!sameRoutes) {
+      patch.rotaIds = f.rotaIds ?? [];
+      patch.rotas = f.rotas ?? [];
+    }
+    if (!Object.keys(patch).length && !contatoOk) {
+      if (goNext) next();
+      else close();
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveCompanyCadastro(
+        company.id,
+        patch,
+        contatoOk
+          ? { companyId: company.id, nome: contato.nome.trim(), cargo: "", papel: "Comprador", influencia: influenciaDoPapel("Comprador"), whatsapp: contato.whatsapp, canal: "WhatsApp", autorizaContato: true, ativo: true }
+          : undefined,
+      );
+      toast(cad.complete ? "Cadastro completo" : "Cadastro salvo", {
+        tone: "ok",
+        sub: cad.complete ? `${company.nome} · a tarefa de cadastro foi concluída` : `${company.nome} · falta ${cad.missing.map((m) => m.label.toLowerCase()).join(", ")}`,
+      });
+      if (goNext) next();
+      else close();
+    } catch (e) {
+      toast("Não foi possível salvar o cadastro", { tone: "warn", sub: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSaving(false);
+    }
   };
+  const busy = saving || cepStatus === "loading" || gpsLoading;
   return (
     <Modal
       onClose={close}
       size="lg"
-      kicker={company.codigo}
-      title="Editar cadastro"
+      kicker={queue ? `${company.codigo} · faltam ${queue.length} depois deste` : company.codigo}
+      title={queue ? company.nome : "Editar cadastro"}
       icon={<Building2 size={18} />}
       footer={
         <>
-          <Button variant="ghost" onClick={close}>
-            Cancelar
+          <Button variant="ghost" onClick={close} disabled={saving}>
+            {queue ? "Parar" : "Cancelar"}
           </Button>
-          <Button variant="primary" onClick={save} disabled={cepStatus === "loading" || gpsLoading}>
-            Salvar
+          {queue && queue.length > 0 && (
+            <Button variant="ghost" onClick={next} disabled={saving}>
+              Pular
+            </Button>
+          )}
+          <Button variant={queue?.length ? "outline" : "primary"} onClick={() => void save(false)} disabled={busy}>
+            {saving ? "Salvando…" : "Salvar"}
           </Button>
+          {queue && queue.length > 0 && (
+            <Button variant="primary" onClick={() => void save(true)} disabled={busy}>
+              Salvar e próximo
+            </Button>
+          )}
         </>
       }
     >
+      <CadastroResumo cad={cad} className="mb-3" />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Nome fantasia" className="lg:col-span-2">
           <Input value={f.nome ?? ""} onChange={(e) => set("nome", e.target.value)} />
         </Field>
-        <Field label="CNPJ">
+        <Field label="CNPJ" hint="ou o CPF, abaixo">
           <Input value={f.cnpj ?? ""} inputMode="numeric" autoComplete="off" maxLength={18} onChange={(e) => set("cnpj", formatCNPJ(e.target.value))} placeholder="00.000.000/0000-00" />
         </Field>
         <Field label="Razão social" className="lg:col-span-2">
@@ -267,13 +335,34 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
         <Field label="CPF" hint="quando compra como pessoa física">
           <Input value={formatCPF(f.cpf)} inputMode="numeric" autoComplete="off" maxLength={14} onChange={(e) => set("cpf", e.target.value.replace(/\D/g, "").slice(0, 11))} placeholder="000.000.000-00" />
         </Field>
-        <Field label="Rota" className="lg:col-span-2" hint="rota do vendedor; é por ela que a carteira se organiza">
-          <Input value={f.rota ?? ""} list="rotas-do-vendedor" onChange={(e) => set("rota", e.target.value)} placeholder="Ex.: Bauru / Pederneiras" />
-          <datalist id="rotas-do-vendedor">
-            {routeOptions.map((r) => (
-              <option key={r} value={r} />
-            ))}
-          </datalist>
+        <Field label="Rotas" className="lg:col-span-2" hint={manager ? "pode estar em mais de uma · crie rotas em Rotas › Gerenciar" : "pode estar em mais de uma"}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {rotaIds.map((id) => {
+              const r = routeById.get(id);
+              const other = r?.ownerId && r.ownerId !== ownerNow;
+              return (
+                <span key={id} className="inline-flex items-center gap-1 rounded-full border border-line bg-soft px-2.5 py-1 text-[12px] text-ink">
+                  {r ? routeLabel(r, s.users) : "Rota"}
+                  {other && <span className="text-amber-700">· outra carteira</span>}
+                  <button type="button" aria-label={`Tirar da rota ${r?.nome ?? ""}`} className="text-muted hover:text-brand" onClick={() => setRotas(rotaIds.filter((x) => x !== id))}>
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+            {addableRoutes.length > 0 ? (
+              <Select value="" onChange={(e) => e.target.value && setRotas([...rotaIds, e.target.value])} className="h-8 w-auto min-w-40 text-[12.5px]" aria-label="Incluir em uma rota">
+                <option value="">{rotaIds.length ? "+ outra rota" : "Escolher rota…"}</option>
+                {addableRoutes.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {routeLabel(r, s.users)}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              !rotaIds.length && <span className="text-[12px] text-muted">Nenhuma rota criada ainda.</span>
+            )}
+          </div>
         </Field>
         <Field label="Já compra da Tawper?" hint="“Não sei” sai sozinho na primeira venda">
           <Select value={f.compra ?? "Não sei"} onChange={(e) => set("compra", e.target.value as JaCompra)}>
@@ -282,7 +371,7 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
             ))}
           </Select>
         </Field>
-        <Field label="CEP" hint={cepHint || (fromGps ? "GPS ativo — CEP opcional" : "preenche cidade, UF e região")}>
+        <Field label="CEP" hint={cepHint || (fromGps ? "GPS ativo — CEP opcional" : "preenche cidade, UF e o local no mapa")}>
           <Input
             value={f.cep ?? ""}
             inputMode="numeric"
@@ -293,7 +382,7 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
             onChange={(e) => {
               const cep = formatCEP(e.target.value);
               setFromGps(false);
-              setF((x) => ({ ...x, cep, latitude: undefined, longitude: undefined }));
+              setF((x) => ({ ...x, cep, latitude: undefined, longitude: undefined, geoPrecisao: undefined }));
               setCepStatus("idle");
               setCepHint("");
               if (normalizeCEP(cep).length === 8) void resolveCep(cep);
@@ -304,34 +393,36 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
           />
         </Field>
         <Field label="Endereço" className="lg:col-span-2" hint="rua, número e bairro (manual)">
-          <Input
-            value={f.endereco ?? ""}
-            onChange={(e) => set("endereco", e.target.value)}
-            placeholder="Ex.: Rodovia GO-306, km 12 — Zona Rural"
-          />
+          <Input value={f.endereco ?? ""} onChange={(e) => set("endereco", e.target.value)} placeholder="Ex.: Rodovia GO-306, km 12 — Zona Rural" />
         </Field>
-        <div className="lg:col-span-3">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={gpsLoading || cepStatus === "loading"}
-            onClick={() => void fillCurrentLocation()}
-          >
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-3">
+          <Button type="button" size="sm" variant="outline" disabled={gpsLoading || cepStatus === "loading"} onClick={() => void fillCurrentLocation()}>
             <LocateFixed size={14} />
-            {gpsLoading ? "Localizando…" : "Preencher com localização atual"}
+            {gpsLoading ? "Localizando…" : "Estou no cliente (GPS)"}
           </Button>
+          <Button type="button" size="sm" variant={pinOpen ? "primary" : "outline"} onClick={() => setPinOpen((v) => !v)}>
+            <MapPin size={14} /> {pinOpen ? "Fechar mapa" : "Ajustar no mapa"}
+          </Button>
+          <span className={cn("text-[12px]", cad.checks.local ? "text-muted" : "text-amber-700")}>{geoLabel(f)}</span>
         </div>
+        {pinOpen && (
+          <div className="sm:col-span-2 lg:col-span-3">
+            <PinPicker
+              value={typeof f.latitude === "number" && typeof f.longitude === "number" ? { lat: f.latitude, lng: f.longitude } : null}
+              hint={[f.cidade, f.uf].filter(Boolean).join(", ")}
+              onChange={(pos) => {
+                setF((x) => ({ ...x, latitude: pos.lat, longitude: pos.lng, geoPrecisao: "manual" }));
+                setCepStatus("ok");
+                setCepHint(`Pino no mapa · ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`);
+              }}
+            />
+          </div>
+        )}
         <Field label="Cidade" hint="preenchida pelo CEP">
           <Input value={f.cidade ?? ""} onChange={(e) => set("cidade", e.target.value)} />
         </Field>
         <Field label="UF" hint="preenchida pelo CEP">
-          <Input
-            value={f.uf ?? ""}
-            maxLength={2}
-            placeholder="SP"
-            onChange={(e) => set("uf", e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2))}
-          />
+          <Input value={f.uf ?? ""} maxLength={2} placeholder="SP" onChange={(e) => set("uf", e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2))} />
         </Field>
         <Field label="Região" hint="automática pela UF">
           <Input value={regionForUf(f.uf) || "—"} readOnly tabIndex={-1} className="bg-soft text-muted" />
@@ -345,45 +436,21 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
             ))}
           </Select>
         </Field>
-        <Field label="Nº de colhedoras">
-          <Input type="number" placeholder="Ex.: 14" value={f.colhedoras ?? ""} onChange={(e) => set("colhedoras", e.target.value ? Number(e.target.value) : undefined)} />
-        </Field>
-        <Field label="Modelos">
-          <Input placeholder="Ex.: John Deere CH570, Case A8800" value={f.modelos ?? ""} onChange={(e) => set("modelos", e.target.value)} />
-        </Field>
-        <Field label="Tipo de prensa">
-          <Select value={f.prensa ?? ""} onChange={(e) => set("prensa", (e.target.value || undefined) as Prensa)}>
-            <option value="">—</option>
-            {PRENSAS.map((u) => (
-              <option key={u}>{u}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Marca atual">
-          <Select value={f.marcaAtual ?? ""} onChange={(e) => set("marcaAtual", e.target.value)}>
-            <option value="">—</option>
-            {MARCAS.map((u) => (
-              <option key={u}>{u}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Concorrente">
-          <Input placeholder="Ex.: Hidráulica Paulista (revenda Gates)" value={f.concorrente ?? ""} onChange={(e) => set("concorrente", e.target.value)} />
-        </Field>
-        <Field label="Potencial">
-          <Select value={f.potencial ?? ""} onChange={(e) => set("potencial", (e.target.value || undefined) as Potencial)}>
-            <option value="">—</option>
-            <option>Alto</option>
-            <option>Médio</option>
-            <option>Baixo</option>
-          </Select>
-        </Field>
-        <Field label="Urgência">
-          <Select value={f.urgencia} onChange={(e) => set("urgencia", e.target.value as Urgencia)}>
-            <option>Alta</option>
-            <option>Média</option>
-            <option>Baixa</option>
-          </Select>
+        <Field
+          label="Potencial mensal (R$)"
+          hint={classeAtual ? `${CLASSE_LABEL[classeAtual]} · ${classeRegra(s.config.carteira)}` : classeRegra(s.config.carteira)}
+        >
+          <Input
+            inputMode="numeric"
+            placeholder="Ex.: 30.000"
+            value={f.potencialMensal ? f.potencialMensal.toLocaleString("pt-BR") : ""}
+            onChange={(e) => {
+              const v = Number(e.target.value.replace(/\D/g, ""));
+              const mensal = v > 0 ? v : undefined;
+              const classe = classeOf(mensal, s.config.carteira);
+              setF((x) => ({ ...x, potencialMensal: mensal, potencial: classe ? POTENCIAL_DA_CLASSE[classe] : x.potencial }));
+            }}
+          />
         </Field>
         <Field label="Responsável">
           <Select value={f.ownerId} onChange={(e) => set("ownerId", e.target.value)}>
@@ -394,25 +461,99 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
             ))}
           </Select>
         </Field>
-        <Field label="Empresa influenciadora" hint="dependência comercial" className="lg:col-span-2">
-          <Select value={f.influenciadoraId ?? ""} onChange={(e) => set("influenciadoraId", e.target.value || undefined)}>
-            <option value="">Nenhuma</option>
-            {s.companies
-              .filter((c) => c.id !== company.id)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                </option>
-              ))}
-          </Select>
-        </Field>
-        <Field label="Condição de avanço" className="lg:col-span-3">
-          <Input value={f.condicaoDependencia ?? ""} onChange={(e) => set("condicaoDependencia", e.target.value)} placeholder="Ex.: só avança se a usina homologar" />
-        </Field>
-        <Field label="Observações" className="lg:col-span-3">
-          <Textarea value={f.observacoes ?? ""} onChange={(e) => set("observacoes", e.target.value)} rows={2} />
-        </Field>
+        <div className="sm:col-span-2 lg:col-span-3">
+          <Checkbox
+            checked={Boolean(f.foco)}
+            onChange={(v) => set("foco", v)}
+            label="Conta foco"
+            sub={`acompanhamento mais próximo: alerta se passar ${s.config.carteira.focoDias} dias sem contato`}
+          />
+        </div>
+        <div className="sm:col-span-2 lg:col-span-3">
+          <div className="label mb-1">Contato com WhatsApp</div>
+          {phoneContacts.length > 0 ? (
+            <div className="text-[12.5px] text-ink">
+              {phoneContacts
+                .slice(0, 3)
+                .map((x) => `${x.nome} · ${formatWhatsApp(x.whatsapp)}`)
+                .join("  |  ")}
+              {phoneContacts.length > 3 ? ` e mais ${phoneContacts.length - 3}` : ""}
+            </div>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Input value={contato.nome} onChange={(e) => setContato((x) => ({ ...x, nome: e.target.value }))} placeholder="Nome de quem compra ou decide" />
+              <Input value={formatWhatsApp(contato.whatsapp)} inputMode="tel" onChange={(e) => setContato((x) => ({ ...x, whatsapp: e.target.value }))} placeholder="WhatsApp com DDD" />
+            </div>
+          )}
+        </div>
       </div>
+
+      <button type="button" onClick={() => setMoreOpen((v) => !v)} className="mt-4 flex w-full items-center justify-between rounded-[6px] border border-line px-3 py-2 text-left text-[12.5px] font-semibold text-navy-3 hover:bg-soft">
+        Mais detalhes: frota, prensa, marca, concorrente, observações
+        <span className="text-muted">{moreOpen ? "−" : "+"}</span>
+      </button>
+      {moreOpen && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Field label="Nº de colhedoras">
+            <Input type="number" placeholder="Ex.: 14" value={f.colhedoras ?? ""} onChange={(e) => set("colhedoras", e.target.value ? Number(e.target.value) : undefined)} />
+          </Field>
+          <Field label="Modelos">
+            <Input placeholder="Ex.: John Deere CH570, Case A8800" value={f.modelos ?? ""} onChange={(e) => set("modelos", e.target.value)} />
+          </Field>
+          <Field label="Tipo de prensa">
+            <Select value={f.prensa ?? ""} onChange={(e) => set("prensa", (e.target.value || undefined) as Prensa)}>
+              <option value="">—</option>
+              {PRENSAS.map((u) => (
+                <option key={u}>{u}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Marca atual">
+            <Select value={f.marcaAtual ?? ""} onChange={(e) => set("marcaAtual", e.target.value)}>
+              <option value="">—</option>
+              {MARCAS.map((u) => (
+                <option key={u}>{u}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Concorrente">
+            <Input placeholder="Ex.: Hidráulica Paulista (revenda Gates)" value={f.concorrente ?? ""} onChange={(e) => set("concorrente", e.target.value)} />
+          </Field>
+          <Field label="Potencial" hint={classeAtual ? "segue a classe do potencial mensal" : "preencha o potencial mensal"}>
+            <Select disabled={Boolean(classeAtual)} value={f.potencial ?? ""} onChange={(e) => set("potencial", (e.target.value || undefined) as Potencial)}>
+              <option value="">—</option>
+              <option>Alto</option>
+              <option>Médio</option>
+              <option>Baixo</option>
+            </Select>
+          </Field>
+          <Field label="Urgência">
+            <Select value={f.urgencia} onChange={(e) => set("urgencia", e.target.value as Urgencia)}>
+              <option>Alta</option>
+              <option>Média</option>
+              <option>Baixa</option>
+            </Select>
+          </Field>
+          <Field label="Empresa influenciadora" hint="dependência comercial" className="lg:col-span-2">
+            <Select value={f.influenciadoraId ?? ""} onChange={(e) => set("influenciadoraId", e.target.value || undefined)}>
+              <option value="">Nenhuma</option>
+              {s.companies
+                .filter((c) => c.id !== company.id)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+          <Field label="Condição de avanço" className="sm:col-span-2 lg:col-span-3">
+            <Input value={f.condicaoDependencia ?? ""} onChange={(e) => set("condicaoDependencia", e.target.value)} placeholder="Ex.: só avança se a usina homologar" />
+          </Field>
+          <Field label="Observações" className="sm:col-span-2 lg:col-span-3">
+            <Textarea value={f.observacoes ?? ""} onChange={(e) => set("observacoes", e.target.value)} rows={2} />
+          </Field>
+        </div>
+      )}
     </Modal>
   );
 }

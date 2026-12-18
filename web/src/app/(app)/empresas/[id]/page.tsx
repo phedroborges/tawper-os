@@ -31,12 +31,13 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { DealTab } from "@/components/company/DealTab";
 import { CopilotCard, StrategyTab } from "@/components/company/StrategyTab";
-import { CompanyLink, NextStepCard, QualityMeter, StagePill, StageStepper, StatusBadge, TaskRow, Timeline, UrgencyBadge, UserAvatar, userName } from "@/components/crm/crm";
+import { ClasseBadge, CompanyLink, NextStepCard, StagePill, StageStepper, StatusBadge, TaskRow, Timeline, UrgencyBadge, UserAvatar, userName } from "@/components/crm/crm";
 import { MenuItem, Popover } from "@/components/ui/overlay";
 import { Badge, Button, Card, CardHeader, Empty } from "@/components/ui/primitives";
 import { FUNNELS, getStage, isAdmin, isManager, isMuriloLouis, papelRotulo, placeOf } from "@/lib/constants";
 import { fmtAgo, fmtDate, fmtDateTime } from "@/lib/dates";
-import { canSeeCompany, criterionMet, currentDealOf, daysInStage, inSupport, lastInteractionAt, openDealOf, pendingOf, qualityOf, timelineOf } from "@/lib/selectors";
+import { cadastroOfCompany, canSeeCompany, criterionMet, currentDealOf, daysInStage, inSupport, lastInteractionAt, openDealOf, pendingOf, timelineOf } from "@/lib/selectors";
+import { CadastroResumo } from "@/components/crm/CadastroResumo";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
 import { peerOf } from "@/lib/contact-match";
 import { useUI } from "@/lib/ui-store";
@@ -81,7 +82,7 @@ function EmpresaView() {
   const contacts = company ? s.contacts.filter((c) => c.companyId === company.id) : [];
   const timeline = company ? timelineOf(s, company.id) : [];
   const audit = company ? s.audit.filter((a) => a.companyId === company.id) : [];
-  const quality = company ? qualityOf(s, company) : { score: 0, missing: [] };
+  const cad = company ? cadastroOfCompany(s, company) : null;
   const influencer = company?.influenciadoraId ? s.companies.find((c) => c.id === company.influenciadoraId) : undefined;
   const dependents = company ? s.companies.filter((c) => c.influenciadoraId === company.id) : [];
   const pendingSug = company ? s.suggestions.find((x) => x.companyId === company.id && x.status === "pendente") : undefined;
@@ -216,7 +217,10 @@ function EmpresaView() {
         <div className="p-4 md:p-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="min-w-0">
-              <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-ink md:text-[25px]">{company.nome}</h1>
+              <h1 className="flex flex-wrap items-center gap-2 text-[22px] leading-tight font-semibold tracking-[-0.01em] text-ink md:text-[25px]">
+                {company.nome}
+                <ClasseBadge company={company} showEmpty className="text-[12px] font-normal tracking-normal" />
+              </h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-muted">
                 <span className="inline-flex items-center gap-1.5 text-ink">
                   <UserAvatar userId={company.ownerId} size={20} /> {userName(s.users, company.ownerId)}
@@ -260,6 +264,9 @@ function EmpresaView() {
               <Button variant="outline" size="sm" onClick={() => open({ kind: "quick", companyId: company.id })}>
                 <Sparkles size={14} /> Registrar
               </Button>
+              <Button variant="outline" size="sm" onClick={() => open({ kind: "editCompany", companyId: company.id })}>
+                <Pencil size={14} /> Editar cadastro
+              </Button>
               {isManager(user) && company.status !== "perdida" && (
                 <Button variant="outline" size="sm" onClick={() => open({ kind: "cobranca", companyId: company.id })} title="Enviar cobrança para o vendedor responsável">
                   <Megaphone size={14} /> Cobrar
@@ -290,9 +297,6 @@ function EmpresaView() {
               >
                 {(close) => (
                   <div>
-                    <MenuItem icon={<Pencil size={14} />} onClick={() => { close(); open({ kind: "editCompany", companyId: company.id }); }}>
-                      Editar cadastro
-                    </MenuItem>
                     <MenuItem icon={<Plus size={14} />} onClick={() => { close(); open({ kind: "newActivity", companyId: company.id }); }}>
                       Nova tarefa
                     </MenuItem>
@@ -358,6 +362,17 @@ function EmpresaView() {
               </Popover>
             </div>
           </div>
+          {cad && !cad.complete && company.status !== "arquivada" && (
+            <CadastroResumo
+              cad={cad}
+              className="mt-3"
+              action={
+                <Button size="xs" variant="primary" onClick={() => open({ kind: "editCompany", companyId: company.id })}>
+                  Completar cadastro
+                </Button>
+              }
+            />
+          )}
         </div>
         {lastDeal && (
           <div className="border-t border-line bg-soft/40 px-4 py-3 md:px-5">
@@ -677,10 +692,7 @@ function EmpresaView() {
                 </div>
               ))}
             </dl>
-            <div className="border-t border-line/70 px-4 py-3">
-              <QualityMeter score={quality.score} missing={quality.missing} />
-              {quality.missing.length > 0 && <div className="mt-1.5 text-[11.5px] text-muted">Falta: {quality.missing.join(", ").toLowerCase()}.</div>}
-            </div>
+
           </Card>
 
           <Card>

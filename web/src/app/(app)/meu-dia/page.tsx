@@ -4,13 +4,13 @@ import { ArrowRight, CalendarCheck, CalendarClock, Check, CircleAlert, Clock, Ma
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { TypeIcon } from "@/components/crm/crm";
-import { Card, CardHeader, CountUp, Empty, PageHeader, Progress } from "@/components/ui/primitives";
+import { Button, Card, CardHeader, CountUp, Empty, PageHeader, Progress } from "@/components/ui/primitives";
 import { dailyBriefing, type DailyBriefing } from "@/lib/ai";
-import { ALERT_LABEL, alertsOf, byDueAsc, type AlertType } from "@/lib/selectors";
+import { ALERT_LABEL, alertsOf, byDueAsc, cadastroOfCompany, companiesWithPhone, type AlertType } from "@/lib/selectors";
 import { isManager } from "@/lib/constants";
 import { peerOf } from "@/lib/contact-match";
 import { addDays, dayDiff, fmtDateShort, fmtTime, longToday } from "@/lib/dates";
-import { annualGoalOf, periodGoal, periodRange, salesOf, sellersOf, sold } from "@/lib/goals";
+import { annualGoalOf, goalStartOf, periodGoal, periodRange, salesOf, sellersOf, sold } from "@/lib/goals";
 import { useNow } from "@/lib/hooks";
 import { isBusinessDay } from "@/lib/route-schedule";
 import { useCurrentUser, useStore } from "@/lib/store";
@@ -253,6 +253,16 @@ export default function MeuDiaPage() {
   }, [briefKey, user]);
 
   const alerts = useMemo(() => alertsOf(s, { ownerId: user.id, now }).filter((a) => a.tipo !== "atraso"), [s, user.id, now]);
+  /** Mutirão de cadastro: meus clientes sem os 8 itens, os mais fáceis de completar primeiro. */
+  const cadastro = useMemo(() => {
+    const withPhone = companiesWithPhone(s);
+    const carteira = s.companies.filter((c) => c.ownerId === user.id && c.status !== "arquivada" && c.status !== "perdida");
+    const rows = carteira.map((c) => ({ c, cad: cadastroOfCompany(s, c, withPhone) }));
+    const pend = rows.filter((x) => !x.cad.complete).sort((a, b) => a.cad.missing.length - b.cad.missing.length || a.c.nome.localeCompare(b.c.nome, "pt-BR"));
+    const falta = new Map<string, number>();
+    for (const x of pend) for (const m of x.cad.missing) falta.set(m.label, (falta.get(m.label) ?? 0) + 1);
+    return { total: carteira.length, pend, falta: [...falta.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4) };
+  }, [s, user.id]);
   const alertGroups = useMemo(() => {
     const acc = new Map<AlertType, string[]>();
     for (const a of alerts) acc.set(a.tipo, [...(acc.get(a.tipo) ?? []), a.companyId]);
@@ -263,14 +273,14 @@ export default function MeuDiaPage() {
   const goals = s.config.goals;
   const meta = useMemo(() => {
     if (!goals || goals.anual <= 0) return null;
-    const sales = salesOf(s.deals);
+    const sales = salesOf(s.deals, s.vendas);
     const mes = periodRange("mes", now);
     const own = annualGoalOf(goals, sellersOf(s.users, goals.participantes), user.id);
     const personal = own > 0;
     if (!personal && !isManager(user)) return null;
-    const alvo = periodGoal(personal ? own : goals.anual, sales, "mes", now, personal ? user.id : undefined);
+    const alvo = periodGoal(personal ? own : goals.anual, sales, "mes", now, personal ? user.id : undefined, goalStartOf(goals, now));
     return { alvo, vendido: sold(sales, mes, personal ? user.id : undefined), personal };
-  }, [goals, s.deals, s.users, user, now]);
+  }, [goals, s.deals, s.vendas, s.users, user, now]);
 
   const selected = pick ?? (atrasadas.length && !hoje.length ? -1 : 0);
   const list = useMemo(() => {
@@ -430,6 +440,35 @@ export default function MeuDiaPage() {
         </Card>
 
         <div className="min-w-0 space-y-5">
+          {cadastro.pend.length > 0 && (
+            <Card className="overflow-hidden border-amber-300">
+              <div className="px-4 pt-3 pb-2">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[13.5px] font-semibold text-ink">Completar cadastros</span>
+                  <span className="text-[12px] text-muted">
+                    {cadastro.total - cadastro.pend.length} de {cadastro.total} completos
+                  </span>
+                </div>
+                <Progress value={cadastro.total ? ((cadastro.total - cadastro.pend.length) / cadastro.total) * 100 : 0} tone="amber" className="mt-2" />
+                <p className="mt-2 text-[12.5px] text-muted">
+                  {cadastro.pend.length} cliente(s) sem o cadastro mínimo. Mais falta: {cadastro.falta.map(([k, n]) => `${k.toLowerCase()} (${n})`).join(", ")}.
+                </p>
+              </div>
+              <div className="flex gap-2 border-t border-line px-4 py-2.5">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => open({ kind: "editCompany", companyId: cadastro.pend[0]!.c.id, queue: cadastro.pend.slice(1, 60).map((x) => x.c.id) })}
+                >
+                  Começar pelo mais fácil
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => open({ kind: "drill", title: "Cadastros incompletos", companyIds: cadastro.pend.map((x) => x.c.id) })}>
+                  Ver lista
+                </Button>
+              </div>
+            </Card>
+          )}
+
           <Card className="overflow-hidden">
             <div className="flex items-center gap-2 px-4 py-2.5">
               <Sparkles size={15} className="text-ai" />

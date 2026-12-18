@@ -1,5 +1,5 @@
 import { stageKeyToUi } from "./crm-map";
-import type { ActivityType, Company, FunnelId, Papel, Prensa, User } from "./types";
+import type { ActivityType, Company, FunnelId, GeoPrecisao, Papel, Prensa, User } from "./types";
 
 export const USERS: User[] = [
   {
@@ -359,10 +359,28 @@ export const RAMOS = [
 
 export const JA_COMPRA = ["Sim", "Não", "Não sei"] as const;
 
+/** Como está a localização do cliente no mapa (para o vendedor saber se precisa ajustar). */
+export function geoLabel(c: { latitude?: number; longitude?: number; geoPrecisao?: GeoPrecisao }) {
+  if (typeof c.latitude !== "number" || typeof c.longitude !== "number") return "Sem localização no mapa";
+  switch (c.geoPrecisao) {
+    case "manual":
+      return "Local exato (pino ou GPS)";
+    case "endereco":
+      return "Local pelo CEP/endereço";
+    case "nome":
+      return "Achado pelo nome no Google: confira";
+    case "cidade":
+      return "Aproximado: centro da cidade";
+    default:
+      return "Local no mapa";
+  }
+}
+
 /** Onde o cliente fica para quem vende: a rota do RCA vem primeiro; cidade/UF só quando não há rota. */
-export function placeOf(c: { rota?: string; cidade?: string; uf?: string }): string {
+export function placeOf(c: { rotas?: string[]; cidade?: string; uf?: string }): string {
   const city = [c.cidade, c.uf].filter(Boolean).join("/");
-  if (c.rota) return city ? `${c.rota} · ${city}` : c.rota;
+  const rota = c.rotas?.length ? c.rotas.join(" + ") : "";
+  if (rota) return city ? `${rota} · ${city}` : rota;
   return city || "local não informado";
 }
 
@@ -522,6 +540,7 @@ export const TAWPER_PORTFOLIO_KNOWLEDGE = {
 };
 
 export const FIELD_LABELS: Partial<Record<keyof Company, string>> = {
+  foco: "Conta foco",
   nome: "Nome fantasia",
   razaoSocial: "Razão social",
   cnpj: "CNPJ",
@@ -548,4 +567,5 @@ export const FIELD_LABELS: Partial<Record<keyof Company, string>> = {
   concorrente: "Concorrente",
   urgencia: "Urgência",
   observacoes: "Observações",
+  rotas: "Rotas",
 };

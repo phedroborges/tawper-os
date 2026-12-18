@@ -54,6 +54,16 @@ describe("metas", () => {
     expect(periodGoal(100_000, sales, "mes", now)).toBe(0);
   });
 
+  it("meta que começa no meio do ano não joga o ano inteiro num mês", () => {
+    const dez = new Date(2026, 11, 10);
+    // começou em dezembro, nada vendido: dezembro cobra 1/12 da meta, não a meta toda
+    expect(periodGoal(1_200_000, [], "mes", dez, undefined, 11)).toBe(100_000);
+    expect(periodGoal(1_200_000, [], "trimestre", dez, undefined, 11)).toBe(100_000);
+    expect(periodGoal(1_200_000, [], "ano", dez, undefined, 11)).toBe(100_000);
+    // mês antes do início: nada a cobrar
+    expect(periodGoal(1_200_000, [], "mes", new Date(2026, 9, 10), undefined, 11)).toBe(0);
+  });
+
   it("período e ritmo", () => {
     const r = periodRange("trimestre", now);
     expect(r.from.getMonth()).toBe(9);

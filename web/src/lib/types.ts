@@ -46,6 +46,15 @@ export interface Standby {
   condicao: string;
 }
 
+export type GeoPrecisao = "manual" | "endereco" | "nome" | "cidade";
+
+/** Rota de visita: um nome, um vendedor responsável e as empresas (ligadas pela empresa, em rotaIds). */
+export interface SalesRoute {
+  id: string;
+  nome: string;
+  ownerId?: string;
+}
+
 export interface Company {
   id: string;
   codigo: string;
@@ -54,9 +63,12 @@ export interface Company {
   cnpj?: string;
   /** CPF (11 dígitos) quando compra como pessoa física. */
   cpf?: string;
-  /** Rota do vendedor (o que organiza a carteira do RCA). */
-  rota?: string;
-  rotaId?: string;
+  /** Rotas em que o cliente está (uma empresa pode estar em mais de uma). */
+  rotaIds?: string[];
+  /** Nomes dessas rotas, na mesma ordem (preenchido ao ler o banco). */
+  rotas?: string[];
+  /** De onde veio a coordenada: pino/GPS, CEP/endereço, nome no Google ou só o centro da cidade. */
+  geoPrecisao?: GeoPrecisao;
   /** Já compra da Tawper? "Não sei" fica até a primeira venda. */
   compra?: JaCompra;
   status: CompanyStatus;
@@ -78,6 +90,9 @@ export interface Company {
   origem: string;
   potencial?: Potencial;
   potencialMensal?: number;
+  /** Conta foco: acompanhamento mais próximo (alerta quando passa do prazo sem contato). */
+  foco?: boolean;
+  focoDesde?: string;
   colhedoras?: number;
   modelos?: string;
   prensa?: Prensa;
@@ -428,6 +443,21 @@ export interface RoutePlan {
   descricao?: string;
 }
 
+/** Venda registrada: pelo funil (ganho do negócio) ou importada do sistema da empresa. */
+export interface Venda {
+  id: string;
+  companyId: string;
+  /** Negócio do CRM; vazio na venda importada. */
+  dealId?: string;
+  /** Quem vendeu. */
+  sellerId?: string;
+  valor: number;
+  at: string;
+  tipo: "primeira" | "recompra";
+  origem: "funil" | "importada";
+  descricao?: string;
+}
+
 export interface DemoData {
   version: number;
   seededAt: string;
@@ -445,5 +475,7 @@ export interface DemoData {
   audit: AuditEntry[];
   notifications: Notification[];
   routes: RoutePlan[];
+  salesRoutes: SalesRoute[];
+  vendas: Venda[];
   seq: { codigo: number; quote: number };
 }

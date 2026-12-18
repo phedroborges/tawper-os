@@ -6,7 +6,7 @@ import { UserAvatar } from "@/components/crm/crm";
 import { Button, Card, CardHeader, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui/primitives";
 import type { ActivityTarget, AwardWeightsConfig, Goals, RecordGoalConfig } from "@/lib/config";
 import { ACTIVITY_TYPES, isAdmin } from "@/lib/constants";
-import { annualGoalOf, DEFAULT_AWARD_CONFIG, DEFAULT_RECORD_GOAL, periodGoal, salesOf, sellersOf, TARGET_UNIT } from "@/lib/goals";
+import { annualGoalOf, countedAnnual, DEFAULT_AWARD_CONFIG, DEFAULT_RECORD_GOAL, goalStartOf, periodGoal, salesOf, sellersOf, TARGET_UNIT } from "@/lib/goals";
 import { useNow } from "@/lib/hooks";
 import { useStore } from "@/lib/store";
 import type { ActivityType } from "@/lib/types";
@@ -23,6 +23,8 @@ const SUGESTAO: ActivityTarget[] = [
 const reais = (v: string) => Math.max(0, Math.round(Number(v.replace(/\D/g, "")) || 0));
 
 /** Metas (só administrador): meta anual da empresa, divisão por vendedor e metas de atividade. */
+const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
 export default function MetasConfigPage() {
   const now = useNow();
   const saved = useStore((s) => s.config.goals);
@@ -48,7 +50,8 @@ export default function MetasConfigPage() {
   const somaPesos = awardCfg.pesoVendas + awardCfg.pesoAtividades + awardCfg.pesoRegistros + awardCfg.pesoQualidadeIA;
   const sellers = useMemo(() => sellersOf(users, g.participantes), [users, g.participantes]);
   const gestores = useMemo(() => users.filter((u) => u.role === "gestor" || u.role === "admin"), [users]);
-  const sales = useMemo(() => salesOf(deals), [deals]);
+  const vendas = useStore((st) => st.vendas);
+  const sales = useMemo(() => salesOf(deals, vendas), [deals, vendas]);
   const somaVendedores = sellers.reduce((sum, u) => sum + annualGoalOf(g, sellers, u.id), 0);
   const setTarget = (i: number, patch: Partial<ActivityTarget>) => setG({ ...g, atividades: g.atividades.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
 
@@ -73,20 +76,37 @@ export default function MetasConfigPage() {
 
       <Card className="mb-5">
         <CardHeader title="Meta da empresa" kicker="Venda total no ano" />
-        <div className="grid gap-3 px-4 pb-4 sm:grid-cols-[120px_minmax(0,1fr)]">
+        <div className="grid gap-3 px-4 pb-4 sm:grid-cols-[110px_190px_minmax(0,1fr)]">
           <Field label="Ano">
             <Input type="number" min={2024} max={2100} value={g.ano} onChange={(e) => setG({ ...g, ano: Number(e.target.value) || g.ano })} />
+          </Field>
+          <Field label="Conta a partir de">
+            <Select value={String(g.inicioMes ?? 0)} onChange={(e) => setG({ ...g, inicioMes: Number(e.target.value) || undefined })}>
+              {MESES.map((m, i) => (
+                <option key={m} value={i}>
+                  {m}
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field label="Meta anual (R$)" hint="Ex.: 2.400.000" required>
             <Input inputMode="numeric" value={g.anual ? g.anual.toLocaleString("pt-BR") : ""} onChange={(e) => setG({ ...g, anual: reais(e.target.value) })} placeholder="2.400.000" />
           </Field>
         </div>
-        {g.anual > 0 && (
+        {g.anual > 0 && goalStartOf(g, now) >= 12 && (
+          <div className="border-t border-line px-4 py-3 text-[12.5px] text-muted">A meta de {g.ano} começa a contar em {MESES[g.inicioMes ?? 0].toLowerCase()} de {g.ano}. Até lá, nada é cobrado.</div>
+        )}
+        {g.anual > 0 && goalStartOf(g, now) > 0 && goalStartOf(g, now) < 12 && (
+          <div className="border-t border-line px-4 py-3 text-[12.5px] text-muted">
+            Conta de {MESES[goalStartOf(g, now)].toLowerCase()} a dezembro: {money(countedAnnual(g.anual, goalStartOf(g, now)))} da meta anual valem neste ano.
+          </div>
+        )}
+        {g.anual > 0 && goalStartOf(g, now) < 12 && (
           <div className="grid grid-cols-3 gap-2 border-t border-line px-4 py-3 text-center">
             {(["mes", "trimestre", "semestre"] as const).map((p) => (
               <div key={p} className="rounded-[6px] bg-soft/60 px-2 py-2">
                 <div className="label">{p === "mes" ? "Este mês" : p === "trimestre" ? "Este trimestre" : "Este semestre"}</div>
-                <div className="text-[14px] font-semibold text-ink">{money(periodGoal(g.anual, sales, p, now))}</div>
+                <div className="text-[14px] font-semibold text-ink">{money(periodGoal(g.anual, sales, p, now, undefined, goalStartOf(g, now)))}</div>
                 <div className="text-[11px] text-muted">já descontado o que foi vendido antes</div>
               </div>
             ))}
@@ -135,7 +155,7 @@ export default function MetasConfigPage() {
                     {u.title && <span className="ml-2 text-[11.5px] font-normal text-muted">· {u.title}</span>}
                   </div>
                   <div className="text-[11.5px] text-muted">
-                    {money(anual / 12)} por mês em média · {money(periodGoal(anual, sales, "mes", now, u.id))} neste mês
+                    {money(anual / 12)} por mês em média · {money(periodGoal(anual, sales, "mes", now, u.id, goalStartOf(g, now)))} neste mês
                   </div>
                 </div>
                 <Input

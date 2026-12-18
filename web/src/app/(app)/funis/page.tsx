@@ -1,11 +1,12 @@
 "use client";
 
-import { AlertTriangle, GitMerge, GripVertical, Headset, Pause, Search, Sparkles, Trophy, X } from "lucide-react";
+import { AlertTriangle, GitMerge, GripVertical, Headset, Pause, Search, SlidersHorizontal, Sparkles, Trophy, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AIBadge } from "@/components/ai/ai";
-import { DaysInStage, DueLabel, matchesRota, PeriodFilter, RegionSelect, RotaSelect, UserAvatar } from "@/components/crm/crm";
+import { ClasseBadge, DaysInStage, DueLabel, matchesRota, PeriodFilter, RegionSelect, RotaSelect, UserAvatar } from "@/components/crm/crm";
+import { classeOf } from "@/lib/carteira";
 import { Badge, CountUp, Input, PageHeader, Segmented, Select } from "@/components/ui/primitives";
 import { FUNNELS, isManager, saleLabel, stageIndex, placeOf } from "@/lib/constants";
 import { stageKeyToUi } from "@/lib/crm-map";
@@ -31,9 +32,12 @@ function Kanban() {
   const [owner, setOwner] = useState("");
   const [regiao, setRegiao] = useState("");
   const [rota, setRota] = useState("");
+  const [classe, setClasse] = useState("");
+  const carteiraCfg = useStore((st) => st.config.carteira);
   const [period, setPeriod] = useState<Period>(NO_PERIOD);
   const hasPeriod = Boolean(period.from || period.to);
   const [onlyRisk, setOnlyRisk] = useState(false);
+  const [filtrosCelular, setFiltrosCelular] = useState(false);
   const [drag, setDrag] = useState<{
     dealId: string;
     startX: number;
@@ -58,7 +62,9 @@ function Kanban() {
       if (!c || !canSeeCompany(user, c)) return false;
       if (owner && c.ownerId !== owner) return false;
       if (!matchesRegionFilter(regiao, c.uf)) return false;
-      if (!matchesRota(rota, c.rota)) return false;
+      if (!matchesRota(rota, c.rotas)) return false;
+      if (classe === "foco" && !c.foco) return false;
+      if (classe && classe !== "foco" && (classeOf(c.potencialMensal, carteiraCfg) ?? "sem") !== classe) return false;
       if (n) {
         const hay = normalize(`${c.nome} ${c.razaoSocial ?? ""} ${c.cidade ?? ""} ${c.uf ?? ""} ${d.titulo}`);
         if (!hay.includes(n)) return false;
@@ -68,7 +74,7 @@ function Kanban() {
       if (d.status === "ganha") return d.closedAt ? (hasPeriod ? inPeriod(d.closedAt, period) : daysSince(d.closedAt, now) <= 90) : false;
       return false;
     });
-  }, [s.deals, s.companies, funnel, user, q, owner, regiao, rota, period, hasPeriod, now]);
+  }, [s.deals, s.companies, funnel, user, q, owner, regiao, rota, classe, carteiraCfg, period, hasPeriod, now]);
 
   const risky = (d: Deal) => {
     const next = nextStepOf(s, d.companyId);
@@ -232,22 +238,22 @@ function Kanban() {
         }
       />
       {/* Resumo rápido do funil */}
-      <div className="stagger mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <div className="rounded-[10px] border border-line bg-white px-3.5 py-2.5 shadow-card">
-          <div className="text-[11.5px] font-medium text-muted">Em aberto</div>
-          <div className="mt-0.5 text-[22px] font-bold tracking-tight text-ink tabular-nums"><CountUp value={openDeals.length} /></div>
-          <div className="truncate text-[11px] text-muted">negócios no funil</div>
+      <div className="stagger mb-3 grid grid-cols-4 gap-2 sm:mb-4 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
+        <div className="min-w-0 rounded-[10px] border border-line bg-white px-2 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+          <div className="truncate text-[10.5px] font-medium text-muted sm:text-[11.5px]">Em aberto</div>
+          <div className="mt-0.5 truncate text-[16px] font-bold tracking-tight sm:text-[22px] text-ink tabular-nums"><CountUp value={openDeals.length} /></div>
+          <div className="hidden truncate text-[11px] text-muted sm:block">negócios no funil</div>
         </div>
-        <div className="rounded-[10px] border border-line bg-white px-3.5 py-2.5 shadow-card">
-          <div className="text-[11.5px] font-medium text-muted">Pipeline em aberto</div>
-          <div className="mt-0.5 text-[22px] font-bold tracking-tight text-ink tabular-nums"><CountUp value={openTotal ? moneyShort(openTotal) : "—"} /></div>
-          <div className="truncate text-[11px] text-muted">soma dos valores estimados</div>
+        <div className="min-w-0 rounded-[10px] border border-line bg-white px-2 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+          <div className="truncate text-[10.5px] font-medium text-muted sm:text-[11.5px]"><span className="sm:hidden">Pipeline R$</span><span className="hidden sm:inline">Pipeline em aberto</span></div>
+          <div className="mt-0.5 truncate text-[16px] font-bold tracking-tight sm:text-[22px] text-ink tabular-nums"><span className="sm:hidden">{openTotal ? moneyShort(openTotal).replace(/^R\$\s?/, "").replace(" mil", "k") : "—"}</span><span className="hidden sm:inline"><CountUp value={openTotal ? moneyShort(openTotal) : "—"} /></span></div>
+          <div className="hidden truncate text-[11px] text-muted sm:block">soma dos valores estimados</div>
         </div>
         <button
           type="button"
           onClick={() => setOnlyRisk((v) => !v)}
           className={cn(
-            "lift rounded-[10px] border px-3.5 py-2.5 text-left hover:border-navy-3/40 active:scale-[0.98]",
+            "lift min-w-0 rounded-[10px] border px-2 py-2 text-left hover:border-navy-3/40 active:scale-[0.98] sm:px-3.5 sm:py-2.5",
             onlyRisk
               ? "border-navy bg-navy text-white shadow-[0_8px_18px_-8px_rgba(10,29,63,0.55)]"
               : riskCount > 0
@@ -255,28 +261,36 @@ function Kanban() {
               : "border-line bg-white text-ink shadow-card",
           )}
         >
-          <div className={cn("text-[11.5px] font-medium", onlyRisk ? "text-white/80" : "text-muted")}>Em risco / parados</div>
-          <div className={cn("mt-0.5 text-[22px] font-bold tracking-tight", onlyRisk ? "text-white" : riskCount > 0 ? "text-brand" : "text-ink")}>
+          <div className={cn("truncate text-[10.5px] font-medium sm:text-[11.5px]", onlyRisk ? "text-white/80" : "text-muted")}><span className="sm:hidden">Em risco</span><span className="hidden sm:inline">Em risco / parados</span></div>
+          <div className={cn("mt-0.5 truncate text-[16px] font-bold tracking-tight sm:text-[22px]", onlyRisk ? "text-white" : riskCount > 0 ? "text-brand" : "text-ink")}>
             <CountUp value={riskCount} />
           </div>
-          <div className={cn("truncate text-[11px]", onlyRisk ? "text-white/70" : "text-muted")}>
+          <div className={cn("hidden truncate text-[11px] sm:block", onlyRisk ? "text-white/70" : "text-muted")}>
             {onlyRisk ? "clique para mostrar todos" : "clique para filtrar"}
           </div>
         </button>
-        <div className="rounded-[10px] border border-line bg-white px-3.5 py-2.5 shadow-card">
-          <div className="text-[11.5px] font-medium text-muted">Vendas ganhas</div>
-          <div className="mt-0.5 text-[22px] font-bold tracking-tight text-ok tabular-nums"><CountUp value={wonTotal ? moneyShort(wonTotal) : "—"} /></div>
-          <div className="truncate text-[11px] text-muted">
+        <div className="min-w-0 rounded-[10px] border border-line bg-white px-2 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+          <div className="truncate text-[10.5px] font-medium text-muted sm:text-[11.5px]"><span className="sm:hidden">Ganho R$</span><span className="hidden sm:inline">Vendas ganhas</span></div>
+          <div className="mt-0.5 truncate text-[16px] font-bold tracking-tight sm:text-[22px] text-ok tabular-nums"><span className="sm:hidden">{wonTotal ? moneyShort(wonTotal).replace(/^R\$\s?/, "").replace(" mil", "k") : "—"}</span><span className="hidden sm:inline"><CountUp value={wonTotal ? moneyShort(wonTotal) : "—"} /></span></div>
+          <div className="hidden truncate text-[11px] text-muted sm:block">
             {wonDeals.length} {wonDeals.length === 1 ? "venda" : "vendas"} · {hasPeriod ? "no período" : "últimos 90 dias"}
           </div>
         </div>
       </div>
 
-      <div className="filter-strip mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1 max-w-[300px]">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-0 flex-1 md:max-w-[300px] md:min-w-[200px]">
           <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar empresa ou cidade..." className="pl-9" />
         </div>
+        <button
+          type="button"
+          onClick={() => setFiltrosCelular((v) => !v)}
+          className={cn("inline-flex h-10 items-center gap-1.5 rounded-[6px] border px-3 text-[12.5px] md:hidden", filtrosCelular || hasFilters ? "border-navy text-navy" : "border-line text-muted")}
+        >
+          <SlidersHorizontal size={14} /> Filtros{hasFilters ? " ·" : ""}
+        </button>
+        <div className={cn("contents", !filtrosCelular && "max-md:hidden")}>
         {isManager(user) && (
           <Select value={owner} onChange={(e) => setOwner(e.target.value)} className="w-auto">
             <option value="">Todos os vendedores</option>
@@ -288,6 +302,14 @@ function Kanban() {
           </Select>
         )}
         <RotaSelect value={rota} onChange={setRota} companies={s.companies.filter((c) => !owner || c.ownerId === owner)} />
+        <Select value={classe} onChange={(e) => setClasse(e.target.value)} className="w-auto" aria-label="Classe">
+          <option value="">Todas as classes</option>
+          <option value="A">Classe A</option>
+          <option value="B">Classe B</option>
+          <option value="C">Classe C</option>
+          <option value="sem">Sem potencial</option>
+          <option value="foco">Só contas foco</option>
+        </Select>
         <RegionSelect value={regiao} onChange={setRegiao} ufs={s.companies.map((c) => c.uf)} />
         <PeriodFilter value={period} onChange={setPeriod} />
         <button
@@ -297,6 +319,7 @@ function Kanban() {
         >
           <AlertTriangle size={14} /> Só com risco
         </button>
+        </div>
         {hasFilters && (
           <button type="button" onClick={clearFilters} className="inline-flex h-10 items-center gap-1 px-2 text-[12.5px] text-muted hover:text-ink">
             <X size={14} /> limpar
@@ -379,9 +402,12 @@ function Kanban() {
                         <div className="flex items-start gap-1.5">
                           <GripVertical size={14} className="mt-0.5 shrink-0 text-line group-hover:text-muted" />
                           <div className="min-w-0 flex-1">
-                            <Link href={`/empresas/${c.id}`} className="block truncate text-[13px] leading-snug font-medium text-ink hover:underline">
-                              {c.nome}
-                            </Link>
+                            <div className="flex min-w-0 items-center gap-1">
+                              <Link href={`/empresas/${c.id}`} className="block truncate text-[13px] leading-snug font-medium text-ink hover:underline">
+                                {c.nome}
+                              </Link>
+                              <ClasseBadge company={c} className="shrink-0" />
+                            </div>
                             <div className="truncate text-[11px] text-muted">
                               {placeOf(c)} · {d.titulo}
                             </div>

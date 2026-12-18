@@ -3,7 +3,9 @@
 
 import { FUNNELS, getStage, isManager, type StageDef } from "./constants";
 import { dayDiff, daysSince, dueState } from "./dates";
-import type { Activity, Company, Deal, DemoData, Interaction, Quote, User } from "./types";
+import { cadastroOf } from "./cadastro";
+import { DEFAULT_CARTEIRA, type CarteiraConfig } from "./carteira";
+import type { Activity, Company, Deal, DemoData, Interaction, Quote, SalesRoute, User } from "./types";
 import { quoteTotals } from "./utils";
 
 export type Data = Pick<
@@ -72,6 +74,19 @@ export function lastInteractionAt(d: Data, companyId: string) {
 // ---------------------------------------------------------------------------
 // Qualidade cadastral
 // ---------------------------------------------------------------------------
+const phoneDigits = (v?: string) => String(v ?? "").replace(/\D/g, "");
+
+/** Empresas com pelo menos um contato ativo com WhatsApp (calcule uma vez para listas grandes). */
+export function companiesWithPhone(d: Pick<Data, "contacts">) {
+  return new Set(d.contacts.filter((x) => x.ativo && phoneDigits(x.whatsapp).length >= 10).map((x) => x.companyId));
+}
+
+/** Os 8 itens do cadastro mínimo (ver lib/cadastro.ts). */
+export function cadastroOfCompany(d: Pick<Data, "contacts"> & { salesRoutes?: SalesRoute[] }, c: Company, withPhone?: Set<string>) {
+  const hasPhone = withPhone ? withPhone.has(c.id) : d.contacts.some((x) => x.companyId === c.id && x.ativo && phoneDigits(x.whatsapp).length >= 10);
+  return cadastroOf(c, hasPhone, d.salesRoutes?.map((r) => r.nome));
+}
+
 export function qualityOf(d: Data, c: Company) {
   const contacts = d.contacts.filter((x) => x.companyId === c.id && x.ativo);
   const checks: [string, boolean][] = [
@@ -146,7 +161,8 @@ export type AlertType =
   | "espera_vencida"
   | "orcamento"
   | "sugestao"
-  | "dependencia";
+  | "dependencia"
+  | "foco";
 
 export interface Alert {
   id: string;
@@ -169,6 +185,7 @@ export const ALERT_LABEL: Record<AlertType, string> = {
   orcamento: "Orçamento",
   sugestao: "Sugestão da IA",
   dependencia: "Dependência",
+  foco: "Conta foco sem contato",
 };
 
 export function quoteExpiresAt(q: Quote) {
@@ -176,9 +193,11 @@ export function quoteExpiresAt(q: Quote) {
   return new Date(new Date(base).getTime() + q.validadeDias * 86_400_000).toISOString();
 }
 
-export function alertsOf(d: Data, opts: { ownerId?: string; now?: Date } = {}): Alert[] {
+export function alertsOf(d: Data & { salesRoutes?: SalesRoute[]; config?: { carteira?: CarteiraConfig } }, opts: { ownerId?: string; now?: Date } = {}): Alert[] {
   const now = opts.now ?? new Date();
   const out: Alert[] = [];
+  const withPhone = companiesWithPhone(d);
+  const focoDias = d.config?.carteira?.focoDias ?? DEFAULT_CARTEIRA.focoDias;
   const companies = d.companies.filter((c) => (c.status === "ativa" || c.status === "espera") && (!opts.ownerId || c.ownerId === opts.ownerId));
   const ids = new Set(companies.map((c) => c.id));
   const byId = new Map(companies.map((c) => [c.id, c]));
@@ -208,9 +227,19 @@ export function alertsOf(d: Data, opts: { ownerId?: string; now?: Date } = {}): 
         out.push({ id: `al-est-${c.id}`, tipo: "estagnacao", severidade: days > stageOf(deal).limiteDias * 1.5 ? "alta" : "media", companyId: c.id, ownerId: c.ownerId, titulo: `Parada em ${stageOf(deal).nome}`, texto: `${days} dias na etapa (limite ${stageOf(deal).limiteDias})` });
       }
     }
-    const q = qualityOf(d, c);
-    if (q.score < 60) {
-      out.push({ id: `al-dad-${c.id}`, tipo: "dados", severidade: "baixa", companyId: c.id, ownerId: c.ownerId, titulo: "Cadastro incompleto", texto: `${q.score}% · falta ${q.missing.slice(0, 3).join(", ").toLowerCase()}` });
+    if (c.foco && c.status === "ativa") {
+      const last = lastInteractionAt(d, c.id);
+      const dias = last ? daysSince(last, now) : null;
+      if (dias === null || dias > focoDias) {
+        out.push({ id: `al-foc-${c.id}`, tipo: "foco", severidade: "alta", companyId: c.id, ownerId: c.ownerId, titulo: "Conta foco sem contato", texto: dias === null ? "nenhum contato registrado" : `${dias} dias sem contato (prazo ${focoDias})` });
+      }
+    }
+    const cad = cadastroOfCompany(d, c, withPhone);
+    if (!cad.complete && c.status !== "arquivada") {
+      out.push({
+        id: `al-dad-${c.id}`, tipo: "dados", severidade: "baixa", companyId: c.id, ownerId: c.ownerId, titulo: "Cadastro incompleto",
+        texto: `${cad.done} de ${cad.total} · falta ${cad.missing.slice(0, 3).map((m) => m.label).join(", ").toLowerCase()}${cad.missing.length > 3 ? "…" : ""}`,
+      });
     }
     if (c.status === "espera" && c.standby && dayDiff(c.standby.reavaliacao, now) < 0) {
       out.push({ id: `al-esp-${c.id}`, tipo: "espera_vencida", severidade: "media", companyId: c.id, ownerId: c.ownerId, titulo: "Data de reavaliação passou", texto: c.standby.motivo });
@@ -407,6 +436,8 @@ export function sellerStats(d: Data, now = new Date()) {
         atrasadas: al.filter((a) => a.tipo === "atraso").length,
         semProximo: al.filter((a) => a.tipo === "sem_proximo_passo").length,
         estagnadas: al.filter((a) => a.tipo === "estagnacao").length,
+        cadastroIncompleto: al.filter((a) => a.tipo === "dados").length,
+        cadastroCompleto: companies.length ? Math.round(((companies.length - al.filter((a) => a.tipo === "dados").length) / companies.length) * 100) : 100,
       };
     });
 }
