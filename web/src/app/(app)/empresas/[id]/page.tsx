@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Archive,
   ArrowRight,
   Building2,
   Check,
@@ -33,14 +34,14 @@ import { CopilotCard, StrategyTab } from "@/components/company/StrategyTab";
 import { CompanyLink, NextStepCard, QualityMeter, StagePill, StageStepper, StatusBadge, TaskRow, Timeline, UrgencyBadge, UserAvatar, userName } from "@/components/crm/crm";
 import { MenuItem, Popover } from "@/components/ui/overlay";
 import { Badge, Button, Card, CardHeader, Empty } from "@/components/ui/primitives";
-import { FUNNELS, getStage, isManager, isMuriloLouis, papelRotulo } from "@/lib/constants";
+import { FUNNELS, getStage, isAdmin, isManager, isMuriloLouis, papelRotulo, placeOf } from "@/lib/constants";
 import { fmtAgo, fmtDate, fmtDateTime } from "@/lib/dates";
 import { canSeeCompany, criterionMet, currentDealOf, daysInStage, inSupport, lastInteractionAt, openDealOf, pendingOf, qualityOf, timelineOf } from "@/lib/selectors";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
 import { peerOf } from "@/lib/contact-match";
 import { useUI } from "@/lib/ui-store";
 import { useAdvanceDeal } from "@/lib/use-advance";
-import { canonicalWhatsApp, formatCNPJ, formatWhatsApp } from "@/lib/br-ids";
+import { canonicalWhatsApp, formatCNPJ, formatCPF, formatWhatsApp } from "@/lib/br-ids";
 import { cn, money } from "@/lib/utils";
 import { aiTranscribe } from "@/server/ai/actions";
 
@@ -99,6 +100,13 @@ function EmpresaView() {
     s.reopenCompany(company.id)
       .then(() => toast("Cliente reaberto", { sub: "Voltou para Qualificação, com um primeiro passo de retomada" }))
       .catch((e) => reportError(e, "Não foi possível reabrir o cliente"));
+  };
+
+  const restaurar = () => {
+    if (!company) return;
+    s.restoreCompany(company.id)
+      .then(() => toast("Cliente restaurado", { sub: "Voltou para a carteira com o status que tinha antes" }))
+      .catch((e) => reportError(e, "Não foi possível restaurar o cliente"));
   };
 
   const avancar = () => {
@@ -215,16 +223,16 @@ function EmpresaView() {
                 </span>
                 <span>·</span>
                 <span>{company.ramo ?? "ramo não informado"}</span>
-                {company.cidade && (
-                  <>
-                    <span>·</span>
-                    <span>
-                      {company.cidade}/{company.uf}
-                    </span>
-                  </>
-                )}
+                <span>·</span>
+                <span>{placeOf(company)}</span>
                 <span>·</span>
                 <span>{company.codigo}</span>
+                {company.cpf && (
+                  <>
+                    <span>·</span>
+                    <span>CPF {formatCPF(company.cpf)}</span>
+                  </>
+                )}
                 {company.cnpj && (
                   <>
                     <span>·</span>
@@ -240,6 +248,7 @@ function EmpresaView() {
                   </Badge>
                 )}
                 {company.urgencia === "Alta" && <UrgencyBadge u={company.urgencia} />}
+                {company.compra === "Não sei" && !company.clienteDesde && <Badge tone="outline">já compra? não sei</Badge>}
                 {company.clienteDesde && <Badge tone="green">cliente desde {fmtDate(company.clienteDesde)}</Badge>}
                 {company.importadoDe && <Badge tone="outline">{company.importadoDe === "Moskit" ? "veio do Moskit" : "veio da planilha"}</Badge>}
               </div>
@@ -254,6 +263,11 @@ function EmpresaView() {
               {isManager(user) && company.status !== "perdida" && (
                 <Button variant="outline" size="sm" onClick={() => open({ kind: "cobranca", companyId: company.id })} title="Enviar cobrança para o vendedor responsável">
                   <Megaphone size={14} /> Cobrar
+                </Button>
+              )}
+              {company.status === "arquivada" && isAdmin(user) && (
+                <Button variant="primary" size="sm" onClick={restaurar} title="Volta para a carteira com o status que tinha antes">
+                  <RotateCcw size={14} /> Restaurar cliente
                 </Button>
               )}
               {company.status === "perdida" && (
@@ -325,6 +339,15 @@ function EmpresaView() {
                         </MenuItem>
                       )
                     )}
+                    {isAdmin(user) && (company.status === "arquivada" ? (
+                      <MenuItem icon={<RotateCcw size={14} />} onClick={() => { close(); restaurar(); }} sub="volta como estava">
+                        Restaurar cliente
+                      </MenuItem>
+                    ) : (
+                      <MenuItem icon={<Archive size={14} />} onClick={() => { close(); open({ kind: "archiveCompany", companyId: company.id }); }} sub="motivo obrigatório · reversível">
+                        Arquivar cliente
+                      </MenuItem>
+                    ))}
                     {isManager(user) && (
                       <MenuItem icon={<Megaphone size={14} />} onClick={() => { close(); open({ kind: "cobranca", companyId: company.id }); }} sub="notifica o responsável">
                         Comentar e cobrar
@@ -406,7 +429,17 @@ function EmpresaView() {
       </Card>
 
       <div className="mb-4 space-y-3">
-        {company.status !== "perdida" && <NextStepCard company={company} next={pending[0]} onDefine={() => open({ kind: "newActivity", companyId: company.id })} />}
+        {company.status === "arquivada" && (
+          <div className="flex flex-wrap items-center gap-2 rounded-[6px] border border-line bg-soft px-4 py-2.5 text-[12.5px] text-ink/80">
+            <Archive size={15} className="text-muted" />
+            <span>
+              <b>Cliente arquivado</b>
+              {company.arquivadoEm ? ` em ${fmtDate(company.arquivadoEm)}` : ""}
+              {company.motivoArquivo ? ` — ${company.motivoArquivo}` : ""}. Fora dos funis, dos alertas e da carteira ativa.
+            </span>
+          </div>
+        )}
+        {company.status !== "perdida" && company.status !== "arquivada" && <NextStepCard company={company} next={pending[0]} onDefine={() => open({ kind: "newActivity", companyId: company.id })} />}
         {influencer && (
           <div className="flex flex-wrap items-center gap-3 rounded-[6px] border border-ai/20 bg-ai-soft/50 px-4 py-2.5 text-[12.5px]">
             <GitMerge size={16} className="text-ai" />

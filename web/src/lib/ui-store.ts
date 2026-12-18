@@ -19,6 +19,7 @@ export type Flow =
   | { kind: "editCompany"; companyId: string }
   | { kind: "cobranca"; companyId: string; texto?: string }
   | { kind: "deleteCompany"; companyId: string }
+  | { kind: "archiveCompany"; companyId: string }
   | { kind: "drill"; title: string; subtitle?: string; companyIds: string[] }
   | { kind: "reschedule"; activityId: string };
 

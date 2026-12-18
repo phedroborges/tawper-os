@@ -7,7 +7,7 @@ import { Button, Checkbox, Field, Input, Select, Textarea } from "@/components/u
 import { Modal } from "@/components/ui/overlay";
 import { parseQuickNote, QUICK_EXAMPLES, type QuickProposal } from "@/lib/ai";
 import { companyContext, funnelStages } from "@/lib/ai-context";
-import { ACTIVITY_TYPES, FUNNELS, FIELD_LABELS, isManager, stageIndex } from "@/lib/constants";
+import { ACTIVITY_TYPES, FUNNELS, FIELD_LABELS, isManager, stageIndex, placeOf } from "@/lib/constants";
 import { fmtDue, fromInputDate, toInputDate } from "@/lib/dates";
 import { missingCriteria, nextStepOf, openDealOf } from "@/lib/selectors";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
@@ -375,7 +375,7 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
               <option value="">Selecione a empresa…</option>
               {options.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.nome} — {c.cidade}/{c.uf}
+                  {c.nome} — {placeOf(c)}
                 </option>
               ))}
             </Select>

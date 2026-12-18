@@ -3,10 +3,10 @@
 import { AlertTriangle, ArrowDown, ArrowUp, CalendarDays, Car, Check, Clock, ExternalLink, LocateFixed, MapPin, Navigation, Route, Search, Sparkles, Trash2, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { AIBadge } from "@/components/ai/ai";
-import { CompanyLink, RegionSelect, StagePill, UserAvatar } from "@/components/crm/crm";
+import { CompanyLink, matchesRota, RegionSelect, RotaSelect, StagePill, UserAvatar } from "@/components/crm/crm";
 import { RouteMap, type DrivingRouteSummary } from "@/components/maps/RouteMap";
 import { Badge, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Select } from "@/components/ui/primitives";
-import { isManager } from "@/lib/constants";
+import { isManager, placeOf } from "@/lib/constants";
 import { addDays, dayDiff, fmtDateShort, fmtTime, longToday, startOfDay } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
 import { companyLatLng, coordsForCity, estimateRoadKm, openGoogleMapsNavigation, openGoogleMapsRoute, optimizeRouteOrder, type LatLng, type RouteStrategy } from "@/lib/geo";
@@ -51,6 +51,7 @@ export default function RotasPage() {
   const now = useNow();
   const toast = useUI((u) => u.toast);
   const [regiao, setRegiao] = useState("");
+  const [rota, setRota] = useState("");
   const [q, setQ] = useState("");
   const [owner, setOwner] = useState("");
   const [dataVisita, setDataVisita] = useState(() => toDateInputValue(toBusinessDay(addDays(now, 2))));
@@ -82,6 +83,7 @@ export default function RotasPage() {
     return mine
       .filter((c) => {
         if (!matchesRegionFilter(regiao, c.uf)) return false;
+        if (!matchesRota(rota, c.rota)) return false;
         if (owner && c.ownerId !== owner) return false;
         if (n && !normalize(`${c.nome} ${c.cidade ?? ""} ${c.uf ?? ""}`).includes(n)) return false;
         return true;
@@ -101,7 +103,7 @@ export default function RotasPage() {
         return { c, deal, score, motivos };
       })
       .sort((a, b) => b.score - a.score);
-  }, [data, mine, regiao, owner, q, now]);
+  }, [data, mine, regiao, rota, owner, q, now]);
 
   const candidateMap = useMemo(() => new Map(candidates.map((item) => [item.c.id, item])), [candidates]);
 
@@ -272,7 +274,7 @@ export default function RotasPage() {
   const save = (confirm: boolean) => {
     if (!stopOrder.length) return;
     planRoute({
-      regiao: regionFilterLabel(regiao),
+      regiao: rota && rota !== "__sem__" ? rota : regionFilterLabel(regiao),
       data: (agenda.stops[0]?.arrive ?? fromDateInputValue(dataVisita)).toISOString(),
       paradas: stopOrder.map((id, i) => {
         const x = candidateMap.get(id);
@@ -336,6 +338,17 @@ export default function RotasPage() {
             </Select>
           </Field>
         )}
+        <Field label="Rota" hint="rota do vendedor" className="w-full sm:w-56">
+          <RotaSelect
+            value={rota}
+            onChange={(v) => {
+              setRota(v);
+              resetSelection();
+            }}
+            companies={mine}
+            className="w-full"
+          />
+        </Field>
         <Field label="Região" hint="filtra a lista e o mapa" className="w-full sm:w-56">
           <RegionSelect
             value={regiao}
@@ -610,7 +623,7 @@ export default function RotasPage() {
                       </div>
                       <div className="text-[12px] text-muted">
                         <MapPin size={11} className="mr-0.5 inline" />
-                        {c.cidade}/{c.uf} · {c.colhedoras ? `${c.colhedoras} colhedoras` : "frota ?"}
+                        {placeOf(c)} · {c.colhedoras ? `${c.colhedoras} colhedoras` : "frota ?"}
                       </div>
                       {motivos.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">

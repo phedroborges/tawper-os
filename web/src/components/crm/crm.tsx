@@ -466,6 +466,28 @@ export function RegionSelect({ value, onChange, ufs, className }: { value: strin
   );
 }
 
+/** Rotas dos vendedores (a organização que o RCA usa). "" = todas; "__sem__" = clientes ainda sem rota. */
+export function RotaSelect({ value, onChange, companies, className }: { value: string; onChange: (v: string) => void; companies: { rota?: string }[]; className?: string }) {
+  const rotas = Array.from(new Set(companies.map((c) => c.rota).filter((r): r is string => Boolean(r)))).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  return (
+    <Select value={value} onChange={(e) => onChange(e.target.value)} className={className ?? "w-auto"} aria-label="Rota">
+      <option value="">Todas as rotas</option>
+      {rotas.map((r) => (
+        <option key={r} value={r}>
+          {r}
+        </option>
+      ))}
+      <option value="__sem__">Sem rota</option>
+    </Select>
+  );
+}
+
+/** O cliente passa no filtro de rota? */
+export function matchesRota(filter: string, rota?: string) {
+  if (!filter) return true;
+  return filter === "__sem__" ? !rota : rota === filter;
+}
+
 const PERIOD_PRESETS: { value: PeriodPreset; label: string }[] = [
   { value: "tudo", label: "Qualquer data" },
   { value: "mes", label: "Este mês" },

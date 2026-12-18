@@ -101,7 +101,7 @@ export async function getDbHealth(): Promise<DbHealth> {
 
 export async function loadCrmSnapshot(): Promise<CrmSlice> {
   const sb = getSupabaseAdmin();
-  const [companiesRes, contactsRes, oppsRes, stagesRes, activitiesRes, membershipsRes, profilesRes, funnelsRes, stageReqsRes, reqValsRes, historyRes, quotes, routes, detailRows] = await Promise.all([
+  const [companiesRes, contactsRes, oppsRes, stagesRes, activitiesRes, membershipsRes, profilesRes, funnelsRes, stageReqsRes, reqValsRes, historyRes, quotes, routes, detailRows, salesRoutesRes] = await Promise.all([
     pagedRes("companies", "*", { order: "created_at", notStatus: "merged" }),
     pagedRes("contacts", "*", { order: "created_at" }),
     pagedRes("opportunities", "*", { order: "created_at" }),
@@ -116,7 +116,10 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
     listQuotes(),
     loadRoutes(),
     loadDealDetailRows(),
+    sb.from("sales_routes").select("id, name").eq("organization_id", TAWPER_ORG_ID),
   ]);
+  // Sem a migration 0030 a tabela de rotas não existe: segue sem rota.
+  const routeNames = new Map((salesRoutesRes.error ? [] : salesRoutesRes.data ?? []).map((r) => [r.id as string, r.name as string]));
 
   for (const r of [companiesRes, contactsRes, oppsRes, stagesRes, activitiesRes]) {
     if (r.error) throw new Error(r.error.message);
@@ -181,6 +184,10 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
     nome: row.trade_name as string,
     razaoSocial: (row.legal_name as string) ?? "",
     cnpj: (row.cnpj as string) ?? undefined,
+    cpf: (row.cpf as string) ?? undefined,
+    rotaId: (row.route_id as string) ?? undefined,
+    rota: row.route_id ? routeNames.get(row.route_id as string) : undefined,
+    compra: row.purchase_status === "yes" ? "Sim" : row.purchase_status === "no" ? "Não" : row.purchase_status === "unknown" ? "Não sei" : undefined,
     status: STATUS[(row.status as string) ?? "active"] ?? "ativa",
     ownerId: (row.owner_id as string) ?? users[0]?.id,
     regiao: regionForUf(row.state as string) || undefined,
@@ -206,6 +213,8 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
     updatedAt: row.updated_at as string,
     clienteDesde: (row.customer_since as string) ?? undefined,
     motivoPerda: (row.loss_reason as string) ?? undefined,
+    motivoArquivo: (row.archived_reason as string) ?? undefined,
+    arquivadoEm: (row.archived_at as string) ?? undefined,
   }));
 
   const PAPEL: Record<string, Contact["papel"]> = {

@@ -314,10 +314,37 @@ export async function updateCompanyRecord(id: string, patch: Partial<Company>, a
   if (patch.potencial) row.potential = LEVEL_TO_DB[patch.potencial] ?? null;
   if (patch.uf !== undefined) row.region_id = await regionIdForUf(patch.uf);
   if (patch.ownerId) row.owner_id = await resolveOwner(patch.ownerId, actors);
+  if (Object.prototype.hasOwnProperty.call(patch, "cpf")) {
+    const digits = (patch.cpf ?? "").replace(/\D/g, "");
+    if (digits && digits.length !== 11) throw new Error("CPF precisa ter 11 dígitos.");
+    row.cpf = digits || null;
+  }
+  if (patch.compra !== undefined) row.purchase_status = patch.compra === "Sim" ? "yes" : patch.compra === "Não" ? "no" : "unknown";
+  if (Object.prototype.hasOwnProperty.call(patch, "rota")) row.route_id = await routeIdFor(id, patch.rota, row.owner_id as string | undefined);
   if (!Object.keys(row).length) return;
   const upd = await sb.from("companies").update(row).eq("id", id).eq("organization_id", TAWPER_ORG_ID);
   if (upd.error) throw new Error(upd.error.message);
   void actorId;
+}
+
+/** Acha ou cria a rota (do vendedor responsável) pelo nome. Nome vazio tira a rota. */
+async function routeIdFor(companyId: string, name: string | undefined, ownerId?: string): Promise<string | null> {
+  const clean = (name ?? "").replace(/\s+/g, " ").trim();
+  if (!clean) return null;
+  const sb = getSupabaseAdmin();
+  let owner = ownerId ?? null;
+  if (!owner) {
+    const co = await sb.from("companies").select("owner_id").eq("id", companyId).maybeSingle();
+    owner = (co.data?.owner_id as string | null) ?? null;
+  }
+  const list = await sb.from("sales_routes").select("id, name, owner_id").eq("organization_id", TAWPER_ORG_ID);
+  if (list.error) throw new Error("O banco ainda não tem as rotas. Aplique a migration 0030.");
+  const key = clean.toLocaleLowerCase("pt-BR");
+  const found = (list.data ?? []).find((r) => (r.owner_id ?? null) === owner && String(r.name).trim().toLocaleLowerCase("pt-BR") === key);
+  if (found) return found.id as string;
+  const created = await sb.from("sales_routes").insert({ organization_id: TAWPER_ORG_ID, owner_id: owner, name: clean }).select("id").single();
+  if (created.error || !created.data) throw new Error(created.error?.message ?? "Não foi possível criar a rota.");
+  return created.data.id as string;
 }
 
 export async function addContactRecord(contact: Omit<Contact, "id">, actorId?: string) {

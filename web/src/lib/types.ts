@@ -33,6 +33,7 @@ export interface User {
 export type FunnelId = "aquisicao" | "recorrencia";
 
 export type CompanyStatus = "ativa" | "espera" | "perdida" | "arquivada";
+export type JaCompra = "Sim" | "Não" | "Não sei";
 export type Prensa = "Própria" | "Comodato Tawper" | "Comodato concorrente" | "Não possui";
 export type Urgencia = "Alta" | "Média" | "Baixa";
 export type Potencial = "Alto" | "Médio" | "Baixo";
@@ -51,6 +52,13 @@ export interface Company {
   nome: string;
   razaoSocial: string;
   cnpj?: string;
+  /** CPF (11 dígitos) quando compra como pessoa física. */
+  cpf?: string;
+  /** Rota do vendedor (o que organiza a carteira do RCA). */
+  rota?: string;
+  rotaId?: string;
+  /** Já compra da Tawper? "Não sei" fica até a primeira venda. */
+  compra?: JaCompra;
   status: CompanyStatus;
   ownerId: string;
   regiao?: string;
@@ -83,6 +91,9 @@ export interface Company {
   clienteDesde?: string;
   importadoDe?: "Moskit" | "Planilha";
   motivoPerda?: string;
+  /** Preenchidos só quando o cliente está arquivado. */
+  motivoArquivo?: string;
+  arquivadoEm?: string;
 }
 
 export type Papel = "Decisor" | "Comprador" | "Técnico" | "Mecânico" | "Financeiro" | "Almoxarifado" | "Influenciador" | "Outro";

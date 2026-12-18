@@ -4,11 +4,11 @@ import { AlertTriangle, ArrowUpDown, LayoutGrid, List, Plus, Search, SlidersHori
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { DaysInStage, DueLabel, StagePill, StatusBadge, UserAvatar, userName, RegionSelect } from "@/components/crm/crm";
+import { DaysInStage, DueLabel, matchesRota, StagePill, StatusBadge, UserAvatar, userName, RegionSelect } from "@/components/crm/crm";
 import { Badge, Card, CountUp, Input, LinkButton, PageHeader, Segmented, Select } from "@/components/ui/primitives";
-import { FUNNELS, MARCAS, PRENSAS, isManager } from "@/lib/constants";
+import { FUNNELS, MARCAS, PRENSAS, isManager, placeOf } from "@/lib/constants";
 import { matchesRegionFilter } from "@/lib/regions";
-import { dayDiff, fmtAgo } from "@/lib/dates";
+import { dayDiff, fmtAgo, fmtDate } from "@/lib/dates";
 import { useIsMobile, useNow } from "@/lib/hooks";
 import { alertsOf, currentDealOf, isStagnant, lastInteractionAt, nextStepOf, visibleCompanies, inSupport } from "@/lib/selectors";
 import { useCurrentUser, useStore } from "@/lib/store";
@@ -66,6 +66,7 @@ export default function CarteiraPage() {
   const [q, setQ] = useState("");
   const [owner, setOwner] = useState("");
   const [regiao, setRegiao] = useState("");
+  const [rota, setRota] = useState("");
   const [funil, setFunil] = useState("");
   const [etapa, setEtapa] = useState("");
   const [status, setStatus] = useState("ativas");
@@ -89,7 +90,11 @@ export default function CarteiraPage() {
   const riskIds = useMemo(() => new Set(alerts.filter((a) => a.tipo === "atraso" || a.tipo === "estagnacao" || a.tipo === "sem_proximo_passo" || a.tipo === "recorrencia").map((a) => a.companyId)), [alerts]);
 
   const allVisible = useMemo(() => visibleCompanies(s, user), [s, user]);
-  const countTotal = allVisible.length;
+  const rotas = useMemo(
+    () => Array.from(new Set(allVisible.filter((c) => c.rota && (!owner || c.ownerId === owner)).map((c) => c.rota as string))).sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [allVisible, owner],
+  );
+  const countTotal = useMemo(() => allVisible.filter((c) => c.status !== "arquivada").length, [allVisible]);
   const countRisco = useMemo(() => allVisible.filter((c) => riskIds.has(c.id)).length, [allVisible, riskIds]);
   const countSemProximo = useMemo(() => allVisible.filter((c) => c.status === "ativa" && !nextStepOf(s, c.id)).length, [allVisible, s]);
   const countEspera = useMemo(() => allVisible.filter((c) => c.status === "espera").length, [allVisible]);
@@ -109,8 +114,11 @@ export default function CarteiraPage() {
         if (status === "ativas" && !(c.status === "ativa" || c.status === "espera")) return false;
         if (status === "espera" && c.status !== "espera") return false;
         if (status === "perdidas" && c.status !== "perdida") return false;
+        if (status === "arquivadas" && c.status !== "arquivada") return false;
+        if (status === "todas" && c.status === "arquivada") return false;
         if (owner && c.ownerId !== owner) return false;
         if (!matchesRegionFilter(regiao, c.uf)) return false;
+        if (!matchesRota(rota, c.rota)) return false;
         if (funil && deal?.funnel !== funil) return false;
         if (etapa && deal?.stageId !== etapa) return false;
         if (marca && c.marcaAtual !== marca) return false;
@@ -118,10 +126,10 @@ export default function CarteiraPage() {
         if (risco && !riskIds.has(c.id)) return false;
         if (n) {
           const haystack = normalize(
-            `${c.nome} ${c.razaoSocial ?? ""} ${c.cidade ?? ""} ${c.uf ?? ""} ${c.codigo ?? ""} ${c.cnpj ?? ""} ${c.ramo ?? ""}`
+            `${c.nome} ${c.razaoSocial ?? ""} ${c.rota ?? ""} ${c.cidade ?? ""} ${c.uf ?? ""} ${c.codigo ?? ""} ${c.cnpj ?? ""} ${c.ramo ?? ""}`
           );
           const hasText = haystack.includes(n);
-          const hasDigits = digitsQueryMatch(q, c.cnpj, ...s.contacts.filter((ct) => ct.companyId === c.id).map((ct) => ct.whatsapp));
+          const hasDigits = digitsQueryMatch(q, c.cnpj, c.cpf, ...s.contacts.filter((ct) => ct.companyId === c.id).map((ct) => ct.whatsapp));
           const hasContact = s.contacts.some((ct) => ct.companyId === c.id && normalize(ct.nome).includes(n));
           if (!hasText && !hasDigits && !hasContact) return false;
         }
@@ -152,7 +160,7 @@ export default function CarteiraPage() {
         if (ra !== rb) return ra - rb;
         return (a.next?.dueAt ?? "9").localeCompare(b.next?.dueAt ?? "9");
       });
-  }, [allVisible, s, q, owner, regiao, funil, etapa, status, marca, prensa, risco, riskIds, sortField, sortDir]);
+  }, [allVisible, s, q, owner, regiao, rota, funil, etapa, status, marca, prensa, risco, riskIds, sortField, sortDir]);
 
   const stages = funil ? FUNNELS[funil as "aquisicao"].stages : [...FUNNELS.aquisicao.stages, ...FUNNELS.recorrencia.stages];
   const limpar = () => {
@@ -257,13 +265,23 @@ export default function CarteiraPage() {
               ))}
             </Select>
           )}
+          <Select value={rota} onChange={(e) => setRota(e.target.value)} className="w-auto min-w-[150px]" aria-label="Rota">
+            <option value="">Todas as rotas</option>
+            {rotas.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+            <option value="__sem__">Sem rota</option>
+          </Select>
           <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-auto">
             <option value="ativas">Ativas e em espera</option>
             <option value="so_ativas">Só ativas</option>
             <option value="sem_proximo">Sem próximo passo</option>
             <option value="espera">Só em espera</option>
             <option value="perdidas">Perdidas</option>
-            <option value="todas">Todas</option>
+            {manager && <option value="arquivadas">Arquivados</option>}
+            <option value="todas">Todas (sem arquivados)</option>
           </Select>
           <button
             type="button"
@@ -363,7 +381,7 @@ export default function CarteiraPage() {
                           {c.importadoDe && <Badge tone="outline">{c.importadoDe}</Badge>}
                         </div>
                         <div className="mt-0.5 text-[11.5px] text-muted">
-                          {c.cidade ? `${c.cidade}/${c.uf}` : "cidade não informada"}
+                          {placeOf(c)}
                           {c.potencial ? ` · potencial ${c.potencial.toLowerCase()}` : ""}
                           {c.colhedoras ? ` · ${c.colhedoras} colhedoras` : ""}
                         </div>
@@ -383,7 +401,9 @@ export default function CarteiraPage() {
                         )}
                       </td>
                       <td className="max-w-[300px] min-w-[220px] px-4 py-3">
-                        {c.status === "espera" ? (
+                        {c.status === "arquivada" ? (
+                          <span className="text-[12px] text-muted">Arquivado{c.arquivadoEm ? ` em ${fmtDate(c.arquivadoEm)}` : ""} · {c.motivoArquivo ?? "sem motivo"}</span>
+                        ) : c.status === "espera" ? (
                           <span className="text-[12px] text-warn">Em espera · {c.standby?.motivo ?? "pausada"}</span>
                         ) : next ? (
                           <>
@@ -466,7 +486,7 @@ export default function CarteiraPage() {
                     )}
                   </div>
                   <div className="text-[11.5px] text-muted">
-                    {c.cidade}/{c.uf} · {c.colhedoras ? `${c.colhedoras} colhedoras` : "frota ?"}
+                    {placeOf(c)} · {c.colhedoras ? `${c.colhedoras} colhedoras` : "frota ?"}
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -486,6 +506,8 @@ export default function CarteiraPage() {
                     <div className="truncate font-medium text-ink">{next.titulo}</div>
                     <DueLabel iso={next.dueAt} />
                   </>
+                ) : c.status === "arquivada" ? (
+                  <span className="text-muted">Arquivado · {c.motivoArquivo ?? "sem motivo"}</span>
                 ) : c.status === "espera" ? (
                   <span className="text-warn">Em espera · {c.standby?.motivo ?? "pausada"}</span>
                 ) : (

@@ -122,3 +122,12 @@ export function digitsQueryMatch(query: string, ...values: (string | undefined |
   if (q.length < 3) return false;
   return values.some((value) => onlyDigits(value).includes(q));
 }
+
+/** CPF para exibir: 000.000.000-00 (aceita parcial enquanto digita). */
+export function formatCPF(value?: string | null): string {
+  const d = onlyDigits(value).slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+}

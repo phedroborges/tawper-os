@@ -350,7 +350,21 @@ export const RAMOS = [
   "Prestador de serviço (CTT)",
   "Destilaria",
   "Revenda / oficina",
+  "Florestal",
+  "Mineração",
+  "Comércio",
+  "Outro",
+  "Não informado",
 ];
+
+export const JA_COMPRA = ["Sim", "Não", "Não sei"] as const;
+
+/** Onde o cliente fica para quem vende: a rota do RCA vem primeiro; cidade/UF só quando não há rota. */
+export function placeOf(c: { rota?: string; cidade?: string; uf?: string }): string {
+  const city = [c.cidade, c.uf].filter(Boolean).join("/");
+  if (c.rota) return city ? `${c.rota} · ${city}` : c.rota;
+  return city || "local não informado";
+}
 
 export const PRENSAS: Prensa[] = ["Própria", "Comodato Tawper", "Comodato concorrente", "Não possui"];
 

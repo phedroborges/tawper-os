@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, ExternalLink, LocateFixed, Megaphone, Mic, Trash2, UserPlus } from "lucide-react";
+import { Archive, Building2, ExternalLink, LocateFixed, Megaphone, Mic, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -8,12 +8,13 @@ import { DueLabel, StagePill, StatusBadge, UserAvatar } from "@/components/crm/c
 import { Modal } from "@/components/ui/overlay";
 import { Button, Field, Input, Select, Textarea } from "@/components/ui/primitives";
 import { getCurrentPosition } from "@/lib/browser-geo";
-import { formatCNPJ, formatWhatsApp, isValidCNPJ, isValidWhatsApp, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
+import { formatCNPJ, formatCPF, formatWhatsApp, isValidCNPJ, isValidWhatsApp, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import { formatCEP, isValidCEP, lookupViaCep, normalizeCEP } from "@/lib/cep";
-import { CARGOS_SUGERIDOS, influenciaDoPapel, isMuriloLouis, MARCAS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS } from "@/lib/constants";
+import { CARGOS_SUGERIDOS, influenciaDoPapel, isMuriloLouis, JA_COMPRA, MARCAS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS, placeOf } from "@/lib/constants";
 import { currentDealOf, nextStepOf, qualityOf } from "@/lib/selectors";
 import { useCurrentUser, useStore } from "@/lib/store";
-import type { Company, Papel, Potencial, Prensa, Urgencia } from "@/lib/types";
+import { useAction } from "@/lib/use-action";
+import type { Company, JaCompra, Papel, Potencial, Prensa, Urgencia } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
 import { regionForUf } from "@/lib/regions";
 import { cn } from "@/lib/utils";
@@ -191,6 +192,10 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
     }
   };
 
+  const routeOptions = Array.from(
+    new Set(s.companies.filter((c) => c.rota && c.ownerId === (f.ownerId ?? company.ownerId)).map((c) => c.rota as string)),
+  ).sort((a, b) => a.localeCompare(b, "pt-BR"));
+
   const save = () => {
     if (String(f.cep ?? "").trim() && !isValidCEP(f.cep)) {
       toast("CEP inválido", { sub: "Informe 8 dígitos ou deixe em branco.", tone: "warn" });
@@ -201,7 +206,7 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
       return;
     }
     const keys: (keyof Company)[] = [
-      "nome", "razaoSocial", "cnpj", "cep", "endereco", "cidade", "uf", "latitude", "longitude", "regiao", "ramo",
+      "nome", "razaoSocial", "cnpj", "cpf", "rota", "compra", "cep", "endereco", "cidade", "uf", "latitude", "longitude", "regiao", "ramo",
       "colhedoras", "modelos", "prensa", "marcaAtual", "concorrente", "potencial", "potencialMensal", "urgencia",
       "ownerId", "observacoes", "influenciadoraId", "condicaoDependencia",
     ];
@@ -220,6 +225,13 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
       return;
     }
     if ("cnpj" in patch) patch.cnpj = storedCNPJ(patch.cnpj);
+    const cpfDigits = String(f.cpf ?? "").replace(/\D/g, "");
+    if (cpfDigits && cpfDigits.length !== 11) {
+      toast("CPF inválido", { sub: "Informe os 11 dígitos ou deixe em branco.", tone: "warn" });
+      return;
+    }
+    if ("cpf" in patch) patch.cpf = cpfDigits || undefined;
+    if ("rota" in patch) patch.rota = String(patch.rota ?? "").replace(/\s+/g, " ").trim() || undefined;
     s.updateCompany(company.id, patch);
     toast("Cadastro atualizado", { sub: `${Object.keys(patch).length} campo(s) alterado(s) · registrado na auditoria` });
     close();
@@ -249,8 +261,26 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
         <Field label="CNPJ">
           <Input value={f.cnpj ?? ""} inputMode="numeric" autoComplete="off" maxLength={18} onChange={(e) => set("cnpj", formatCNPJ(e.target.value))} placeholder="00.000.000/0000-00" />
         </Field>
-        <Field label="Razão social" className="lg:col-span-3">
+        <Field label="Razão social" className="lg:col-span-2">
           <Input value={f.razaoSocial ?? ""} onChange={(e) => set("razaoSocial", e.target.value)} />
+        </Field>
+        <Field label="CPF" hint="quando compra como pessoa física">
+          <Input value={formatCPF(f.cpf)} inputMode="numeric" autoComplete="off" maxLength={14} onChange={(e) => set("cpf", e.target.value.replace(/\D/g, "").slice(0, 11))} placeholder="000.000.000-00" />
+        </Field>
+        <Field label="Rota" className="lg:col-span-2" hint="rota do vendedor; é por ela que a carteira se organiza">
+          <Input value={f.rota ?? ""} list="rotas-do-vendedor" onChange={(e) => set("rota", e.target.value)} placeholder="Ex.: Bauru / Pederneiras" />
+          <datalist id="rotas-do-vendedor">
+            {routeOptions.map((r) => (
+              <option key={r} value={r} />
+            ))}
+          </datalist>
+        </Field>
+        <Field label="Já compra da Tawper?" hint="“Não sei” sai sozinho na primeira venda">
+          <Select value={f.compra ?? "Não sei"} onChange={(e) => set("compra", e.target.value as JaCompra)}>
+            {JA_COMPRA.map((u) => (
+              <option key={u}>{u}</option>
+            ))}
+          </Select>
         </Field>
         <Field label="CEP" hint={cepHint || (fromGps ? "GPS ativo — CEP opcional" : "preenche cidade, UF e região")}>
           <Input
@@ -309,6 +339,7 @@ export function EditCompanyModal({ companyId }: { companyId: string }) {
         <Field label="Ramo">
           <Select value={f.ramo ?? ""} onChange={(e) => set("ramo", e.target.value)}>
             <option value="">—</option>
+            {f.ramo && !RAMOS.includes(f.ramo) && <option>{f.ramo}</option>}
             {RAMOS.map((u) => (
               <option key={u}>{u}</option>
             ))}
@@ -530,7 +561,7 @@ export function DrillModal({ title, subtitle, companyIds }: { title: string; sub
                 </div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12px] text-muted">
                   <span>
-                    {c.cidade}/{c.uf}
+                    {placeOf(c)}
                   </span>
                   {next ? (
                     <span className="inline-flex items-center gap-1">
@@ -610,6 +641,52 @@ export function DeleteCompanyModal({ companyId }: { companyId: string }) {
         </p>
         <Field label="Motivo" required>
           <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} placeholder="Por que esta empresa deve ser excluída" />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+/** Arquivar cliente: sai da operação ativa, fica guardado e pode ser restaurado. Motivo obrigatório. */
+export function ArchiveCompanyModal({ companyId }: { companyId: string }) {
+  const s = useStore();
+  const { close, toast } = useUI();
+  const company = s.companies.find((c) => c.id === companyId);
+  const [motivo, setMotivo] = useState("");
+  const action = useAction();
+  if (!company) return null;
+  const confirm = () => {
+    void action.run(async () => {
+      await s.archiveCompany(company.id, motivo.trim());
+      toast("Cliente arquivado", { sub: "Ele sai dos funis e da carteira ativa. Dá para restaurar em Carteira › Arquivados." });
+      close();
+    });
+  };
+  return (
+    <Modal
+      onClose={close}
+      size="sm"
+      kicker="Arquivar cliente"
+      title={company.nome}
+      icon={<Archive size={18} />}
+      footer={
+        <>
+          {action.error && <span className="mr-auto text-[12.5px] font-medium text-brand">{action.error}</span>}
+          <Button variant="ghost" onClick={close} disabled={action.busy}>
+            Cancelar
+          </Button>
+          <Button variant="dark" onClick={confirm} disabled={motivo.trim().length < 3 || action.busy}>
+            {action.busy ? "Arquivando…" : "Arquivar cliente"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <p className="text-[13px] text-ink/80">
+          O cliente sai dos funis, dos alertas e da carteira ativa, mas nada é apagado: histórico, contatos e negócios ficam guardados. Você pode restaurá-lo a qualquer momento.
+        </p>
+        <Field label="Motivo do arquivamento" required>
+          <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} placeholder="Ex.: empresa encerrou as atividades, cadastro duplicado, sem interesse há mais de 1 ano" />
         </Field>
       </div>
     </Modal>

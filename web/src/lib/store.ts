@@ -99,6 +99,8 @@ interface Actions {
   resumeStandby: (companyId: string) => Promise<void>;
   /** Cliente perdido volta a ativo, com negócio novo em Qualificação. */
   reopenCompany: (companyId: string) => Promise<void>;
+  archiveCompany: (companyId: string, motivo: string) => Promise<void>;
+  restoreCompany: (companyId: string) => Promise<void>;
 
   addInteraction: (i: Omit<Interaction, "id" | "at"> & { at?: string }) => Promise<void>;
 
@@ -752,6 +754,14 @@ export const useStore = create<AppState>()(
 
         reopenCompany: async (companyId) => {
           await sendCommand({ command: "reopenCompany", companyId, actorId: me() });
+        },
+
+        archiveCompany: async (companyId, motivo) => {
+          await sendCommand({ command: "archiveCompany", companyId, motivo, actorId: me() });
+        },
+
+        restoreCompany: async (companyId) => {
+          await sendCommand({ command: "restoreCompany", companyId, actorId: me() });
         },
 
         addInteraction: async (i) => {

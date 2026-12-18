@@ -94,6 +94,8 @@ export type Command =
   | { command: "setStandby"; companyId: string; motivo: string; condicao: string; reavaliacao: string; responsavelId: string; actorId: string }
   | { command: "resumeStandby"; companyId: string; actorId: string }
   | { command: "reopenCompany"; companyId: string; actorId: string }
+  | { command: "archiveCompany"; companyId: string; motivo: string; actorId: string }
+  | { command: "restoreCompany"; companyId: string; actorId: string }
   | { command: "reschedule"; activityId: string; dueAt: string; actorId: string }
   | { command: "saveStrategy"; companyId: string; data: { objetivo: string; diagnostico?: string; barreira?: string; estrategia: string; resultadoEsperado?: string; proximaRevisao?: string }; origem?: "manual" | "ia-aprovada"; actorId: string }
   | { command: "addInteraction"; companyId: string; dealId?: string; canal: string; kind: string; titulo: string; conteudo?: string; autorId: string }
@@ -139,6 +141,14 @@ export async function runCommand(cmd: Command): Promise<unknown> {
         p_company: cmd.companyId, p_opportunity: isUuid(cmd.dealId) ? cmd.dealId : null, p_channel: CHANNEL_TO_DB[cmd.canal] ?? "note", p_kind: KIND_TO_DB[cmd.kind] ?? "note",
         p_title: cmd.titulo, p_content: cmd.conteudo ?? null, p_actor: fromAi ? null : await actorOf(cmd.autorId), p_origin: fromAi ? "ai" : "user",
       });
+    }
+    case "archiveCompany": {
+      need(isUuid(cmd.companyId), "Esta empresa ainda não está no banco.");
+      return rpc("crm_archive_company", { p_company: cmd.companyId, p_reason: cmd.motivo, p_actor: await actorOf(cmd.actorId) });
+    }
+    case "restoreCompany": {
+      need(isUuid(cmd.companyId), "Esta empresa ainda não está no banco.");
+      return rpc("crm_restore_company", { p_company: cmd.companyId, p_actor: await actorOf(cmd.actorId) });
     }
     case "reopenCompany":
       return reopenCompany(cmd);

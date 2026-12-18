@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AIBadge } from "@/components/ai/ai";
-import { DaysInStage, DueLabel, PeriodFilter, RegionSelect, UserAvatar } from "@/components/crm/crm";
+import { DaysInStage, DueLabel, matchesRota, PeriodFilter, RegionSelect, RotaSelect, UserAvatar } from "@/components/crm/crm";
 import { Badge, CountUp, Input, PageHeader, Segmented, Select } from "@/components/ui/primitives";
-import { FUNNELS, isManager, saleLabel, stageIndex } from "@/lib/constants";
+import { FUNNELS, isManager, saleLabel, stageIndex, placeOf } from "@/lib/constants";
 import { stageKeyToUi } from "@/lib/crm-map";
 import { daysSince, fmtDateShort, inPeriod, NO_PERIOD, type Period } from "@/lib/dates";
 import { matchesRegionFilter } from "@/lib/regions";
@@ -30,6 +30,7 @@ function Kanban() {
   const [q, setQ] = useState("");
   const [owner, setOwner] = useState("");
   const [regiao, setRegiao] = useState("");
+  const [rota, setRota] = useState("");
   const [period, setPeriod] = useState<Period>(NO_PERIOD);
   const hasPeriod = Boolean(period.from || period.to);
   const [onlyRisk, setOnlyRisk] = useState(false);
@@ -57,6 +58,7 @@ function Kanban() {
       if (!c || !canSeeCompany(user, c)) return false;
       if (owner && c.ownerId !== owner) return false;
       if (!matchesRegionFilter(regiao, c.uf)) return false;
+      if (!matchesRota(rota, c.rota)) return false;
       if (n) {
         const hay = normalize(`${c.nome} ${c.razaoSocial ?? ""} ${c.cidade ?? ""} ${c.uf ?? ""} ${d.titulo}`);
         if (!hay.includes(n)) return false;
@@ -66,7 +68,7 @@ function Kanban() {
       if (d.status === "ganha") return d.closedAt ? (hasPeriod ? inPeriod(d.closedAt, period) : daysSince(d.closedAt, now) <= 90) : false;
       return false;
     });
-  }, [s.deals, s.companies, funnel, user, q, owner, regiao, period, hasPeriod, now]);
+  }, [s.deals, s.companies, funnel, user, q, owner, regiao, rota, period, hasPeriod, now]);
 
   const risky = (d: Deal) => {
     const next = nextStepOf(s, d.companyId);
@@ -78,11 +80,12 @@ function Kanban() {
   const openTotal = openDeals.reduce((a, d) => a + (d.valor ?? 0), 0);
   const wonTotal = wonDeals.reduce((a, d) => a + (d.valorRealizado ?? d.valor ?? 0), 0);
   const riskCount = openDeals.filter((d) => risky(d)).length;
-  const hasFilters = Boolean(q || owner || regiao || hasPeriod || onlyRisk);
+  const hasFilters = Boolean(q || owner || regiao || rota || hasPeriod || onlyRisk);
   const clearFilters = () => {
     setQ("");
     setOwner("");
     setRegiao("");
+    setRota("");
     setPeriod(NO_PERIOD);
     setOnlyRisk(false);
   };
@@ -284,6 +287,7 @@ function Kanban() {
             ))}
           </Select>
         )}
+        <RotaSelect value={rota} onChange={setRota} companies={s.companies.filter((c) => !owner || c.ownerId === owner)} />
         <RegionSelect value={regiao} onChange={setRegiao} ufs={s.companies.map((c) => c.uf)} />
         <PeriodFilter value={period} onChange={setPeriod} />
         <button
@@ -379,7 +383,7 @@ function Kanban() {
                               {c.nome}
                             </Link>
                             <div className="truncate text-[11px] text-muted">
-                              {c.cidade}/{c.uf} · {d.titulo}
+                              {placeOf(c)} · {d.titulo}
                             </div>
                           </div>
                           <UserAvatar userId={c.ownerId} size={22} />
@@ -497,7 +501,7 @@ function Kanban() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13px] leading-snug font-semibold text-ink">{c.nome}</div>
                 <div className="truncate text-[11px] text-muted">
-                  {c.cidade}/{c.uf} · {draggedDeal.titulo}
+                  {placeOf(c)} · {draggedDeal.titulo}
                 </div>
               </div>
               <UserAvatar userId={c.ownerId} size={22} />

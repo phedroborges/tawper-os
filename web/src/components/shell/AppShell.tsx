@@ -30,7 +30,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { Avatar } from "@/components/ui/primitives";
 import { MenuItem, Popover, useOverlay } from "@/components/ui/overlay";
-import { ROLE_LABEL, isManager } from "@/lib/constants";
+import { ROLE_LABEL, isManager, placeOf } from "@/lib/constants";
 import { fmtAgo } from "@/lib/dates";
 import { useMounted } from "@/lib/hooks";
 import { useTheme } from "@/lib/theme";
@@ -373,7 +373,7 @@ function GlobalSearch({ mobile, onPick }: { mobile?: boolean; onPick?: () => voi
               <Building2 size={14} className="text-muted" />
               <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{c.nome}</span>
               <span className="shrink-0 text-[11.5px] text-muted">
-                {c.cidade}/{c.uf}
+                {placeOf(c)}
               </span>
             </button>
           ))}
