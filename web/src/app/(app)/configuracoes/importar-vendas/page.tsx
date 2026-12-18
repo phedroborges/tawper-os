@@ -7,7 +7,7 @@ import { isManager } from "@/lib/constants";
 import type { LinhaVenda } from "@/lib/sales-import";
 import { refreshCrm, reportError, useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
-import { cn, money } from "@/lib/utils";
+import { cn, money, plural } from "@/lib/utils";
 
 const STATUS: Record<LinhaVenda["status"], { label: string; tone: "green" | "amber" | "neutral" | "red" }> = {
   ok: { label: "Pronta", tone: "green" },
@@ -100,7 +100,7 @@ export default function ImportarVendasPage() {
       });
       const body = (await res.json().catch(() => ({}))) as { gravadas?: number; jaExistiam?: number; error?: string };
       if (!res.ok) throw new Error(body.error ?? "Falha ao gravar as vendas.");
-      toast(`${body.gravadas ?? 0} vendas importadas`, { tone: "ok", sub: body.jaExistiam ? `${body.jaExistiam} já estavam no sistema.` : "Já contam em Metas e no Painel." });
+      toast(plural(body.gravadas ?? 0, "venda importada", "vendas importadas"), { tone: "ok", sub: body.jaExistiam ? `${body.jaExistiam} já estavam no sistema.` : "Já contam em Metas e no Painel." });
       setLinhas((ls) => (ls ?? []).map((l) => (l.status === "ok" ? { ...l, status: "duplicada", problemas: ["Importada agora."] } : l)));
       await refreshCrm();
     } catch (e) {
@@ -121,7 +121,7 @@ export default function ImportarVendasPage() {
       />
 
       <Card className="mb-5">
-        <CardHeader title="1. Enviar a planilha" kicker={importadas.length ? `${importadas.length} vendas importadas até agora · ${money(importadas.reduce((s, v) => s + v.valor, 0))}` : "Nenhuma venda importada ainda"} />
+        <CardHeader title="1. Enviar a planilha" kicker={importadas.length ? `${plural(importadas.length, "venda importada", "vendas importadas")} até agora · ${money(importadas.reduce((s, v) => s + v.valor, 0))}` : "Nenhuma venda importada ainda"} />
         <div className="grid gap-4 px-4 pb-4 md:grid-cols-2">
           <div className="rounded-[8px] border border-dashed border-line p-4 text-center">
             <FileSpreadsheet size={22} className="mx-auto mb-2 text-muted" />
@@ -142,7 +142,7 @@ export default function ImportarVendasPage() {
 
       {linhas && (
         <Card>
-          <CardHeader title="2. Conferir e gravar" kicker={aba ? `Aba "${aba}" · ${linhas.length} linhas` : `${linhas.length} linhas`} />
+          <CardHeader title="2. Conferir e gravar" kicker={aba ? `Aba "${aba}" · ${plural(linhas.length, "linha", "linhas")}` : plural(linhas.length, "linha", "linhas")} />
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 pb-3">
             {(["todas", "ok", "erro", "duplicada", "exemplo"] as const).map((s) => (
               <button
@@ -156,7 +156,7 @@ export default function ImportarVendasPage() {
             ))}
             <div className="ml-auto">
               <Button variant="primary" onClick={gravar} disabled={busy !== "" || !prontas.length}>
-                {busy === "gravar" ? "Gravando…" : `Gravar ${prontas.length} vendas · ${money(prontas.reduce((s, l) => s + (l.valor ?? 0), 0))}`}
+                {busy === "gravar" ? "Gravando…" : `Gravar ${plural(prontas.length, "venda", "vendas")} · ${money(prontas.reduce((s, l) => s + (l.valor ?? 0), 0))}`}
               </Button>
             </div>
           </div>
