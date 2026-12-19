@@ -125,6 +125,8 @@ export const DEFAULT_PROPOSAL_STANDARD: ProposalStandardConfig = {
 };
 
 export interface AppConfig {
+  /** Versão de cada chave lida no servidor, usada para impedir sobrescrita entre sessões. */
+  revisions?: Record<string, string>;
   stageRules: Record<string, StageRule>;
   activityRules: Partial<Record<ActivityType, ActivityRule>>;
   goals: Goals | null;

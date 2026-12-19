@@ -1,5 +1,7 @@
 "use client";
 
+import { useSaveConfig } from "@/lib/use-save-config";
+
 import { FileSpreadsheet, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -46,6 +48,7 @@ function normalizeStandard(raw?: ProposalStandardConfig | null): ProposalStandar
 export default function ConfigPropostasPage() {
   const user = useCurrentUser();
   const s = useStore();
+  const saveConfig = useSaveConfig();
   const toast = useUI((x) => x.toast);
   const saveAction = useAction();
 
@@ -123,7 +126,7 @@ export default function ConfigPropostasPage() {
 
   const handleSave = () => {
     void saveAction.run(async () => {
-      await s.saveConfig("proposalStandard", form);
+      await saveConfig("proposalStandard", form);
       toast("Condições comerciais salvas", {
         sub: "Toda a equipe já passa a usar as novas opções e padrões no gerador de propostas.",
       });

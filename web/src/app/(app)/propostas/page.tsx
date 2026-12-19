@@ -1,5 +1,7 @@
 "use client";
 
+import { useSaveConfig } from "@/lib/use-save-config";
+
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -158,6 +160,7 @@ interface PdfAssetBundle {
 
 function PropostasInner() {
   const s = useStore();
+  const saveConfig = useSaveConfig();
   const user = useCurrentUser();
   const { toast, open: openFlow } = useUI();
   const params = useSearchParams();
@@ -487,7 +490,7 @@ function PropostasInner() {
         mostrarValores: draft.termos.mostrarValores,
         observacoesPadrao: draft.termos.observacoes,
       };
-      await s.saveConfig("proposalStandard", nextStandard);
+      await saveConfig("proposalStandard", nextStandard);
       setAdminUnlocked(false);
       toast("Padrão oficial atualizado", {
         sub: "Condições comerciais e diretrizes aplicadas às novas propostas.",

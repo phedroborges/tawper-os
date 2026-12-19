@@ -1,5 +1,7 @@
 "use client";
 
+import { useSaveConfig } from "@/lib/use-save-config";
+
 import { Save } from "lucide-react";
 import { useState } from "react";
 import { TypeIcon } from "@/components/crm/crm";
@@ -14,7 +16,7 @@ import { useAction } from "@/lib/use-action";
 /** Requisitos das atividades: o que cada tipo exige para ser concluído e qual próximo passo o sistema sugere. */
 export default function AtividadesConfigPage() {
   const config = useStore((s) => s.config);
-  const saveConfig = useStore((s) => s.saveConfig);
+  const saveConfig = useSaveConfig();
   const toast = useUI((s) => s.toast);
   const action = useAction();
   const [rules, setRules] = useState<Record<string, ActivityRule>>(() => Object.fromEntries(ACTIVITY_TYPES.map((t) => [t, activityRuleFor(config, t)])));

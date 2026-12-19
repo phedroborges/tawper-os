@@ -1,5 +1,7 @@
 "use client";
 
+import { useSaveConfig } from "@/lib/use-save-config";
+
 import { Plus, Save, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { UserAvatar } from "@/components/crm/crm";
@@ -31,7 +33,7 @@ export default function MetasConfigPage() {
   const saved = useStore((s) => s.config.goals);
   const users = useStore((s) => s.users);
   const deals = useStore((s) => s.deals);
-  const saveConfig = useStore((s) => s.saveConfig);
+  const saveConfig = useSaveConfig();
   const toast = useUI((s) => s.toast);
   const action = useAction();
   const [g, setG] = useState<Goals>(

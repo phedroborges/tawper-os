@@ -1,8 +1,11 @@
 "use client";
 
+import { useSaveConfig } from "@/lib/use-save-config";
+
 import { useMemo, useState } from "react";
 import { Button, Card, Field, Input, PageHeader } from "@/components/ui/primitives";
 import { classeOf, classeRegra, parseCarteira, type CarteiraConfig } from "@/lib/carteira";
+import { validateConfig } from "@/lib/validate-config";
 import { isAdmin } from "@/lib/constants";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
@@ -16,7 +19,7 @@ export default function CarteiraConfigPage() {
   const toast = useUI((s) => s.toast);
   const companies = useStore((s) => s.companies);
   const saved = useStore((s) => s.config.carteira);
-  const saveConfig = useStore((s) => s.saveConfig);
+  const saveConfig = useSaveConfig();
   const [f, setF] = useState<CarteiraConfig>(saved);
   const [saving, setSaving] = useState(false);
   const admin = isAdmin(user);
@@ -35,8 +38,9 @@ export default function CarteiraConfigPage() {
   }, [companies, f]);
 
   const save = async () => {
-    if (f.classeB >= f.classeA) {
-      toast("Limites invertidos", { tone: "warn", sub: "O limite da classe B tem de ser menor que o da A." });
+    const error = validateConfig("carteira", f);
+    if (error) {
+      toast("Confira os limites", { tone: "warn", sub: error });
       return;
     }
     setSaving(true);

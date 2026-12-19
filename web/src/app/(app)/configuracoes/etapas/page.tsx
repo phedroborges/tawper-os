@@ -1,5 +1,7 @@
 "use client";
 
+import { useSaveConfig } from "@/lib/use-save-config";
+
 import { Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Card, Input, PageHeader, Segmented, Select } from "@/components/ui/primitives";
@@ -14,7 +16,7 @@ import { normalize } from "@/lib/utils";
 /** Requisitos das etapas: prazo, o que precisa estar cumprido para avançar e as tarefas criadas ao entrar. */
 export default function EtapasConfigPage() {
   const saved = useStore((s) => s.config.stageRules);
-  const saveConfig = useStore((s) => s.saveConfig);
+  const saveConfig = useSaveConfig();
   const toast = useUI((s) => s.toast);
   const action = useAction();
   const [funnel, setFunnel] = useState<FunnelId>("aquisicao");

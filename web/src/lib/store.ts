@@ -71,7 +71,7 @@ interface Actions {
   logout: () => void;
   hydrateCrm: (snapshot: Partial<DemoData>) => void;
   /** Grava uma parte da configuração (no banco quando ligado) e aplica na hora. */
-  saveConfig: <K extends "stageRules" | "activityRules" | "goals" | "proposalStandard" | "remindersEnabled" | "carteira">(key: K, value: AppConfig[K]) => Promise<void>;
+  saveConfig: <K extends "stageRules" | "activityRules" | "goals" | "proposalStandard" | "remindersEnabled" | "carteira">(key: K, value: AppConfig[K], revision?: string | null) => Promise<void>;
   setReminder: (enabled: boolean) => Promise<void>;
   adoptSaved: (saved: { company: Company; contacts: Contact[]; deal: Deal; activity: Activity }) => void;
   removeCompany: (id: string) => void;
@@ -490,8 +490,8 @@ export const useStore = create<AppState>()(
             users: snapshot.users?.length ? snapshot.users : s.users,
           }));
         },
-        saveConfig: async (key, value) => {
-          const saved = await postConfig({ key, value });
+        saveConfig: async (key, value, revision = get().config.revisions?.[key] ?? null) => {
+          const saved = await postConfig({ key, value, revision });
           adoptConfig(saved ?? { ...get().config, [key]: value });
         },
         setReminder: async (enabled) => {
