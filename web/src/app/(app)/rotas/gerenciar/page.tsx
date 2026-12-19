@@ -13,7 +13,7 @@ import type { Company, SalesRoute } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
 import { cn, normalize } from "@/lib/utils";
 
-type Summary = { total: number; exata: number; nome: number; cidade: number; sem: number };
+type Summary = Awaited<ReturnType<typeof import("@/server/geo/locate-companies").locationSummary>>;
 
 async function fetchSummary(): Promise<Summary> {
   const res = await fetch("/api/admin/localizar-clientes", { cache: "no-store" });
@@ -27,7 +27,7 @@ function LocatePanel() {
   const toast = useUI((u) => u.toast);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [running, setRunning] = useState(false);
-  const [progress, setProgress] = useState<{ done: number; place: number; city: number; none: number } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; place: number; city: number; none: number; skipped: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => fetchSummary().then(setSummary), []);
@@ -45,20 +45,22 @@ function LocatePanel() {
   const run = async () => {
     setRunning(true);
     setError(null);
-    const acc = { done: 0, place: 0, city: 0, none: 0 };
+    const acc = { done: 0, place: 0, city: 0, none: 0, skipped: 0 };
     setProgress({ ...acc });
     try {
       for (let guard = 0; guard < 200; guard++) {
         const res = await fetch("/api/admin/localizar-clientes", { method: "POST" });
-        const body = (await res.json().catch(() => ({}))) as { processed: number; place: number; city: number; none: number; remaining: number; errors: string[]; error?: string };
+        const body = (await res.json().catch(() => ({}))) as { processed: number; place: number; city: number; none: number; skipped: number; remaining: number; errors: string[]; error?: string };
         if (!res.ok) throw new Error(body.error || "Falha ao localizar os clientes.");
         acc.done += body.processed;
         acc.place += body.place;
         acc.city += body.city;
         acc.none += body.none;
+        acc.skipped += body.skipped;
         setProgress({ ...acc });
         if (body.errors.length) throw new Error(body.errors[0]);
-        if (body.remaining === 0 || body.processed === 0) break;
+        if (body.remaining === 0) break;
+        if (!body.processed || guard === 199) throw new Error("Ainda há pendências. Atualize o resumo e retome a localização.");
       }
       toast("Localização concluída", { tone: "ok", sub: `${acc.place} achados pelo nome · ${acc.city} no centro da cidade · ${acc.none} sem local` });
     } catch (e) {
@@ -81,7 +83,7 @@ function LocatePanel() {
               { label: "Local exato", hint: "pino, GPS ou CEP", n: summary.exata, tone: "text-ok" },
               { label: "Achado pelo nome", hint: "conferir no cadastro", n: summary.nome, tone: "text-navy" },
               { label: "Aproximado", hint: "centro da cidade", n: summary.cidade, tone: "text-amber-700" },
-              { label: "Sem local", hint: "falta cidade ou CEP", n: summary.sem, tone: "text-brand" },
+              { label: "Sem local", hint: "sem ponto válido", n: summary.sem, tone: "text-brand" },
             ].map((x) => (
               <div key={x.label} className="rounded-[8px] border border-line px-3 py-2">
                 <div className={cn("text-[20px] font-bold", x.tone)}>{x.n}</div>
@@ -92,16 +94,22 @@ function LocatePanel() {
           </div>
         )}
         <p className="text-[12.5px] text-muted">
-          Procura cada cliente sem localização pelo nome no Google, na cidade e UF do cadastro. Achou a empresa, grava o ponto dela; senão, o centro da cidade
-          (aproximado). Roda uma vez; quem ficar aproximado ou sem local é ajustado no cadastro (CEP, GPS ou &quot;Ajustar no mapa&quot;).
+          {summary && <>
+            Base sem mescladas ({summary.total}) · Planejamento e mapa da equipe ({summary.ativas} ativas e {summary.espera} em espera).
+            Fora do lote e do planejamento ({summary.perdidas} perdidas e {summary.arquivadas} arquivadas). Com ponto sem precisão informada ({summary.semPrecisao}).
+            <br />Sem ponto válido · {summary.pendentes} pendentes de consulta, {summary.semResultado} já consultadas sem resultado e {summary.revisar} com coordenada para revisar.
+            Dessas, {summary.semCidade} sem cidade utilizável no cadastro.<br />
+          </>}
+          Ao iniciar, o Google recebe nome e dados de localização das pendências. O lote grava o ponto encontrado ou o centro aproximado da cidade,
+          sem alterar cidade ou UF. Em caso de falha, retome pelo mesmo botão. Ajuste pontos aproximados no cadastro.
         </p>
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" size="sm" onClick={() => void run()} disabled={running || summary?.sem === 0}>
+          <Button variant="primary" size="sm" onClick={() => void run()} disabled={running || !summary?.pendentes}>
             <LocateFixed size={14} className={running ? "animate-pulse" : ""} /> {running ? "Localizando…" : "Localizar clientes no mapa"}
           </Button>
           {progress && (
             <span className="text-[12.5px] text-muted">
-              {progress.done} processados · {progress.place} pelo nome · {progress.city} aproximados · {progress.none} sem local
+              {progress.done} processados · {progress.place} pelo nome · {progress.city} aproximados · {progress.none} sem local · {progress.skipped} ignorados por alteração simultânea
             </span>
           )}
         </div>
@@ -275,7 +283,7 @@ export default function GerenciarRotasPage() {
       })
       .sort((a, b) => a.r.nome.localeCompare(b.r.nome, "pt-BR") || (a.r.ownerId ?? "").localeCompare(b.r.ownerId ?? ""));
   }, [salesRoutes, companies, owner, q]);
-  const semRota = useMemo(() => companies.filter((c) => c.status !== "arquivada" && !c.rotaIds?.length).length, [companies]);
+  const semRota = useMemo(() => companies.filter((c) => (c.status === "ativa" || c.status === "espera") && !c.rotaIds?.length).length, [companies]);
 
   if (!isManager(user)) {
     return <Empty icon={<Route size={22} />} title="Só gestor ou administrador" text="As rotas são montadas pela gestão e atribuídas a cada vendedor." />;
@@ -324,7 +332,7 @@ export default function GerenciarRotasPage() {
           <option value="__sem__">Sem vendedor</option>
         </Select>
         <span className="text-[12.5px] text-muted">
-          {rows.length} rota(s) · {semRota} cliente(s) ativos sem rota
+          {rows.length} rota(s) · {semRota} cliente(s) sem rota entre ativos e em espera
         </span>
       </div>
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { stopEligibility } from "@/lib/route-eligibility";
 
 import { haversineMeters, isValidLatLng, type LatLng } from "@/lib/geo";
 import { cidadesDoCadastro, mesmaCidade, nomeBuscavelSemCidade, normBusca as norm } from "@/lib/geo-busca";
@@ -78,11 +79,11 @@ async function findPlace(names: string[], city: Hit | null, cidade: string | nul
   return null;
 }
 
-export type LocateRow = { id: string; trade_name: string; legal_name: string | null; city: string | null; state: string | null };
-export type LocateOutcome = "place" | "city" | "none";
+export type LocateRow = { updated_at: string; id: string; trade_name: string; legal_name: string | null; city: string | null; state: string | null };
+export type LocateOutcome = "place" | "city" | "none" | "skipped";
 
 /** Localiza um cliente e grava. Devolve o que achou. */
-export async function locateCompany(row: LocateRow): Promise<LocateOutcome> {
+export async function locateCompany(row: LocateRow, batch = false): Promise<LocateOutcome> {
   const key = apiKey();
   if (!key) throw new Error("Falta a chave do Google (GOOGLE_GEOCODING_API_KEY) no servidor.");
   const uf = row.state?.trim().toUpperCase() || null;
@@ -100,7 +101,7 @@ export async function locateCompany(row: LocateRow): Promise<LocateOutcome> {
     Object.assign(update, { latitude: place.lat, longitude: place.lng, geo_precision: "place" });
     outcome = "place";
     // Cidade gravada não é cidade (ex.: "Nordeste"): fica a cidade onde o Google achou a empresa.
-    if (!city && place.cidade) {
+    if (!batch && !city && place.cidade) {
       update.city = place.cidade;
       if (!uf && place.uf) {
         update.state = place.uf;
@@ -112,16 +113,19 @@ export async function locateCompany(row: LocateRow): Promise<LocateOutcome> {
     outcome = "city";
   }
   // Mesma cidade com outra grafia ("Chapadao do Sul", "Maringá - Pr") fica com o nome certo; cadastro com duas cidades não muda.
-  if (city?.cidade && cidades.length === 1 && city.cidade !== row.city && mesmaCidade(city.cidade, cidades[0])) update.city = city.cidade;
-  const upd = await getSupabaseAdmin().from("companies").update(update).eq("id", row.id).eq("organization_id", TAWPER_ORG_ID);
+  if (!batch && city?.cidade && cidades.length === 1 && city.cidade !== row.city && mesmaCidade(city.cidade, cidades[0])) update.city = city.cidade;
+  let query = getSupabaseAdmin().from("companies").update(update).eq("id", row.id).eq("organization_id", TAWPER_ORG_ID)
+    .eq("updated_at", row.updated_at).in("status", ["active", "standby"]);
+  if (batch) query = query.is("latitude", null).is("longitude", null).is("geo_checked_at", null);
+  const upd = await query.select("id").maybeSingle();
   if (upd.error) {
     if (/geo_precision|geo_checked_at/.test(upd.error.message)) throw new Error("Aplique a migration 0031 antes de localizar os clientes.");
     throw new Error(upd.error.message);
   }
-  return outcome;
+  return upd.data ? outcome : "skipped";
 }
 
-export type LocateBatchResult = { processed: number; place: number; city: number; none: number; remaining: number; errors: string[] };
+export type LocateBatchResult = { processed: number; place: number; city: number; none: number; skipped: number; remaining: number; errors: string[] };
 
 /** Processa um lote de clientes ainda sem coordenada (e nunca procurados). Chamado em sequência pela tela até acabar. */
 export async function locatePendingCompanies(opts: { batch?: number } = {}): Promise<LocateBatchResult> {
@@ -130,9 +134,10 @@ export async function locatePendingCompanies(opts: { batch?: number } = {}): Pro
   const pending = () =>
     sb
       .from("companies")
-      .select("id, trade_name, legal_name, city, state", { count: "exact" })
+      .select("id, trade_name, legal_name, city, state, updated_at", { count: "exact" })
       .eq("organization_id", TAWPER_ORG_ID)
-      .neq("status", "merged")
+      .in("status", ["active", "standby"])
+      .is("longitude", null)
       .is("geo_checked_at", null)
       .is("latitude", null);
   const list = await pending().order("created_at").limit(batch);
@@ -141,10 +146,10 @@ export async function locatePendingCompanies(opts: { batch?: number } = {}): Pro
     throw new Error(list.error.message);
   }
   const rows = (list.data ?? []) as LocateRow[];
-  const out: LocateBatchResult = { processed: 0, place: 0, city: 0, none: 0, remaining: 0, errors: [] };
+  const out: LocateBatchResult = { processed: 0, place: 0, city: 0, none: 0, skipped: 0, remaining: 0, errors: [] };
   // 4 de cada vez: rápido o bastante e longe do limite da API.
   for (let i = 0; i < rows.length; i += 4) {
-    const results = await Promise.allSettled(rows.slice(i, i + 4).map((r) => locateCompany(r)));
+    const results = await Promise.allSettled(rows.slice(i, i + 4).map((r) => locateCompany(r, true)));
     results.forEach((r, j) => {
       out.processed += 1;
       if (r.status === "fulfilled") out[r.value] += 1;
@@ -153,26 +158,51 @@ export async function locatePendingCompanies(opts: { batch?: number } = {}): Pro
     if (out.errors.length >= 4) break;
   }
   const left = await pending().limit(1);
-  out.remaining = left.count ?? 0;
+  if (left.error || left.count == null) throw new Error("Confira as pendências antes de retomar a localização.");
+  out.remaining = left.count;
   return out;
 }
 
-/** Resumo da localização da base (para o painel de rotas). */
-export async function locationSummary() {
-  const rows: { latitude: number | null; geo_precision: string | null }[] = [];
-  const sb = getSupabaseAdmin();
-  for (let from = 0; from < 20_000; from += 1000) {
-    const res = await sb.from("companies").select("latitude, geo_precision").eq("organization_id", TAWPER_ORG_ID).neq("status", "merged").range(from, from + 999);
-    if (res.error) throw new Error(res.error.message);
-    rows.push(...((res.data ?? []) as typeof rows));
-    if ((res.data ?? []).length < 1000) break;
-  }
-  const count = (p: string | null) => rows.filter((r) => r.latitude != null && (r.geo_precision ?? "address") === p).length;
-  return {
-    total: rows.length,
-    exata: count("manual") + count("address"),
-    nome: count("place"),
-    cidade: count("city"),
-    sem: rows.filter((r) => r.latitude == null).length,
+type GeoRow = {
+  status: string; latitude: number | null; longitude: number | null; geo_precision: string | null;
+  geo_checked_at: string | null; city: string | null; state: string | null;
+};
+
+export function summarizeLocations(rows: GeoRow[]) {
+  const result = {
+    total: rows.length, ativas: 0, espera: 0, perdidas: 0, arquivadas: 0, exata: 0, nome: 0, cidade: 0,
+    sem: 0, pendentes: 0, semResultado: 0, revisar: 0, semCidade: 0, semPrecisao: 0,
   };
+  for (const r of rows) {
+    if (r.status === "archived") { result.arquivadas++; continue; }
+    if (r.status === "lost") { result.perdidas++; continue; }
+    if (r.status === "active") result.ativas++;
+    else if (r.status === "standby") result.espera++;
+    else continue;
+    if (!stopEligibility(r).valid) {
+      result.sem++;
+      if (r.latitude != null || r.longitude != null) result.revisar++;
+      else if (r.geo_checked_at) result.semResultado++;
+      else result.pendentes++;
+      if (!cidadesDoCadastro(r.city, r.state).length) result.semCidade++;
+    } else if (r.geo_precision === "manual" || r.geo_precision === "address") result.exata++;
+    else if (r.geo_precision === "place") result.nome++;
+    else if (r.geo_precision === "city") result.cidade++;
+    else result.semPrecisao++;
+  }
+  return result;
+}
+
+export async function locationSummary() {
+  const rows: GeoRow[] = [];
+  const sb = getSupabaseAdmin();
+  for (;;) {
+    const res = await sb.from("companies").select("status,latitude,longitude,geo_precision,geo_checked_at,city,state", {count:"exact"})
+      .eq("organization_id", TAWPER_ORG_ID).neq("status", "merged").order("id").range(rows.length, rows.length + 999);
+    if (res.error) throw new Error(res.error.message);
+    if (res.count == null || (!res.data.length && rows.length < res.count)) throw new Error("Resumo incompleto. Atualize a página.");
+    rows.push(...(res.data as GeoRow[]));
+    if (rows.length >= res.count) break;
+  }
+  return summarizeLocations(rows);
 }

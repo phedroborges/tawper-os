@@ -358,11 +358,11 @@ async function relocateIfNeeded(id: string, patch: Partial<Company>) {
   try {
     const cur = await getSupabaseAdmin()
       .from("companies")
-      .select("id, trade_name, legal_name, city, state, latitude, geo_precision")
+      .select("id, trade_name, legal_name, city, state, latitude, geo_precision, updated_at")
       .eq("id", id)
       .eq("organization_id", TAWPER_ORG_ID)
       .maybeSingle();
-    const c = cur.data as { id: string; trade_name: string; legal_name: string | null; city: string | null; state: string | null; latitude: number | null; geo_precision: string | null } | null;
+    const c = cur.data as { updated_at: string; id: string; trade_name: string; legal_name: string | null; city: string | null; state: string | null; latitude: number | null; geo_precision: string | null } | null;
     if (!c) return;
     const exact = c.latitude != null && (c.geo_precision === "manual" || c.geo_precision === "address");
     if (exact) return;
