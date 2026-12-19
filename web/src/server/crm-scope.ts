@@ -35,7 +35,7 @@ export function scopeSnapshot(snap: Snapshot, userId: string): Snapshot {
     activities: snap.activities.map((a) => (seen(a.companyId) ? a : { ...a, titulo: "", descricao: undefined, resultado: undefined })),
     interactions: snap.interactions.map((i) => (seen(i.companyId) ? i : { ...i, titulo: "", conteudo: undefined })),
     quotes: snap.quotes.filter((q) => seen(q.companyId)),
-    audit: snap.audit.filter((a) => seen(a.companyId)),
+    audit: snap.audit.filter((a) => seen(a.companyId) && a.entidade !== "Orçamentos dos representantes" && a.entidade !== "seller_budgets"),
     strategies: snap.strategies.filter((s) => seen(s.companyId)),
     strategyHistory: snap.strategyHistory.filter((s) => seen(s.companyId)),
     routes: snap.routes.filter((r) => r.ownerId === userId),

@@ -623,6 +623,10 @@ function EmpresaView() {
 
           {tab === "auditoria" && (
             <div className="overflow-x-auto">
+              <p className="mb-3 text-sm text-muted">
+                Eventos da empresa entre os últimos 800 carregados.
+                {isManager(user) && <Link className="ml-2 underline" href={"/configuracoes/auditoria?empresa=" + company.id}>Consultar histórico completo</Link>}
+              </p>
               <table className="w-full min-w-[640px] text-[12.5px]">
                 <thead>
                   <tr className="border-b border-line bg-soft/40 text-left">
