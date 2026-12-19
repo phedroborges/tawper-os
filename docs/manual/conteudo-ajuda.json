@@ -207,6 +207,10 @@
       {
         "title": "Revise e salve",
         "text": "Resolva os alertas de duplicidade. Depois de salvar, abra a ficha e confira responsável, contato, negócio e tarefa inicial."
+      },
+      {
+        "title": "Confira os oito requisitos",
+        "text": "Verifique CNPJ ou CPF, cidade e UF, local no mapa, ramo, se já compra, potencial mensal, contato com telefone e rota. O centro da cidade é aproximado e não completa o requisito de localização. Confira os dados com a equipe antes de editar."
       }
     ],
     "before": [
@@ -374,6 +378,10 @@
       {
         "title": "Confira Contatos e Auditoria",
         "text": "Contatos identifica as pessoas. Auditoria ajuda a entender mudanças, autor e contexto quando essas informações estão disponíveis."
+      },
+      {
+        "title": "Consulte uma conta arquivada",
+        "text": "Histórico, contatos e auditoria continuam disponíveis para consulta. Um administrador pode restaurar a conta antes de novas ações comerciais."
       }
     ],
     "table": {
@@ -423,11 +431,11 @@
     "steps": [
       {
         "title": "Abra a empresa correta e use Registrar",
-        "text": "Escolha o tipo que descreve a ação, como Ligação, WhatsApp, Visita, Reunião ou E-mail."
+        "text": "Escolha a empresa e escreva o que aconteceu. Os quatro exemplos servem para montar uma prévia. Ao trocar de empresa, confira o texto e organize novamente antes de confirmar."
       },
       {
-        "title": "Descreva o resultado",
-        "text": "Informe com quem falou, o que foi apurado, o que o cliente pediu e o que foi combinado. Uma frase como “visitado” não explica o resultado."
+        "title": "Organize o texto quando estiver pronto",
+        "text": "Informe com quem falou, o resultado e o combinado. Com pelo menos 12 caracteres, selecione Organizar com IA. Revise a sugestão. Cancelar fecha a janela sem registrar a ação."
       },
       {
         "title": "Trate a tarefa correspondente",
@@ -512,7 +520,7 @@
     "steps": [
       {
         "title": "Conclua quando realizou",
-        "text": "Registre o resultado e decida a continuidade. A confirmação de uma visita pelo cliente não significa que a visita foi realizada."
+        "text": "Informe o resultado e o próximo passo exigidos para esse tipo de atividade. Concluir e agendar vincula a nova tarefa à anterior. As opções de espera, venda e perda abrem outro formulário. Confira os dados antes de confirmar a mudança."
       },
       {
         "title": "Reagende quando o compromisso mudou",
@@ -794,7 +802,7 @@
       },
       {
         "title": "Resolva as pendências indicadas",
-        "text": "O sistema pode conferir etapas intermediárias. Se os requisitos estiverem completos, o avanço pode atravessar mais de uma etapa, conforme a situação."
+        "text": "Confira os critérios da coluna atual. O sistema valida cada passagem e informa as pendências. Se outra pessoa alterou a oportunidade, atualize o quadro e confira a etapa antes de tentar de novo."
       },
       {
         "title": "Confira o próximo trabalho",
@@ -1042,11 +1050,11 @@
     "steps": [
       {
         "title": "Escolha o cliente",
-        "text": "Abra Propostas, selecione a empresa e confira contato destinatário e consultor."
+        "text": "Use Somente cadastro completo (8/8) para ver quem já atende aos oito requisitos. Selecione uma empresa para consultar as pendências. Antes de registrar o envio, confira a oportunidade aberta, o destinatário e o consultor."
       },
       {
         "title": "Anexe o PDF do orçamento",
-        "text": "Use o orçamento externo em PDF de até 10 MB. Revise número, valor e escopo lidos pela IA com o documento original."
+        "text": "Use o PDF do orçamento externo, sem senha e com até 10 MiB. Confira número, valor, condições e escopo no original antes de registrar. Uma leitura automática pode precisar de correção."
       },
       {
         "title": "Confira as condições",
@@ -1054,11 +1062,11 @@
       },
       {
         "title": "Revise a apresentação e o anexo",
-        "text": "Selecione a versão Executiva, com nove slides, ou Completa, com 34 slides, conforme o objetivo. Confira cliente, destinatário, condições e as páginas originais do orçamento anexado."
+        "text": "Escolha Executiva ou Completa para visualizar a apresentação. A versão completa de 34 slides está disponível na apresentação HTML. Para reproduzir essa versão, use a impressão da apresentação."
       },
       {
         "title": "Gere o arquivo e faça o envio",
-        "text": "Baixe o PDF ou use a opção de imprimir/salvar. Envie pelo canal combinado com o cliente."
+        "text": "Baixar PDF executivo produz nove páginas de apresentação e inclui as páginas do orçamento anexado. Com duas páginas de orçamento, confira as onze páginas na ordem. Visualizar ou baixar não registra envio."
       },
       {
         "title": "Registre o envio e o retorno",
@@ -1100,7 +1108,7 @@
     "steps": [
       {
         "title": "Gere e confira o PDF",
-        "text": "Verifique se o documento contém a apresentação e o orçamento anexo esperado."
+        "text": "Confira o PDF executivo e as páginas do orçamento. Se precisar dos 34 slides, use a impressão da apresentação completa e confira o anexo separadamente."
       },
       {
         "title": "Envie ao destinatário correto",
@@ -1154,7 +1162,7 @@
       },
       {
         "title": "Escolha as empresas",
-        "text": "Marque na lista ou no mapa as contas que fazem sentido para o objetivo do dia. Considere urgência, etapa e necessidade de visita."
+        "text": "Selecione as contas pela lista ou pelo mapa. Uma parada exige coordenadas válidas. Pino aproximado indica o centro da cidade. Confirme o endereço antes de viajar. Com uma única parada não há distância entre clientes."
       },
       {
         "title": "Revise a ordem",
@@ -1166,7 +1174,7 @@
       },
       {
         "title": "Decida entre planejar e confirmar",
-        "text": "Só planejar mantém o roteiro como plano. Confirmar e criar visitas assume a agenda interna e gera as atividades correspondentes."
+        "text": "Confira o responsável e os horários. Planejar guarda o roteiro. Confirmar e criar visitas cria as atividades internas. Aguarde a confirmação e confira a agenda antes de repetir."
       },
       {
         "title": "Alinhe os clientes e navegue",
@@ -1265,11 +1273,11 @@
       },
       {
         "title": "Compare realizado e meta base",
-        "text": "A referência base distribui a meta anual pelo período. O realizado depende das vendas registradas corretamente."
+        "text": "Compare a meta base de quem participa com as vendas do mesmo período. O gestor entra no rateio quando configurado como participante. Vendas fora do rateio continuam no resultado comercial."
       },
       {
         "title": "Entenda a recuperação",
-        "text": "O saldo que não foi vendido é distribuído pelos períodos restantes. Se o início do ano ficou abaixo da meta, a referência de recuperação pode subir."
+        "text": "O saldo mostra quanto falta para o objetivo anual. O ritmo de recuperação distribui a necessidade pelo tempo restante. A meta base continua sendo a referência para avaliar o período."
       },
       {
         "title": "Use o caminho para planejar esforço",
@@ -1278,6 +1286,10 @@
       {
         "title": "Revise qualidade e execução",
         "text": "Resultados sem valor correto, registros incompletos ou falta de continuidade distorcem a análise. Corrija o fato na origem."
+      },
+      {
+        "title": "Revise a elegibilidade",
+        "text": "Abra a memória de cálculo e confira pesos e mínimos. Uma boa nota isolada pode não atender a todas as condições de premiação."
       }
     ],
     "flow": [
@@ -1321,7 +1333,7 @@
       },
       {
         "title": "Revise os filtros",
-        "text": "Confira período, vendedor, cliente e faixa de valor. Alguns gráficos têm janelas próprias, como últimos meses ou ano corrente; leia título e legenda."
+        "text": "Os últimos 30 e 90 dias incluem hoje. Se o início ficar depois do fim, corrija as datas. O painel mantém o período válido anterior. A previsão usa a carteira atual e alguns cartões têm uma janela própria."
       },
       {
         "title": "Diferencie resultado e estimativa",
@@ -1334,6 +1346,10 @@
       {
         "title": "Use o modo TV para apresentar",
         "text": "Revise os filtros antes de ativar Modo TV. A apresentação muda a leitura da tela, não os negócios ou as metas."
+      },
+      {
+        "title": "Confira os custos",
+        "text": "O orçamento é o valor previsto. Gasto realizado pode estar em aberto ou ser zero. Confira a competência e o custo usado no indicador antes de interpretar o resultado."
       }
     ],
     "comparison": [
@@ -1383,6 +1399,10 @@
       {
         "title": "Volte ao resultado",
         "text": "No próximo acompanhamento, confira o que foi feito e qual é a nova continuidade, em vez de repetir a mesma cobrança."
+      },
+      {
+        "title": "Compare a execução",
+        "text": "Divida as conclusões no prazo pelas tarefas com vencimento no recorte. Sem vencimentos, não há taxa. O contador no menu indica os alertas de alta prioridade. Use o filtro correspondente na fila."
       }
     ],
     "table": {
@@ -1834,6 +1854,10 @@
       {
         "title": "Confira o efeito depois de salvar",
         "text": "Revise um caso representativo e comunique o procedimento novo."
+      },
+      {
+        "title": "Evite substituir uma revisão mais recente",
+        "text": "Se outra sessão salvou a mesma configuração, copie as suas alterações antes de recarregar a página. Compare as versões antes de salvar outra vez."
       }
     ],
     "table": {
@@ -2081,19 +2105,19 @@
     "steps": [
       {
         "title": "Comece pela empresa",
-        "text": "A área de Auditoria da ficha reúne alterações relacionadas à conta."
+        "text": "A ficha mostra as alterações da empresa entre os últimos 800 eventos carregados. Em Consultar histórico completo, gestores e administradores podem pesquisar eventos anteriores."
       },
       {
         "title": "Use a Auditoria geral quando necessário",
-        "text": "Gestores e administradores podem buscar eventos mais amplos e conferir autor, origem e diferenças quando disponíveis."
+        "text": "Combine empresa, período, origem, entidade e autor. Compare a quantidade desta página com o total encontrado. Use Próxima página para continuar com os mesmos filtros."
       },
       {
         "title": "Compare com o histórico",
         "text": "Entenda por que a mudança aconteceu e se o resultado corresponde ao que foi combinado."
       },
       {
-        "title": "Peça ajuda para eventos antigos",
-        "text": "A tela mostra um conjunto recente. Uma ausência na consulta não prova que um evento antigo nunca existiu."
+        "title": "Revise a consulta",
+        "text": "Limpe os filtros para iniciar uma nova consulta. Se houver aviso de indisponibilidade, tente novamente antes de concluir que não existe histórico."
       }
     ],
     "related": [
