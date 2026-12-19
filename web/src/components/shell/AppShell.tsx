@@ -26,7 +26,7 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { Avatar } from "@/components/ui/primitives";
 import { MenuItem, Popover, useOverlay } from "@/components/ui/overlay";
@@ -326,6 +326,8 @@ function GlobalSearch({ mobile, onPick }: { mobile?: boolean; onPick?: () => voi
   const router = useRouter();
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const listId = useId();
   const results = useMemo(() => {
     const n = normalize(q);
     if (n.length < 2) return [];
@@ -341,36 +343,64 @@ function GlobalSearch({ mobile, onPick }: { mobile?: boolean; onPick?: () => voi
       })
       .slice(0, 7);
   }, [q, companies, contacts, user]);
+  const selected = Math.min(cursor, results.length - 1);
+  const open = focus && normalize(q).length >= 2;
+  function pick(id: string) {
+    setFocus(false);
+    setCursor(0);
+    setQ("");
+    router.push("/empresas/" + id);
+    onPick?.();
+  }
   return (
     <div className={cn("relative w-full", !mobile && "hidden max-w-sm md:block")}>
       <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
       <input
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        role="combobox"
+        aria-label="Buscar cliente ou contato"
+        aria-autocomplete="list"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && selected >= 0 ? listId + "-" + selected : undefined}
+        onChange={(e) => { setQ(e.target.value); setCursor(0); setFocus(true); }}
         onFocus={() => setFocus(true)}
-        onBlur={() => setTimeout(() => setFocus(false), 150)}
+        onBlur={() => setFocus(false)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && results[0]) {
-            router.push(`/empresas/${results[0].id}`);
-            setQ("");
-            onPick?.();
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Escape") { setFocus(false); setCursor(0); return; }
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (open && results[selected]) pick(results[selected].id);
+            return;
+          }
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setFocus(true);
+            const n = results.length;
+            if (n) setCursor(open ? (selected + (e.key === "ArrowDown" ? 1 : -1) + n) % n : 0);
           }
         }}
         placeholder="Buscar cliente ou contato"
         className="h-10 w-full rounded-[6px] border border-transparent bg-soft pr-3 pl-9 text-[13.5px] outline-none transition focus:border-line focus:bg-white"
       />
-      {focus && results.length > 0 && (
-        <div className="absolute top-full right-0 left-0 z-[60] mt-1.5 origin-top overflow-hidden rounded-[8px] border border-line bg-white shadow-pop animate-pop">
-          {results.map((c) => (
+      <span role="status" className="sr-only">
+        {open ? (results.length ? results.length + " sugestões disponíveis" : "Nenhum cliente ou contato encontrado") : ""}
+      </span>
+      {open && (
+        <div id={listId} role="listbox" aria-label="Resultados" className="absolute top-full right-0 left-0 z-[60] mt-1.5 origin-top overflow-hidden rounded-[8px] border border-line bg-white shadow-pop animate-pop">
+          {!results.length && <div role="option" aria-disabled="true" aria-selected="false" className="p-3 text-[13px] text-muted">Nenhum cliente ou contato encontrado. Confira o nome ou o código.</div>}
+          {results.map((c, i) => (
             <button
               key={c.id}
               type="button"
-              onMouseDown={() => {
-                router.push(`/empresas/${c.id}`);
-                setQ("");
-                onPick?.();
-              }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-soft"
+              tabIndex={-1}
+              id={listId + "-" + i}
+              role="option"
+              aria-selected={i === selected}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => pick(c.id)}
+              className={cn("flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-soft", i === selected && "bg-soft")}
             >
               <Building2 size={14} className="text-muted" />
               <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{c.nome}</span>
