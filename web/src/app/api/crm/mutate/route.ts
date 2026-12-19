@@ -4,7 +4,7 @@ import { jsonAuthError, withSession } from "@/server/auth/http";
 import { invalidateCrmReadCache } from "@/server/crm";
 import { addActivityRecord, addContactRecord, completeActivityRecord, deleteCompanyRecord, moveDealRecord, registerCompany, updateCompanyRecord } from "@/server/persist";
 import { syncRegistrationTask } from "@/server/cadastro";
-import { deleteSalesRoute, saveSalesRoute } from "@/server/sales-routes";
+import { previousRouteCompanies, deleteSalesRoute, saveSalesRoute } from "@/server/sales-routes";
 
 export const dynamic = "force-dynamic";
 
@@ -59,8 +59,9 @@ export async function POST(request: Request) {
         if (!session.isAdmin && session.role !== "gestor" && session.role !== "admin") {
           return NextResponse.json({ error: "Só gestor ou administrador monta as rotas." }, { status: 403 });
         }
+        const previous = await previousRouteCompanies(body.route?.id);
         const id = await saveSalesRoute(body.route);
-        const touched: string[] = Array.isArray(body.route?.companyIds) ? body.route.companyIds : [];
+        const touched = [...new Set<string>([...previous, ...(body.route.companyIds ?? [])])];
         for (let i = 0; i < touched.length; i += 8) await Promise.all(touched.slice(i, i + 8).map((cid) => syncRegistrationTask(cid)));
         response = NextResponse.json({ id });
         break;
@@ -69,7 +70,9 @@ export async function POST(request: Request) {
         if (!session.isAdmin && session.role !== "gestor" && session.role !== "admin") {
           return NextResponse.json({ error: "Só gestor ou administrador exclui rotas." }, { status: 403 });
         }
+        const touched = await previousRouteCompanies(body.id);
         await deleteSalesRoute(body.id);
+        for (let i = 0; i < touched.length; i += 8) await Promise.all(touched.slice(i, i + 8).map(cid => syncRegistrationTask(cid)));
         response = NextResponse.json({ ok: true });
         break;
       }

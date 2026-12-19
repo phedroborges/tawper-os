@@ -101,6 +101,17 @@ export default function CarteiraPage() {
     [allVisible, owner],
   );
   const countTotal = useMemo(() => allVisible.filter((c) => c.status !== "arquivada").length, [allVisible]);
+  const statusTotal = allVisible.filter(c => {
+    switch (status) {
+      case "so_ativas": return c.status === "ativa";
+      case "ativas": return c.status === "ativa" || c.status === "espera";
+      case "sem_proximo": return c.status === "ativa" && !nextStepOf(s, c.id);
+      case "espera": return c.status === "espera";
+      case "perdidas": return c.status === "perdida";
+      case "arquivadas": return c.status === "arquivada";
+      default: return c.status !== "arquivada";
+    }
+  }).length;
   const countRisco = useMemo(() => allVisible.filter((c) => riskIds.has(c.id)).length, [allVisible, riskIds]);
   const countSemProximo = useMemo(() => allVisible.filter((c) => c.status === "ativa" && !nextStepOf(s, c.id)).length, [allVisible, s]);
   const countEspera = useMemo(() => allVisible.filter((c) => c.status === "espera").length, [allVisible]);
@@ -172,8 +183,8 @@ export default function CarteiraPage() {
         }
         const ra = riskIds.has(a.c.id) ? 0 : 1;
         const rb = riskIds.has(b.c.id) ? 0 : 1;
-        if (ra !== rb) return ra - rb;
-        return (a.next?.dueAt ?? "9").localeCompare(b.next?.dueAt ?? "9");
+        if (ra !== rb) return mul * (ra - rb);
+        return mul * ((a.next?.dueAt ?? "9").localeCompare(b.next?.dueAt ?? "9") || a.c.id.localeCompare(b.c.id));
       });
   }, [allVisible, s, q, owner, regiao, rota, funil, etapa, status, marca, prensa, risco, classe, carteiraCfg, riskIds, sortField, sortDir]);
 
@@ -200,7 +211,7 @@ export default function CarteiraPage() {
       <PageHeader
         kicker={manager ? "Carteira completa" : "Minha carteira"}
         title="Carteira"
-        subtitle={`${rows.length} de ${countTotal} contas · clique nas colunas para ordenar`}
+        subtitle={`${rows.length} de ${statusTotal} contas neste status · clique nas colunas para ordenar`}
         actions={
           <>
             <Segmented
@@ -234,12 +245,12 @@ export default function CarteiraPage() {
         <KpiCard
           label="Contas com risco"
           value={countRisco}
-          sub="atrasadas ou estagnadas"
+          sub="atraso, estagnação, sem ação ou recompra"
           tone="danger"
           active={risco}
           onClick={() => {
             setRisco(!risco);
-            if (status === "todas" || status === "perdidas") setStatus("ativas");
+            if (!risco) setStatus("ativas");
           }}
         />
         <KpiCard

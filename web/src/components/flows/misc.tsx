@@ -13,12 +13,12 @@ import { getCurrentPosition } from "@/lib/browser-geo";
 import { formatCNPJ, formatCPF, formatWhatsApp, isValidCNPJ, isValidWhatsApp, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import { formatCEP, isValidCEP, lookupViaCep, normalizeCEP } from "@/lib/cep";
 import { CARGOS_SUGERIDOS, geoLabel, influenciaDoPapel, isManager, isMuriloLouis, JA_COMPRA, MARCAS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS, placeOf } from "@/lib/constants";
-import { currentDealOf, nextStepOf, qualityOf } from "@/lib/selectors";
+import { cadastroOfCompany, currentDealOf, nextStepOf, qualityOf } from "@/lib/selectors";
 import { saveCompanyCadastro, useCurrentUser, useStore } from "@/lib/store";
 import { useAction } from "@/lib/use-action";
 import type { Company, JaCompra, Papel, Potencial, Prensa, Urgencia } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
-import { cadastroOf } from "@/lib/cadastro";
+import { cadastroOf, hasRegistrationPhone } from "@/lib/cadastro";
 import { CLASSE_LABEL, classeOf, classeRegra, POTENCIAL_DA_CLASSE } from "@/lib/carteira";
 import { regionForUf } from "@/lib/regions";
 import { routeLabel } from "@/lib/sales-routes";
@@ -215,7 +215,7 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
   const setRotas = (ids: string[]) =>
     setF((x) => ({ ...x, rotaIds: ids, rotas: ids.map((id) => routeById.get(id)?.nome ?? "").filter(Boolean) }));
 
-  const phoneContacts = s.contacts.filter((x) => x.companyId === company.id && x.ativo && isValidWhatsApp(x.whatsapp));
+  const phoneContacts = s.contacts.filter((x) => x.companyId === company.id && x.ativo && hasRegistrationPhone(x.whatsapp));
   const contatoTyped = Boolean(contato.nome.trim() || contato.whatsapp.trim());
   const contatoOk = contato.nome.trim().length >= 2 && isValidWhatsApp(contato.whatsapp);
   const cad = cadastroOf(f, phoneContacts.length > 0 || contatoOk, s.salesRoutes.map((r) => r.nome));
@@ -734,7 +734,7 @@ export function DrillModal({ title, subtitle, companyIds, rows }: { rows?: impor
                   ) : (
                     <span className="font-semibold text-brand">sem próximo passo</span>
                   )}
-                  <span>cadastro {q.score}%</span>
+                  <span>Cadastro mínimo {cadastroOfCompany(s, c).done}/8 · Qualidade ampliada {q.score}%</span>
                 </div>
               </div>
               <ExternalLink size={14} className="text-muted" />

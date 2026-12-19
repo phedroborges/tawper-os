@@ -25,7 +25,7 @@ export function parseCarteira(raw: unknown): CarteiraConfig {
 }
 
 export function classeOf(potencialMensal: number | undefined | null, cfg: CarteiraConfig = DEFAULT_CARTEIRA): Classe | undefined {
-  if (typeof potencialMensal !== "number" || !(potencialMensal > 0)) return undefined;
+  if (typeof potencialMensal !== "number" || !Number.isFinite(potencialMensal) || !(potencialMensal > 0)) return undefined;
   if (potencialMensal >= cfg.classeA) return "A";
   if (potencialMensal >= cfg.classeB) return "B";
   return "C";

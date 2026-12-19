@@ -3,7 +3,7 @@
 
 import { FUNNELS, getStage, isManager, type StageDef } from "./constants";
 import { businessDate, dayDiff, daysSince, dueState, fmtDateShort, inPeriod, presetPeriod, type Period } from "./dates";
-import { cadastroOf } from "./cadastro";
+import { cadastroOf, hasRegistrationPhone } from "./cadastro";
 import { DEFAULT_CARTEIRA, type CarteiraConfig } from "./carteira";
 import type { Activity, Company, Deal, DemoData, Interaction, Quote, SalesRoute, User } from "./types";
 import { money, quoteTotals } from "./utils";
@@ -74,16 +74,15 @@ export function lastInteractionAt(d: Data, companyId: string) {
 // ---------------------------------------------------------------------------
 // Qualidade cadastral
 // ---------------------------------------------------------------------------
-const phoneDigits = (v?: string) => String(v ?? "").replace(/\D/g, "");
 
 /** Empresas com pelo menos um contato ativo com WhatsApp (calcule uma vez para listas grandes). */
 export function companiesWithPhone(d: Pick<Data, "contacts">) {
-  return new Set(d.contacts.filter((x) => x.ativo && phoneDigits(x.whatsapp).length >= 10).map((x) => x.companyId));
+  return new Set(d.contacts.filter((x) => x.ativo && hasRegistrationPhone(x.whatsapp)).map((x) => x.companyId));
 }
 
 /** Os 8 itens do cadastro mínimo (ver lib/cadastro.ts). */
 export function cadastroOfCompany(d: Pick<Data, "contacts"> & { salesRoutes?: SalesRoute[] }, c: Company, withPhone?: Set<string>) {
-  const hasPhone = withPhone ? withPhone.has(c.id) : d.contacts.some((x) => x.companyId === c.id && x.ativo && phoneDigits(x.whatsapp).length >= 10);
+  const hasPhone = withPhone ? withPhone.has(c.id) : d.contacts.some((x) => x.companyId === c.id && x.ativo && hasRegistrationPhone(x.whatsapp));
   return cadastroOf(c, hasPhone, d.salesRoutes?.map((r) => r.nome));
 }
 

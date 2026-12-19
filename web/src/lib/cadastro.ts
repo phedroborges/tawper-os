@@ -3,6 +3,11 @@
  * (rota, mapa, potencial, contato). É a mesma regra na tela, no servidor e no lembrete.
  */
 
+/** Critério de leitura legado. A edição continua validando o formato dos novos telefones. */
+export function hasRegistrationPhone(value?: string | null) {
+  return String(value ?? "").replace(/\D/g, "").length >= 10;
+}
+
 export type CadastroKey = "documento" | "cidade" | "local" | "ramo" | "compra" | "potencial" | "contato" | "rota";
 
 export const CADASTRO_ITENS: { key: CadastroKey; label: string; dica: string }[] = [
@@ -53,7 +58,7 @@ export function cadastroOf(c: CadastroInput, hasPhoneContact: boolean, routeName
     local: localOk,
     ramo: Boolean(String(c.ramo ?? "").trim()),
     compra: c.compra === "Sim" || c.compra === "Não" || c.compra === "yes" || c.compra === "no",
-    potencial: typeof c.potencialMensal === "number" && c.potencialMensal > 0,
+    potencial: typeof c.potencialMensal === "number" && Number.isFinite(c.potencialMensal) && c.potencialMensal > 0,
     contato: hasPhoneContact,
     rota: Boolean(c.rotaIds?.length),
   };

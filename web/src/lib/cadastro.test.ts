@@ -1,0 +1,25 @@
+import { expect, it } from "vitest";
+import { cadastroOf, hasRegistrationPhone } from "./cadastro";
+import { classeOf } from "./carteira";
+import { cadastroOfCompany, companiesWithPhone } from "./selectors";
+import type { Company, Contact } from "./types";
+
+const c = { id: "a", cnpj: "11222333000181", cidade: "Londrina", uf: "PR", latitude: -23, longitude: -51, ramo: "Agrícola", compra: "Não", potencialMensal: 10000, rotaIds: ["1", "2"] } as Company;
+it("cada requisito ausente bloqueia a proposta sem alterar o cadastro", () => {
+  expect(cadastroOf(c,true)).toMatchObject({ done: 8, total: 8, complete: true });
+  for (const patch of [{cnpj: ""}, {cidade: ""}, {geoPrecisao: "cidade"}, {ramo: ""}, {compra: "Não sei"}, {potencialMensal: 0}, {rotaIds: []}]) {
+    expect(cadastroOf({...c,...patch}, true)).toMatchObject({ done: 7, complete: false });
+  }
+  expect(cadastroOf(c, false).done).toBe(7);
+  expect(cadastroOf(c,true, ["Londrina"]).checks.cidade).toBe(false);
+});
+it("a validação em lote e a de ficha concordam sobre telefones antigos e inativos", () => {
+  for (const ativo of [true,false]) for (const whatsapp of ["", "123", "(43) 3333-9999", "5543999991234"]) {
+    const d = { contacts: [{ativo, whatsapp, companyId: "a"} as Contact] };
+    expect(cadastroOfCompany(d,c,companiesWithPhone(d))).toEqual(cadastroOfCompany(d,c));
+    expect(cadastroOfCompany(d,c).complete).toBe(ativo && hasRegistrationPhone(whatsapp));
+  }
+});
+it("potencial ausente não é C e limites são inclusivos", () => {
+  expect([0, NaN, Infinity, 9999, 10000, 49999, 50000].map(v => classeOf(v))).toEqual([undefined,undefined,undefined,"C","B","B","A"]);
+});

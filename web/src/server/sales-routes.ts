@@ -29,13 +29,13 @@ async function assertFreeName(nome: string, ownerId: string | null, exceptId?: s
 async function setRouteCompanies(routeId: string, companyIds: string[]) {
   const sb = getSupabaseAdmin();
   const wanted = [...new Set(companyIds.filter(isUuid))];
-  const current = await sb.from("sales_route_companies").select("company_id").eq("route_id", routeId);
+  const current = await sb.from("sales_route_companies").select("company_id").eq("organization_id", TAWPER_ORG_ID).eq("route_id", routeId);
   if (current.error) throw new Error(missingTable(current.error.message) ? NEEDS_0031 : current.error.message);
   const have = new Set((current.data ?? []).map((r) => r.company_id as string));
   const add = wanted.filter((id) => !have.has(id));
   const drop = [...have].filter((id) => !wanted.includes(id));
   if (drop.length) {
-    const del = await sb.from("sales_route_companies").delete().eq("route_id", routeId).in("company_id", drop);
+    const del = await sb.from("sales_route_companies").delete().eq("organization_id", TAWPER_ORG_ID).eq("route_id", routeId).in("company_id", drop);
     if (del.error) throw new Error(del.error.message);
   }
   if (add.length) {
@@ -44,6 +44,14 @@ async function setRouteCompanies(routeId: string, companyIds: string[]) {
       .insert(add.map((company_id) => ({ organization_id: TAWPER_ORG_ID, route_id: routeId, company_id })));
     if (ins.error) throw new Error(ins.error.message);
   }
+}
+
+export async function previousRouteCompanies(routeId?: string): Promise<string[]> {
+  if (!routeId) return [];
+  if (!isUuid(routeId)) throw new Error("Rota inválida.");
+  const { data, error } = await getSupabaseAdmin().from("sales_route_companies").select("company_id").eq("organization_id", TAWPER_ORG_ID).eq("route_id", routeId);
+  if (error) throw new Error("Falha ao conferir os vínculos da rota.");
+  return data.map(row => row.company_id as string);
 }
 
 export type SalesRouteInput = { id?: string; nome: string; ownerId?: string | null; companyIds?: string[] };
@@ -80,7 +88,7 @@ export async function setCompanyRoutes(companyId: string, routeIds: string[]) {
   if (!isUuid(companyId)) return;
   const sb = getSupabaseAdmin();
   const wanted = [...new Set(routeIds.filter(isUuid))];
-  const current = await sb.from("sales_route_companies").select("route_id").eq("company_id", companyId);
+  const current = await sb.from("sales_route_companies").select("route_id").eq("organization_id", TAWPER_ORG_ID).eq("company_id", companyId);
   if (current.error) {
     if (!missingTable(current.error.message)) throw new Error(current.error.message);
     // Banco ainda na 0030: uma rota por empresa.
@@ -93,7 +101,7 @@ export async function setCompanyRoutes(companyId: string, routeIds: string[]) {
   const add = wanted.filter((id) => !have.has(id));
   const drop = [...have].filter((id) => !wanted.includes(id));
   if (drop.length) {
-    const del = await sb.from("sales_route_companies").delete().eq("company_id", companyId).in("route_id", drop);
+    const del = await sb.from("sales_route_companies").delete().eq("organization_id", TAWPER_ORG_ID).eq("company_id", companyId).in("route_id", drop);
     if (del.error) throw new Error(del.error.message);
   }
   if (add.length) {
