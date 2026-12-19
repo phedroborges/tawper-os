@@ -42,3 +42,13 @@ const k = (n: number) => (n >= 1000 ? `${(n / 1000).toLocaleString("pt-BR", { ma
 export function classeRegra(cfg: CarteiraConfig = DEFAULT_CARTEIRA) {
   return `A: a partir de R$ ${k(cfg.classeA)} · B: R$ ${k(cfg.classeB)} a ${k(cfg.classeA)} · C: abaixo de R$ ${k(cfg.classeB)}`;
 }
+
+const porNome = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true });
+
+export function compareOwner(a: { id:string; ownerId:string }, b: { id:string; ownerId:string }, names: Map<string,string>, direction: number) {
+  const left = names.get(a.ownerId)?.trim();
+  const right = names.get(b.ownerId)?.trim();
+  if (Boolean(left) !== Boolean(right)) return left ? -1 : 1;
+  return direction * porNome.compare(left ?? "", right ?? "") ||
+    (a.ownerId ?? "").localeCompare(b.ownerId ?? "") || a.id.localeCompare(b.id);
+}

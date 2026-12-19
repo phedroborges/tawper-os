@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ClasseBadge, DaysInStage, DueLabel, matchesRota, StagePill, StatusBadge, UserAvatar, userName, RegionSelect } from "@/components/crm/crm";
-import { classeOf } from "@/lib/carteira";
+import { classeOf, compareOwner } from "@/lib/carteira";
 import { distinctRouteNames } from "@/lib/sales-routes";
 import { Badge, Card, CountUp, Input, LinkButton, PageHeader, Segmented, Select } from "@/components/ui/primitives";
 import { FUNNELS, MARCAS, PRENSAS, isManager, placeOf } from "@/lib/constants";
@@ -80,7 +80,7 @@ export default function CarteiraPage() {
   const carteiraCfg = useStore((st) => st.config.carteira);
   const [maisFiltros, setMaisFiltros] = useState(false);
   const [filtrosCelular, setFiltrosCelular] = useState(false);
-  const [sortField, setSortField] = useState<"risco" | "nome" | "etapa" | "proximo" | "interacao" | "classe">("risco");
+  const [sortField, setSortField] = useState<"risco" | "nome" | "etapa" | "proximo" | "interacao" | "classe" | "responsavel">("risco");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   const toggleSort = (field: typeof sortField) => {
@@ -118,6 +118,9 @@ export default function CarteiraPage() {
 
   const rows = useMemo(() => {
     const n = normalize(q);
+    const names = new Map(s.users.map(u => [u.id, u.short]));
+    names.set("ia", "Tawper IA");
+    names.set("sistema", "Sistema");
     return allVisible
       .map((c) => ({
         c,
@@ -159,6 +162,7 @@ export default function CarteiraPage() {
       })
       .sort((a, b) => {
         const mul = sortDir === "asc" ? 1 : -1;
+        if (sortField === "responsavel") return compareOwner(a.c, b.c, names, mul);
         if (sortField === "nome") {
           return mul * a.c.nome.localeCompare(b.c.nome, "pt-BR");
         }
@@ -382,29 +386,20 @@ export default function CarteiraPage() {
             <table className="w-full min-w-[940px] text-[13px]">
               <thead>
                 <tr className="border-b border-line bg-soft/40 text-left select-none">
-                  <th className="label px-4 py-2.5 cursor-pointer hover:text-ink" onClick={() => toggleSort("nome")}>
-                    <span className="inline-flex items-center gap-1">Empresa {sortField === "nome" ? (sortDir === "asc" ? "↑" : "↓") : <ArrowUpDown size={11} className="text-muted/60" />}</span>
-                    <button
-                      type="button"
-                      className={cn("ml-2 normal-case hover:text-ink", sortField === "classe" ? "text-ink" : "text-muted/70")}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleSort("classe");
-                      }}
-                    >
-                      · por classe {sortField === "classe" ? (sortDir === "asc" ? "↑" : "↓") : ""}
-                    </button>
-                  </th>
-                  <th className="label px-4 py-2.5">Responsável</th>
-                  <th className="label px-4 py-2.5 cursor-pointer hover:text-ink" onClick={() => toggleSort("etapa")}>
-                    <span className="inline-flex items-center gap-1">Etapa {sortField === "etapa" ? (sortDir === "asc" ? "↑" : "↓") : <ArrowUpDown size={11} className="text-muted/60" />}</span>
-                  </th>
-                  <th className="label px-4 py-2.5 cursor-pointer hover:text-ink" onClick={() => toggleSort("proximo")}>
-                    <span className="inline-flex items-center gap-1">Próximo passo {sortField === "proximo" ? (sortDir === "asc" ? "↑" : "↓") : <ArrowUpDown size={11} className="text-muted/60" />}</span>
-                  </th>
-                  <th className="label px-4 py-2.5 cursor-pointer hover:text-ink" onClick={() => toggleSort("interacao")}>
-                    <span className="inline-flex items-center gap-1">Última interação {sortField === "interacao" ? (sortDir === "asc" ? "↑" : "↓") : <ArrowUpDown size={11} className="text-muted/60" />}</span>
-                  </th>
+                  {([["nome","Empresa"], ["responsavel","Responsável"], ["etapa","Etapa"], ["proximo","Próximo passo"], ["interacao","Última interação"]] as const).map(([key, label]) => (
+                    <th key={key} scope="col" className="label px-4 py-2.5"
+                      aria-sort={sortField === key ? (sortDir === "asc" ? "ascending" : "descending") : key === "nome" && sortField === "classe" ? "other" : undefined}>
+                      <button type="button" onClick={() => toggleSort(key)} className="inline-flex items-center gap-1 hover:text-ink">
+                        {label} {sortField === key ? (sortDir === "asc" ? "↑" : "↓") : <ArrowUpDown size={11} className="text-muted/60" />}
+                      </button>
+                      {key === "nome" && (
+                        <button type="button" onClick={() => toggleSort("classe")}
+                          className={cn("ml-2 normal-case hover:text-ink", sortField === "classe" ? "text-ink" : "text-muted/70")}>
+                          · por classe {sortField === "classe" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+                        </button>
+                      )}
+                    </th>
+                  ))}
                   <th className="label px-4 py-2.5 text-right">Ações</th>
                 </tr>
               </thead>
