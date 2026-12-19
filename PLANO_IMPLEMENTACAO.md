@@ -1421,6 +1421,8 @@ Atualizar esta tabela sempre que uma fase mudar de estado.
 
 | 16/11/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Codex | Ajuda sincronizada com as atualizações da main antes do envio solicitado por Phedro. Conteúdo ajustado à permissão adicional de administrador e às apresentações Executiva (9 slides) e Completa (34 slides). Build, tipos, lint dos arquivos alterados, verificação de privacidade e integração desktop/celular com quatro perfis revalidados. Evidência local anterior de visitas preservada fora do commit da ajuda. Nenhum gate concluído. |
 
+| 19/12/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Codex | [SM-2026-12-19-001](docs/changes/SM-2026-12-19-001-correcao-crm.md) · Manutenção isolada da revisão 1.0. [Evidências locais](docs/evidencias/2026-12-19-correcao-crm.md) e [ADR-007 proposta](docs/adr/ADR-007-comandos-crm-e-auditoria.md). Sem publicação ou aprovação de gate. |
+
 ---
 
 ## 20. Decisões pendentes da Fase 0

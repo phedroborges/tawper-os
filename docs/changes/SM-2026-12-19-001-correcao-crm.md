@@ -10,3 +10,11 @@
 - Testes — reproduções sintéticas com datas fixas, testes de unidade e integração simulada, TypeScript, lint, build e navegação local. Registrar limites em docs/evidencias.
 - Reversão — descartar a versão candidata ou reverter os commits em ordem inversa antes de uma nova integração. Manter a base intacta.
 - Aprovador — Phedro Borges autorizou iniciar o plano em 19/12/2026. Aprovação para publicação, aceite comercial e encerramento de gate continuam pendentes.
+
+## Situação da candidata em 19/12/2026
+
+- [x] Isolar código, preservar origem e registrar a [decisão proposta](../adr/ADR-007-comandos-crm-e-auditoria.md).
+- [x] Registrar alterações, testes, limites e pendências em [evidências de execução](../evidencias/2026-12-19-correcao-crm.md).
+- [ ] Revisar versão efetiva do banco, permissões, tarefas, critérios históricos e concorrência na homologação.
+- [ ] Aprovar D1–D8 e completar H01–H22 com gestor e usuário comercial.
+- [ ] Obter revisão independente, autorização de fase e liberação antes de integrar.
