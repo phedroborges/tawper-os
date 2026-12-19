@@ -51,7 +51,7 @@ import {
   type ProposalBudgetMeta,
   type ProposalDocumentInput,
 } from "@/lib/proposal";
-import { cadastroOfCompany, openDealOf, visibleCompanies } from "@/lib/selectors";
+import { companiesWithPhone, cadastroOfCompany, openDealOf, visibleCompanies } from "@/lib/selectors";
 import { CadastroResumo } from "@/components/crm/CadastroResumo";
 import { useCurrentUser, useStore } from "@/lib/store";
 import { buildTawperPresentationDeck, type PresentationDeckMode } from "@/lib/tawper-presentation";
@@ -170,6 +170,8 @@ function PropostasInner() {
 
   const [step, setStep] = useState<WizardStep>(() => (initialCompanyId ? 2 : 1));
   const [q, setQ] = useState("");
+  const [onlyEligible, setOnlyEligible] = useState(false);
+  const phones = useMemo(() => companiesWithPhone(s), [s]);
   const [onlyWithDeal, setOnlyWithDeal] = useState(false);
   const [companyId, setCompanyId] = useState<string | null>(initialCompanyId ?? null);
 
@@ -177,6 +179,7 @@ function PropostasInner() {
     const n = normalize(q);
     return visibleCompanies(s, user)
       .filter((c) => c.status === "ativa" || c.status === "espera")
+      .filter(c => !onlyEligible || cadastroOfCompany(s, c, phones).complete)
       .filter((c) => !onlyWithDeal || Boolean(openDealOf(s, c.id)))
       .filter(
         (c) =>
@@ -184,11 +187,11 @@ function PropostasInner() {
           normalize(`${c.nome} ${c.razaoSocial ?? ""} ${c.cnpj ?? ""} ${c.cidade ?? ""} ${c.codigo}`).includes(n),
       )
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  }, [s, user, q, onlyWithDeal]);
+  }, [s, user, q, onlyWithDeal, onlyEligible, phones]);
 
   const company = useMemo(
-    () => (companyId ? s.companies.find((c) => c.id === companyId) : undefined),
-    [s.companies, companyId],
+    () => (companyId ? visibleCompanies(s, user).find(c => c.id === companyId && (c.status === "ativa" || c.status === "espera")) : undefined),
+    [s, user, companyId],
   );
 
   const deal = company ? openDealOf(s, company.id) : undefined;
@@ -531,10 +534,20 @@ function PropostasInner() {
     return bundle;
   };
 
+  const validateCurrent = async (action: "preflight" | "manual" = "preflight") => {
+    if (!company || !cadOk) throw new Error("Revise os oito itens do cadastro.");
+    if (process.env.NEXT_PUBLIC_TAWPER_USE_SUPABASE !== "true") return;
+    const res = await fetch("/api/quotes", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, companyId: company.id, dealId: deal?.id, contactId: activeContact?.id }) });
+    const result = await res.json();
+    if (!res.ok || !result.ok) throw new Error(result.error ?? "Atualize a ficha e confira os requisitos.");
+  };
+
   const generatePdf = async (mode: "download" | "preview") => {
     if (!draft || !company) return;
     setBusyPdf(true);
     try {
+      await validateCurrent();
       const assets = await loadAssetsOnce();
       const attached = erpFileByCompany[company.id];
       const bytes = await buildProposalPdfBytes(draft, {
@@ -581,14 +594,16 @@ function PropostasInner() {
     deckFrameRef.current?.contentWindow?.postMessage(payload, "*");
   };
 
-  const printHtmlPresentation = () => {
+  const printHtmlPresentation = async () => {
+    try { await validateCurrent(); }
+    catch (e) { toast("Confira o cadastro", { tone: "warn", sub: e instanceof Error ? e.message : "Tente novamente." }); return; }
     if (deckFrameRef.current?.contentWindow) {
       deckFrameRef.current.contentWindow.focus();
       deckFrameRef.current.contentWindow.print();
     }
   };
 
-  const already = Boolean(deal?.checklist.proposta_enviada);
+  const already = Boolean(deal && (deal.checklist.proposta_enviada || s.quotes.some(q => q.dealId === deal.id && q.status === "enviado") || s.interactions.some(i => i.dealId === deal.id && i.kind === "quote" && i.titulo === "Proposta comercial enviada manualmente")));
   const saveAndMarkSent = async () => {
     if (!deal || !company || !draft) {
       toast("Sem negócio aberto", { tone: "warn", sub: "Abra ou retome a oportunidade na empresa." });
@@ -601,6 +616,7 @@ function PropostasInner() {
 
     setSavingQuote(true);
     try {
+      if (attached && !hasValor) throw new Error("Confira o valor do orçamento anexado antes de registrar.");
       if (attached && hasValor) {
         const form = new FormData();
         form.set("arquivo", attached.file);
@@ -615,17 +631,18 @@ function PropostasInner() {
 
         const res = await fetch("/api/quotes", { method: "POST", body: form });
         const data = (await res.json().catch(() => ({}))) as { error?: string; quote?: Quote };
-        if (res.ok && data.quote) {
-          s.upsertQuote(data.quote);
-          s.afterQuoteSent(data.quote);
-        }
+        if (!res.ok || !data.quote) throw new Error(data.error || "O servidor não confirmou o orçamento.");
+        s.upsertQuote(data.quote);
+        s.afterQuoteSent(data.quote);
+      } else {
+        await validateCurrent("manual");
       }
 
       s.setChecklist(deal.id, { proposta_enviada: true });
       toast("Proposta registrada como enviada", {
         sub: attached
-          ? "Orçamento ERP vinculado e etapa do funil atualizada."
-          : "Critério do funil atualizado.",
+          ? "Orçamento ERP vinculado ao negócio."
+          : "Envio manual registrado. Nenhuma mensagem disparada.",
       });
     } catch (e) {
       toast("Não foi possível salvar no funil", {
@@ -730,7 +747,10 @@ function PropostasInner() {
             </div>
 
             <div className="grid gap-2 sm:grid-cols-2">
+              <Checkbox checked={onlyEligible} onChange={setOnlyEligible} label="Somente cadastro completo (8/8)" />
+              <p className="text-xs text-muted" role="status">{companies.length} clientes encontrados</p>
               {companies.map((c) => {
+                const eligibility = cadastroOfCompany(s, c, phones);
                 const d = openDealOf(s, c.id);
                 const selected = c.id === companyId;
                 return (
@@ -747,6 +767,9 @@ function PropostasInner() {
                   >
                     <div className="min-w-0">
                       <div className="truncate text-[14px] font-bold text-ink">{c.nome}</div>
+                      <p className={cn("text-xs font-medium", eligibility.complete ? "text-ok" : "text-amber-800")} title={eligibility.missing.map(m => m.label).join(", ")}>
+                        {eligibility.complete ? "Cadastro apto · 8/8" : `Cadastro ${eligibility.done}/8 · ${eligibility.missing.length} pendência(s)`}
+                      </p>
                       <div className="truncate text-[12px] text-muted">
                         {[c.cidade, c.uf].filter(Boolean).join("/") || "—"}
                         {c.colhedoras ? ` · ${c.colhedoras} colhedoras` : ""}
@@ -1209,7 +1232,7 @@ function PropostasInner() {
                   }}
                   options={[
                     { value: "executive", label: "Executiva (9 slides)" },
-                    { value: "complete", label: "Completa (34 slides)" },
+                    { value: "complete", label: "Completa (34 slides · HTML)" },
                   ]}
                 />
                 <Button variant="outline" size="sm" onClick={printHtmlPresentation}>
@@ -1218,20 +1241,20 @@ function PropostasInner() {
                 <Button
                   variant="primary"
                   size="sm"
-                  disabled={busyPdf}
+                  disabled={busyPdf || readingErp}
                   onClick={() => void generatePdf("download")}
                 >
                   <Download size={14} />{" "}
                   {busyPdf
                     ? "Gerando PDF…"
                     : attachedErp
-                      ? `Baixar PDF + ERP (${totalPdfPages} págs.)`
-                      : "Baixar PDF (9 slides)"}
+                      ? `Baixar PDF executivo + ERP (${totalPdfPages} págs.)`
+                      : "Baixar PDF executivo (9 slides)"}
                 </Button>
                 <Button
                   variant={already ? "success" : "outline"}
                   size="sm"
-                  disabled={!deal || already || savingQuote}
+                  disabled={!deal || already || savingQuote || readingErp}
                   onClick={() => void saveAndMarkSent()}
                 >
                   <Check size={14} />{" "}
@@ -1240,8 +1263,8 @@ function PropostasInner() {
                     : already
                       ? "Marcada como enviada"
                       : attachedErp
-                        ? "Salvar orçamento & enviar"
-                        : "Marcar enviada"}
+                        ? "Registrar envio manual com ERP"
+                        : "Registrar envio manual"}
                 </Button>
               </div>
             </div>
@@ -1297,7 +1320,7 @@ function PropostasInner() {
                 >
                   <Maximize2 size={13} /> Tela cheia
                 </Button>
-                <Button variant="ghost" size="xs" disabled={busyPdf} onClick={() => void generatePdf("preview")}>
+                <Button variant="ghost" size="xs" disabled={busyPdf || readingErp} onClick={() => void generatePdf("preview")}>
                   <Eye size={13} /> Ver PDF com Anexo
                 </Button>
                 <Button variant="ghost" size="xs" onClick={() => setStep(2)}>
@@ -1339,7 +1362,7 @@ function PropostasInner() {
                 Fechar
               </Button>
               <Button variant="primary" onClick={() => void generatePdf("download")}>
-                <Download size={14} /> Baixar PDF
+                <Download size={14} /> Baixar PDF executivo
               </Button>
             </>
           }

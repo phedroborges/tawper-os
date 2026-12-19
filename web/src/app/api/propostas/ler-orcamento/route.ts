@@ -1,7 +1,7 @@
 import { gateway } from "@ai-sdk/gateway";
 import { generateText } from "ai";
 import { NextResponse } from "next/server";
-import { PDFDocument } from "pdf-lib";
+import { checkBudgetPdf } from "@/server/proposal-check";
 import { aiConfigured } from "@/server/ai/openai";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 
@@ -224,8 +224,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "O arquivo anexado não é um PDF válido." }, { status: 400 });
     }
 
-    const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-    const pageCount = pdfDoc.getPageCount();
+    const pageCount = await checkBudgetPdf(bytes);
     const heuristic = heuristicFromFileAndBytes(file.name, bytes);
 
     const aiRaw = await readPdfWithAi(bytes, file.name);

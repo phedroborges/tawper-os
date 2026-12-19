@@ -2,6 +2,7 @@ import "server-only";
 
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import type { KitComponent, Modalidade, Quote, QuoteStatus } from "@/lib/types";
+import { checkBudgetPdf } from "./proposal-check";
 import { quoteTotals } from "@/lib/utils";
 import { ensureOperators, resolveOwner } from "@/server/persist";
 
@@ -125,7 +126,8 @@ async function ensureBucket() {
  */
 export async function attachQuoteRecord(input: QuoteAttachment, actorId?: string): Promise<Quote> {
   if (!isUuid(input.companyId) || !isUuid(input.dealId)) throw new Error("Esta empresa ainda não está no banco.");
-  const numero = input.numeroExterno.trim().slice(0, 40);
+  const numero = input.numeroExterno.trim();
+  if (numero.length > 40) throw new Error("Use até 40 caracteres para o número do orçamento.");
   if (!numero) throw new Error("Informe o número do orçamento.");
   const valor = Math.round(Number(input.valor) * 100) / 100;
   if (!Number.isFinite(valor) || valor <= 0) throw new Error("Informe o valor total do orçamento.");
@@ -133,10 +135,13 @@ export async function attachQuoteRecord(input: QuoteAttachment, actorId?: string
   const bytes = input.file.bytes;
   if (!bytes.length) throw new Error("Anexe o PDF do orçamento.");
   if (bytes.length > MAX_PDF_BYTES) throw new Error("O PDF passa de 10 MB.");
-  // Todo PDF começa com "%PDF": o nome do arquivo não prova nada.
-  if (String.fromCharCode(...bytes.slice(0, 4)) !== "%PDF") throw new Error("O arquivo precisa ser um PDF.");
+  await checkBudgetPdf(bytes);
 
   const sb = getSupabaseAdmin();
+  const previous = await sb.from("quotes").select("id,quote_items!inner(sku)").eq("organization_id", TAWPER_ORG_ID)
+    .eq("company_id", input.companyId).eq("quote_items.sku", numero).limit(1);
+  if (previous.error) throw new Error("Não foi possível consultar os orçamentos anteriores.");
+  if (previous.data.length) throw new Error("Já existe um orçamento com esta referência para a empresa. Confira o histórico antes de repetir.");
   const actors = await ensureOperators();
   const ins = await sb
     .from("quotes")
@@ -149,20 +154,27 @@ export async function attachQuoteRecord(input: QuoteAttachment, actorId?: string
     .single();
   if (ins.error || !ins.data) throw new Error(ins.error?.message ?? "Falha ao gravar o orçamento.");
   const quoteId = ins.data.id as string;
+  let uploaded = false;
+  const path = `${quoteId}.pdf`;
   try {
     const item = await sb.from("quote_items").insert({
       organization_id: TAWPER_ORG_ID, quote_id: quoteId, sku: numero, description: `Orçamento nº ${numero} (sistema da empresa)`, unit: "un", quantity: 1, unit_price: valor, position: 0, mode: "sale",
     });
     if (item.error) throw new Error(item.error.message);
     await ensureBucket();
-    const path = `${quoteId}.pdf`;
     const up = await sb.storage.from(BUCKET).upload(path, bytes, { contentType: "application/pdf", upsert: true });
     if (up.error) throw new Error(`Não consegui guardar o PDF: ${up.error.message}`);
-    const upd = await sb.from("quotes").update({ pdf_path: path }).eq("id", quoteId);
+    uploaded = true;
+    const upd = await sb.from("quotes").update({ pdf_path: path }).eq("organization_id", TAWPER_ORG_ID).eq("id", quoteId);
     if (upd.error) throw new Error(upd.error.message);
   } catch (e) {
     // Sem o PDF guardado, o orçamento não fica pela metade.
-    await sb.from("quotes").delete().eq("id", quoteId);
+    if (uploaded) {
+      const cleanup = await sb.storage.from(BUCKET).remove([path]);
+      if (cleanup.error) throw new Error("Falha ao reconciliar o arquivo. Revise o rascunho antes de repetir.");
+    }
+    const removed = await sb.from("quotes").delete().eq("id", quoteId).eq("organization_id", TAWPER_ORG_ID).eq("status", "draft");
+    if (removed.error) throw new Error("Revise o rascunho antes de repetir o envio.");
     throw e;
   }
   return markQuoteSentRecord(quoteId, { via: "manual", contactId: input.contactId, actorId });
@@ -209,6 +221,8 @@ export async function markQuoteSentRecord(id: string, sent: { via: "whatsapp" | 
   if (upd.error) throw new Error(upd.error.message);
   const quote = await getQuote(id);
   const { total } = quoteTotals(quote.itens, quote.desconto);
-  await sb.from("opportunities").update({ estimated_value: total }).eq("id", quote.dealId).eq("organization_id", TAWPER_ORG_ID);
+  const linked = await sb.from("opportunities").update({ estimated_value: total }).eq("id", quote.dealId)
+    .eq("company_id", quote.companyId).eq("status", "open").eq("organization_id", TAWPER_ORG_ID).select("id").single();
+  if (linked.error || !linked.data) throw new Error("Orçamento registrado. Confira o valor da oportunidade antes de continuar.");
   return quote;
 }

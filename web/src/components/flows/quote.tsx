@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/overlay";
 import { Button, Field, Input, Select, Textarea } from "@/components/ui/primitives";
 import { DEFAULT_PROPOSAL_STANDARD } from "@/lib/config";
 import { papelRotulo, stageIndex } from "@/lib/constants";
+import { cadastroOfCompany } from "@/lib/selectors";
 import { useStore } from "@/lib/store";
 import type { Quote } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
@@ -36,6 +37,12 @@ export function QuoteModal({ dealId }: { dealId: string; quoteId?: string }) {
   const [obs, setObs] = useState("");
   if (!deal || !company) return null;
 
+  const cad = cadastroOfCompany(s, company);
+  if (!cad.complete || deal.status !== "aberta" || !["ativa","espera"].includes(company.status)) return (
+    <Modal title="Confira a ficha antes de anexar" onClose={close}>
+      <p className="text-sm">{cad.complete ? "Selecione uma conta operacional com negócio aberto." : "Cadastro mínimo " + cad.done + "/8 · " + cad.missing.map(m => m.label).join(", ")}</p>
+    </Modal>
+  );
   const total = Number(valor.replace(/\./g, "").replace(",", ".")) || 0;
   const tooBig = Boolean(file && file.size > MAX_MB * 1024 * 1024);
   const ready = Boolean(file) && !tooBig && numero.trim() && total > 0;
