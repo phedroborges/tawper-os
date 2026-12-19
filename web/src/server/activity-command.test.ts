@@ -4,6 +4,16 @@ import { randomUUID } from "node:crypto";
 import { TAWPER_ORG_ID as org } from "@/lib/supabase/admin";
 import { finishActivity } from "./activity-command";
 
+import { activityOrigins, activityOriginFromDb, activityTypes, activityTypeFromDb } from "./activity-map";
+
+it("preserva dez tipos e quatro origens na ida e volta, com fallback para valores legados", () => {
+  expect(new Set(Object.values(activityTypes)).size).toBe(10);
+  for (const [label,code] of Object.entries(activityTypes)) expect(activityTypeFromDb(code)).toBe(label);
+  for (const [label,code] of Object.entries(activityOrigins)) expect(activityOriginFromDb(code)).toBe(label);
+  expect(activityTypeFromDb("legado")).toBe("Outro");
+  expect(activityOriginFromDb(null)).toBe("manual");
+});
+
 const socket = process.env.TAWPER_QA_SOCKET;
 it.skipIf(!socket)("conclusão transacional, validação, concorrência e rollback do próximo passo", async () => {
   if (!socket || !/^\/tmp\/tawper-qa\.[a-zA-Z0-9]+$/.test(socket)) throw new Error("Exige socket local de QA.");
@@ -39,6 +49,9 @@ it.skipIf(!socket)("conclusão transacional, validação, concorrência e rollba
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ status:"done",next_activity_id:rows[1].id });
     expect(rows[1]).toMatchObject({ status:"pending",owner_id:actor, company_id:company });
+    await sql`update activities set status='in_progress' where id=${rows[1].id}`;
+    await finishActivity(sql,actor,rows[1].id,"Em andamento concluída",next);
+    expect(await sql`select * from activities where status='done'`).toHaveLength(2);
   } finally {
     await sql.end();
     await admin`drop database if exists ${admin(database)}`;

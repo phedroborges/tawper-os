@@ -92,7 +92,7 @@ export async function executeRoute(sql: postgres.Sql, cmd: Command, actor: strin
       // Só atividades internas. Nenhum envio ao cliente.
       const rows = await tx`insert into public.activities
         (organization_id,company_id,type,title,description,owner_id,due_at,priority,status,origin,created_by)
-        values (${org},${s.company_id},'visit',${"Visita: " + s.trade_name},${visitRouteDescription(plan?.notes ?? input?.descricao ?? "",index,stops.length)},${owner},${visit},'medium','pending','ai',${actor}),
+        values (${org},${s.company_id},'visit',${"Visita: " + s.trade_name},${visitRouteDescription(plan?.notes ?? input?.descricao ?? "",index,stops.length)},${owner},${visit},'medium','pending','rule',${actor}),
         (${org},${s.company_id},'whatsapp',${"Confirmar visita: " + s.trade_name},${text+link},${owner},${confirmationAt(visit, now)},'high','pending','rule',${actor})
         returning id, type`;
       const activityId = rows.find(r => r.type === "visit")?.id;

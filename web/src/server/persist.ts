@@ -1,3 +1,4 @@
+import { activityTypes as ACTIVITY_TO_DB, activityOrigins } from "./activity-map";
 import "server-only";
 
 import { regionForUf, UFS_POR_REGIAO } from "@/lib/regions";
@@ -27,19 +28,6 @@ const ROLE_TO_DB: Record<string, string> = {
   Financeiro: "financial",
   Almoxarifado: "warehouse",
   Influenciador: "influencer",
-  Outro: "other",
-};
-
-const ACTIVITY_TO_DB: Record<string, string> = {
-  Ligação: "call",
-  WhatsApp: "whatsapp",
-  "E-mail": "email",
-  Visita: "visit",
-  Reunião: "meeting",
-  Cotação: "quote",
-  Homologação: "homologation",
-  Cadastro: "registration",
-  Suporte: "support",
   Outro: "other",
 };
 
@@ -443,7 +431,7 @@ export async function addActivityRecord(activity: {
   const repetida = await findPendingDuplicateActivity(activity.companyId, activity.titulo, activity.dueAt).catch(() => null);
   if (repetida) return repetida;
   const actors = await ensureOperators();
-  const origin = activity.origem === "ia" ? "ai" : activity.origem === "regra" ? "rule" : activity.origem === "integracao" ? "integration" : "manual";
+  const origin = activityOrigins[activity.origem ?? "manual"] ?? "manual";
   const ownerId = await resolveOwner(activity.ownerId, actors);
   const actorId = options?.actorId ? await resolveOwner(options.actorId, actors) : null;
   if (options?.actorType === "ai") {

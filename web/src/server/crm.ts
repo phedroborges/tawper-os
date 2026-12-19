@@ -1,3 +1,4 @@
+import { activityTypeFromDb, activityOriginFromDb } from "./activity-map";
 import { loadRoutes } from "@/server/routes";
 import { applyStageRules, type AppConfig } from "@/lib/config";
 import { loadConfigSafe } from "@/server/config";
@@ -278,31 +279,18 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
     autoAdvanceHold: holdByDeal.has(row.id as string),
   }));
 
-  const ACT_TYPE: Record<string, import("@/lib/types").ActivityType> = {
-    call: "Ligação",
-    whatsapp: "WhatsApp",
-    email: "E-mail",
-    visit: "Visita",
-    meeting: "Reunião",
-    quote: "Cotação",
-    homologation: "Homologação",
-    registration: "Cadastro",
-    support: "Suporte",
-    other: "Outro",
-  };
-
   const activities = (activitiesRes.data ?? []).map((row): Activity => ({
     id: row.id as string,
     companyId: row.company_id as string,
     dealId: (row.opportunity_id as string) ?? undefined,
-    tipo: ACT_TYPE[(row.type as string) ?? "other"] ?? "Outro",
+    tipo: activityTypeFromDb(row.type),
     titulo: row.title as string,
     descricao: (row.description as string) ?? undefined,
     ownerId: row.owner_id as string,
     dueAt: row.due_at as string,
     prioridade: row.priority === "high" ? "Alta" : row.priority === "low" ? "Baixa" : "Média",
     status: row.status === "done" ? "concluida" : row.status === "cancelled" ? "cancelada" : "pendente",
-    origem: (row.origin as "manual" | "regra" | "ia" | "integracao") ?? "manual",
+    origem: activityOriginFromDb(row.origin),
     createdAt: row.created_at as string,
     nextActivityId: (row.next_activity_id as string) ?? undefined,
     completedAt: (row.completed_at as string) ?? undefined,

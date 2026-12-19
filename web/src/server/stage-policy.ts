@@ -7,7 +7,7 @@ import { stageKeyToUi, requirementUiKey } from "@/lib/crm-map";
 import { validateConfig } from "@/lib/validate-config";
 import { regionForUf } from "@/lib/regions";
 import type { FunnelId, ActivityType, Prioridade } from "@/lib/types";
-import { activityTypes, activityPriority } from "./activity-command";
+import { activityTypes, activityPriority } from "./activity-map";
 
 type Step = {
   dealId:string; toStageId:string; expectedAt?:string; checks?:Record<string,boolean>;
@@ -73,7 +73,7 @@ export async function verifyStep(tx: postgres.TransactionSql, input: Step, fromI
 export async function createStepTasks(tx: postgres.TransactionSql, input: Step, actor: string | null, owner: string, company: string) {
   for (const task of input.tarefas ?? []) {
     if (task.companyId !== company || !task.titulo?.trim() || !Object.hasOwn(activityTypes,task.tipo) ||
-      !Number.isFinite(Date.parse(task.dueAt))) throw new Error("Confira os dados da tarefa de etapa.");
+      !Object.hasOwn(activityPriority, task.prioridade ?? "Média") || !Number.isFinite(Date.parse(task.dueAt))) throw new Error("Confira os dados da tarefa de etapa.");
     await tx`insert into public.activities(organization_id,company_id,opportunity_id,type,title,description,owner_id,due_at,priority,status,origin,created_by)
       values(${org},${company},${input.dealId},${activityTypes[task.tipo]},${task.titulo.trim()},${task.descricao || null},
         ${owner},${new Date(task.dueAt)},${activityPriority[task.prioridade ?? "Média"]},'pending','rule',${actor})`;

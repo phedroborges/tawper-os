@@ -58,6 +58,7 @@ it.skipIf(!socket)("rotas em PostgreSQL descartável · rollback, reenvio, conco
     await Promise.all([executeRoute(sql,confirm,actor),executeRoute(sql,confirm,actor)]);
     await executeRoute(sql,input,actor);
     expect(await sql`select * from activities`).toHaveLength(4);
+    expect(await sql`select * from activities where type='visit' and origin='rule' and created_by=${actor}`).toHaveLength(2);
     await expect(executeRoute(sql,cancel,actor)).rejects.toThrow(/planejadas/);
     expect(await sql`select * from route_stops where activity_id is not null`).toHaveLength(2);
     const id = randomUUID();

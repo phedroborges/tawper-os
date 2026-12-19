@@ -5,11 +5,7 @@ import { activityRuleFor, parseConfig } from "@/lib/config";
 import { validateConfig } from "@/lib/validate-config";
 import type { ActivityType, Prioridade } from "@/lib/types";
 
-export const activityTypes: Record<ActivityType,string> = {
-  Ligação:"call", WhatsApp:"whatsapp", "E-mail":"email", Visita:"visit", Reunião:"meeting",
-  Cotação:"quote", Homologação:"homologation", Cadastro:"registration", Suporte:"support", Outro:"other",
-};
-export const activityPriority = { Alta:"high", Média:"medium", Baixa:"low" };
+import { activityTypes, activityPriority, activityTypeFromDb } from "./activity-map";
 
 type Next = { tipo: ActivityType; titulo: string; dueAt: string; prioridade?: Prioridade; companyId: string; descricao?: string };
 export async function finishActivity(sql: postgres.Sql, actor: string, id: string, result: string, next?: Next) {
@@ -19,13 +15,13 @@ export async function finishActivity(sql: postgres.Sql, actor: string, id: strin
       select a.status, a.company_id, a.opportunity_id, a.owner_id, a.type, c.status as company_status
       from public.activities a join public.companies c on c.id=a.company_id and c.organization_id=a.organization_id
       where a.id=${id} and a.organization_id=${org} for update of a for share of c`;
-    if (!activity || activity.status !== "pending") throw new Error("A atividade já foi alterada. Atualize a agenda.");
+    if (!activity || !["pending","in_progress"].includes(activity.status)) throw new Error("A atividade já foi alterada. Atualize a agenda.");
     if (["archived","merged"].includes(activity.company_status)) throw new Error("Cliente fora da carteira operacional.");
     const [raw] = await tx`select label from public.reference_options where organization_id=${org}
       and list_key='config' and value='activityRules' for share`;
     const rules = raw ? JSON.parse(raw.label) : {};
     if (validateConfig("activityRules", rules)) throw new Error("Confira a configuração das atividades.");
-    const type = (Object.keys(activityTypes) as ActivityType[]).find(t => activityTypes[t] === activity.type) ?? "Outro";
+    const type = activityTypeFromDb(activity.type);
     const rule = activityRuleFor(parseConfig({ activityRules:rules }), type);
     if (typeof result !== "string" || (rule.exigeResultado && !result.trim())) throw new Error("Descreva o resultado da atividade.");
     if (rule.exigeProximo && !next) throw new Error("Informe o próximo passo.");
@@ -42,7 +38,7 @@ export async function finishActivity(sql: postgres.Sql, actor: string, id: strin
       nextId = row.id;
     }
     const changed = await tx`update public.activities set status='done', outcome=${result.trim() || "Concluída"},
-      completed_at=now(), next_activity_id=${nextId} where id=${id} and organization_id=${org} and status='pending' returning id`;
+      completed_at=now(), next_activity_id=${nextId} where id=${id} and organization_id=${org} and status in ('pending','in_progress') returning id`;
     if (!changed.length) throw new Error("Não foi possível concluir a atividade.");
     return nextId;
   });
