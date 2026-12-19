@@ -44,7 +44,7 @@ export function FlowHost() {
     case "archiveCompany":
       return <ArchiveCompanyModal key={key} companyId={flow.companyId} />;
     case "drill":
-      return <DrillModal key={key} title={flow.title} subtitle={flow.subtitle} companyIds={flow.companyIds} />;
+      return <DrillModal key={key} title={flow.title} subtitle={flow.subtitle} companyIds={flow.companyIds} rows={flow.rows} />;
     default:
       return null;
   }

@@ -138,7 +138,7 @@ export function portfolioContext(d: Data, user: User, now = new Date()) {
     minhasTarefasProximos7Dias: minhasTarefas,
     orcamentosAbertos,
     execucaoDoTime: manager
-      ? sellerStats(d, now).map((s) => ({ vendedor: s.user.short, noPrazo: `${Math.round(s.execucao.rate * 100)}%`, feitas: s.feitas, atrasadas: s.atrasadas }))
+      ? sellerStats(d, now).map((s) => ({ vendedor: s.user.short, noPrazo: s.execucao.rate === null ? "sem amostra" : `${Math.round(s.execucao.rate * 100)}%`, feitas: s.feitas, atrasadas: s.atrasadas }))
       : undefined,
   });
 }
@@ -193,7 +193,7 @@ export function systemContext(d: SystemData, user: User, now = new Date()) {
             vendedor: s.user.name,
             contas: s.contas,
             feitas30d: s.feitas,
-            noPrazo: `${Math.round(s.execucao.rate * 100)}%`,
+            noPrazo: s.execucao.rate === null ? "sem amostra" : `${Math.round(s.execucao.rate * 100)}%`,
             atrasadas: s.atrasadas,
             semProximoPasso: s.semProximo,
             estagnadas: s.estagnadas,

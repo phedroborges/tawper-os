@@ -2,11 +2,11 @@
 // alertas e indicadores. Funções puras sobre os dados — reutilizáveis com um backend real.
 
 import { FUNNELS, getStage, isManager, type StageDef } from "./constants";
-import { dayDiff, daysSince, dueState } from "./dates";
+import { businessDate, dayDiff, daysSince, dueState, fmtDateShort, inPeriod, presetPeriod, type Period } from "./dates";
 import { cadastroOf } from "./cadastro";
 import { DEFAULT_CARTEIRA, type CarteiraConfig } from "./carteira";
 import type { Activity, Company, Deal, DemoData, Interaction, Quote, SalesRoute, User } from "./types";
-import { quoteTotals } from "./utils";
+import { money, quoteTotals } from "./utils";
 
 export type Data = Pick<
   DemoData,
@@ -274,7 +274,7 @@ export function alertsOf(d: Data & { salesRoutes?: SalesRoute[]; config?: { cart
     });
 
   const sev = { alta: 0, media: 1, baixa: 2 };
-  return out.sort((a, b) => sev[a.severidade] - sev[b.severidade]);
+  return out.sort((a, b) => sev[a.severidade] - sev[b.severidade] || a.id.localeCompare(b.id));
 }
 
 // ---------------------------------------------------------------------------
@@ -311,7 +311,15 @@ export function timelineOf(d: Data, companyId: string): TimelineItem[] {
 // ---------------------------------------------------------------------------
 // Indicadores (RN-08: todo número abre os registros que o compõem)
 // ---------------------------------------------------------------------------
+export interface MetricRow {
+  id: string;
+  companyId: string;
+  label: string;
+  kind: "activity" | "deal" | "quote" | "sale";
+}
+
 export interface Metric {
+  rows?: MetricRow[];
   key: string;
   label: string;
   value: string;
@@ -326,13 +334,30 @@ export function dealValue(deal: Deal) {
 
 const NEGOTIATION_STAGES = new Set(["orcamento", "negociacao", "orcamento_r"]);
 
+export function operationalUsers(d: Data, period: Period) {
+  const ids = new Set(d.companies.filter(c => c.status === "ativa" || c.status === "espera").map(c => c.ownerId));
+  for (const a of d.activities) {
+    if (a.status !== "cancelada" && (inPeriod(a.dueAt, period) || inPeriod(a.completedAt, period))) ids.add(a.ownerId);
+  }
+  for (const deal of d.deals) if (deal.status === "ganha" && inPeriod(deal.closedAt, period)) ids.add(deal.ownerId);
+  return d.users.filter(u => u.role === "vendedor" || u.role === "representante" || ids.has(u.id));
+}
+
+/** Trinta datas civis incluindo hoje. A coorte de prazos só inclui dias já encerrados. */
 export function executionRate(d: Data, ownerId: string | undefined, now = new Date(), days = 30) {
-  const from = now.getTime() - days * 86_400_000;
-  const due = d.activities.filter(
-    (a) => a.status !== "cancelada" && (!ownerId || a.ownerId === ownerId) && new Date(a.dueAt).getTime() >= from && dayDiff(a.dueAt, now) < 0,
-  );
-  const onTime = due.filter((a) => a.status === "concluida" && a.completedAt && dayDiff(a.completedAt, a.dueAt) <= 0);
-  return { rate: due.length ? onTime.length / due.length : 1, onTime: onTime.length, total: due.length };
+  const today = businessDate(now);
+  const from = businessDate(new Date(+now - (days - 1) * 86400000));
+  const due = d.activities.filter(a => {
+    if (a.status === "cancelada" || (ownerId && a.ownerId !== ownerId)) return false;
+    const day = businessDate(a.dueAt);
+    return day >= from && day < today;
+  });
+  const onTime = due.filter(a => a.status === "concluida" && !!a.completedAt && Number.isFinite(Date.parse(a.completedAt)) && businessDate(a.completedAt) <= businessDate(a.dueAt));
+  return { rate: due.length ? onTime.length / due.length : null, onTime: onTime.length, total: due.length, due, onTimeIds: new Set(onTime.map(a => a.id)) };
+}
+
+export function completedIn(d: Data, period: Period, now: Date, ownerId?: string) {
+  return d.activities.filter(a => a.status === "concluida" && !!a.completedAt && new Date(a.completedAt) <= now && inPeriod(a.completedAt, period) && (!ownerId || a.ownerId === ownerId));
 }
 
 export function computeMetrics(d: Data, opts: { ownerId?: string; now?: Date } = {}) {
@@ -345,19 +370,17 @@ export function computeMetrics(d: Data, opts: { ownerId?: string; now?: Date } =
   const overdue = al.filter((a) => a.tipo === "atraso");
   const openDeals = d.deals.filter((x) => x.status === "aberta" && activeIds.has(x.companyId));
   const negotiating = openDeals.filter((x) => NEGOTIATION_STAGES.has(x.stageId));
-  const since30 = now.getTime() - 30 * 86_400_000;
-  const since90 = now.getTime() - 90 * 86_400_000;
-  const inScope = (x: Deal) => {
-    const c = d.companies.find((cc) => cc.id === x.companyId);
-    return c ? scope(c) : false;
+  const closedIn = (status: Deal["status"], days: "30" | "90") => {
+    const period = presetPeriod(days, now);
+    return d.deals.filter(x => x.status === status && x.closedAt && new Date(x.closedAt) <= now && inPeriod(x.closedAt, period) && (!opts.ownerId || x.ownerId === opts.ownerId));
   };
-  const won30 = d.deals.filter((x) => x.status === "ganha" && x.closedAt && new Date(x.closedAt).getTime() >= since30 && inScope(x));
-  const lost30 = d.deals.filter((x) => x.status === "perdida" && x.closedAt && new Date(x.closedAt).getTime() >= since30 && inScope(x));
-  const won90 = d.deals.filter((x) => x.status === "ganha" && x.closedAt && new Date(x.closedAt).getTime() >= since90 && inScope(x));
-  const lost90 = d.deals.filter((x) => x.status === "perdida" && x.closedAt && new Date(x.closedAt).getTime() >= since90 && inScope(x));
+  const won30 = closedIn("ganha", "30");
+  const lost30 = closedIn("perdida", "30");
+  const won90 = closedIn("ganha", "90");
+  const lost90 = closedIn("perdida", "90");
   const openQuotes = d.quotes.filter((q) => q.status === "enviado" && activeIds.has(q.companyId) && openDeals.some((x) => x.id === q.dealId));
   const exec = executionRate(d, opts.ownerId, now);
-  const done30 = d.activities.filter((a) => a.status === "concluida" && a.completedAt && new Date(a.completedAt).getTime() >= since30 && (!opts.ownerId || a.ownerId === opts.ownerId));
+  const done30 = completedIn(d, presetPeriod("30", now), now, opts.ownerId);
   const sum = (xs: Deal[]) => xs.reduce((acc, x) => acc + dealValue(x), 0);
   const uniq = (xs: string[]) => Array.from(new Set(xs));
 
@@ -371,11 +394,27 @@ export function computeMetrics(d: Data, opts: { ownerId?: string; now?: Date } =
     ganhos: { key: "ganhos", label: "Ganhos (30d)", value: String(won30.length), sub: `R$ ${Math.round(sum(won30) / 1000)} mil`, companyIds: uniq(won30.map((x) => x.companyId)), tone: "good" },
     perdas: { key: "perdas", label: "Perdas (30d)", value: String(lost30.length), sub: lost30[0]?.motivo?.split(" — ")[0] ?? "—", companyIds: uniq(lost30.map((x) => x.companyId)) },
     conversao: { key: "conversao", label: "Conversão 90d", value: `${won90.length + lost90.length ? Math.round((won90.length / (won90.length + lost90.length)) * 100) : 0}%`, sub: `${won90.length} ganhas / ${won90.length + lost90.length} encerradas`, companyIds: uniq([...won90, ...lost90].map((x) => x.companyId)) },
-    execucao: { key: "execucao", label: "Execução", value: `${Math.round(exec.rate * 100)}%`, sub: `${exec.onTime} de ${exec.total} no prazo`, companyIds: [], tone: exec.rate >= 0.8 ? "good" : exec.rate >= 0.6 ? "warn" : "bad" },
+    execucao: { key: "execucao", label: "Execução (30d)", value: exec.rate === null ? "—" : `${Math.round(exec.rate * 100)}%`, sub: exec.total ? `${exec.onTime} de ${exec.total} no prazo` : "Sem tarefas vencidas", companyIds: uniq(exec.due.map(a => a.companyId)), tone: exec.rate === null ? "neutral" : exec.rate >= 0.8 ? "good" : exec.rate >= 0.6 ? "warn" : "bad" },
     feitas: { key: "feitas", label: "Feitas (30d)", value: String(done30.length), companyIds: uniq(done30.map((a) => a.companyId)) },
     recorrencia: { key: "recorrencia", label: "Sem recompra", value: String(idsOf("recorrencia").length), sub: "passou da janela", companyIds: idsOf("recorrencia"), tone: idsOf("recorrencia").length ? "warn" : "good" },
     dados: { key: "dados", label: "Cadastro incompleto", value: String(idsOf("dados").length), sub: "faltam dados", companyIds: idsOf("dados") },
   };
+  const dealRows = (deals: Deal[]): MetricRow[] => deals.map(d => ({
+    id: d.id, kind: "deal", companyId: d.companyId,
+    label: [d.titulo, d.status, d.closedAt && fmtDateShort(d.closedAt), (d.valorRealizado ?? d.valor) != null ? money(dealValue(d), true) : "Valor ausente"].filter(Boolean).join(" · "),
+  }));
+  metrics.ganhos.rows = dealRows(won30);
+  metrics.perdas.rows = dealRows(lost30);
+  metrics.negociacao.rows = dealRows(negotiating);
+  metrics.conversao.rows = dealRows([...won90, ...lost90]);
+  if (!metrics.conversao.rows.length) metrics.conversao.value = "—";
+  metrics.propostas.rows = openQuotes.map(q => ({ kind: "quote", id: q.id, companyId: q.companyId, label: `Proposta enviada · ${money(quoteTotals(q.itens, q.desconto).total, true)}` }));
+  metrics.atrasadas.rows = overdue.map(a => ({ kind: "activity", id: a.id, companyId: a.companyId, label: a.titulo + " · " + a.texto }));
+  metrics.feitas.rows = done30.map(a => ({ kind: "activity", id: a.id, companyId: a.companyId, label: `${a.titulo} · Concluída em ${fmtDateShort(a.completedAt)}` }));
+  metrics.execucao.rows = exec.due.map(a => ({
+    kind: "activity", id: a.id, companyId: a.companyId,
+    label: `${a.titulo} · Prazo ${fmtDateShort(a.dueAt)} · ${exec.onTimeIds.has(a.id) ? "No prazo" : a.status !== "concluida" ? "Pendente" : a.completedAt ? "Após o prazo" : "Conclusão sem data"}`,
+  }));
   return metrics;
 }
 
@@ -413,18 +452,17 @@ export function avgTimeByStage(d: Data, funnel: "aquisicao" | "recorrencia") {
 }
 
 export function sellerStats(d: Data, now = new Date()) {
-  const since30 = now.getTime() - 30 * 86_400_000;
-  return d.users
-    .filter((u) => u.role === "vendedor" || u.role === "admin")
+  const period = presetPeriod("30", now);
+  return operationalUsers(d, period)
     .map((u) => {
       const companies = d.companies.filter((c) => c.ownerId === u.id && (c.status === "ativa" || c.status === "espera"));
       const al = alertsOf(d, { ownerId: u.id, now });
       const exec = executionRate(d, u.id, now);
-      const done = d.activities.filter((a) => a.ownerId === u.id && a.status === "concluida" && a.completedAt && new Date(a.completedAt).getTime() >= since30).length;
+      const done = completedIn(d, period, now, u.id).length;
       const advances = d.deals
         .filter((x) => x.ownerId === u.id)
-        .reduce((acc, x) => acc + x.history.filter((h, i) => i > 0 && new Date(h.enteredAt).getTime() >= since30).length, 0);
-      const won = d.deals.filter((x) => x.ownerId === u.id && x.status === "ganha" && x.closedAt && new Date(x.closedAt).getTime() >= since30);
+        .reduce((acc, x) => acc + x.history.filter((h, i) => i > 0 && new Date(h.enteredAt) <= now && inPeriod(h.enteredAt, period)).length, 0);
+      const won = d.deals.filter((x) => x.ownerId === u.id && x.status === "ganha" && x.closedAt && new Date(x.closedAt) <= now && inPeriod(x.closedAt, period));
       return {
         user: u,
         contas: companies.length,

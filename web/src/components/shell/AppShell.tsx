@@ -70,9 +70,11 @@ function useNav(): NavItem[] {
   const suggestions = useStore((s) => s.suggestions);
   const strategies = useStore((s) => s.strategies);
   const users = useStore((s) => s.users);
+  const config = useStore(s => s.config);
+  const salesRoutes = useStore(s => s.salesRoutes);
   const exceptions = useMemo(
-    () => alertsOf({ companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations }).filter((a) => a.severidade === "alta").length,
-    [companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations],
+    () => alertsOf({ companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations, config, salesRoutes }).filter((a) => a.severidade === "alta").length,
+    [companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations, config, salesRoutes],
   );
   return [
     { href: "/meu-dia", label: "Meu dia", icon: <Sun size={18} /> },
@@ -106,8 +108,8 @@ function Sidebar({ onNavigate, onConversasIntent, collapsed = false }: { onNavig
           if (n.href === "/conversas") onConversasIntent?.();
           onNavigate?.();
         }}
-        title={collapsed ? n.label : undefined}
-        aria-label={collapsed ? n.label : undefined}
+        title={n.badge ? `${n.badge} alertas de alta prioridade` : collapsed ? n.label : undefined}
+        aria-label={n.badge ? `${n.label} · ${n.badge} alertas de alta prioridade` : collapsed ? n.label : undefined}
         className={cn(
           "relative flex items-center rounded-[6px] py-2 text-[13.5px] transition-colors duration-150 active:bg-soft-2/70",
           collapsed ? "justify-center px-0" : "gap-3 px-2.5",

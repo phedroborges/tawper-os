@@ -43,18 +43,8 @@ export default function GestaoPage() {
   const alerts = useMemo(() => alertsOf(s, { now }), [s, now]);
   const stats = useMemo(() => sellerStats(s, now), [s, now]);
   const metrics = useMemo(() => computeMetrics(s, { now }), [s, now]);
-  const activeStats = useMemo(
-    () =>
-      stats.filter(
-        (st) =>
-          st.contas > 0 ||
-          st.feitas > 0 ||
-          st.ganhos > 0 ||
-          st.user.role === "vendedor" ||
-          st.user.role === "representante",
-      ),
-    [stats],
-  );
+  const activeStats = stats;
+  const [highOnly, setHighOnly] = useState(false);
 
   const cobrancas = useMemo(
     () =>
@@ -67,7 +57,7 @@ export default function GestaoPage() {
 
   // Dados visuais para o Pulso da equipe (zero texto corrido)
   const pulse = useMemo(() => {
-    const byExec = [...activeStats].sort((a, b) => b.execucao.rate - a.execucao.rate);
+    const byExec = activeStats.filter(st => st.execucao.rate !== null).sort((a, b) => (b.execucao.rate ?? 0) - (a.execucao.rate ?? 0));
     const leader = byExec[0] ?? null;
     const laggard = byExec.length > 1 ? byExec[byExec.length - 1] : null;
 
@@ -81,13 +71,13 @@ export default function GestaoPage() {
       .sort((a, b) => b.atrasos - a.atrasos || b.total - a.total);
 
     const focus = bottlenecks[0] ?? null;
-    const totalFeitas = activeStats.reduce((sum, st) => sum + st.feitas, 0);
+    const totalFeitas = Number(metrics.feitas.value);
     const totalAvancos = activeStats.reduce((sum, st) => sum + st.avancos, 0);
     const totalGanhos = activeStats.reduce((sum, st) => sum + st.ganhos, 0);
     const totalValor = activeStats.reduce((sum, st) => sum + st.valorGanho, 0);
 
     return { leader, laggard, focus, totalFeitas, totalAvancos, totalGanhos, totalValor };
-  }, [activeStats, alerts]);
+  }, [activeStats, alerts, metrics.feitas.value]);
 
   if (!isManager(user)) {
     return (
@@ -100,18 +90,17 @@ export default function GestaoPage() {
   }
 
   const atrasosCount = alerts.filter((a) => a.tipo === "atraso").length;
-  const avgExec = activeStats.length
-    ? Math.round((activeStats.reduce((sum, st) => sum + st.execucao.rate, 0) / activeStats.length) * 100)
-    : 100;
-
-  const baseAlerts = ownerFilter ? alerts.filter((a) => a.ownerId === ownerFilter) : alerts;
+  const execution = metrics.execucao;
+  const filteredAlerts = highOnly ? alerts.filter(a => a.severidade === "alta") : alerts;
+  const baseAlerts = ownerFilter ? filteredAlerts.filter(a => a.ownerId === ownerFilter) : filteredAlerts;
   const counts = ORDER.map((t) => ({ t, n: baseAlerts.filter((a) => a.tipo === t).length })).filter((x) => x.n > 0);
   const queryNorm = normalize(q.trim());
   const list = baseAlerts.filter((a) => {
     if (tipo !== "todas" && a.tipo !== tipo) return false;
     if (!queryNorm) return true;
     const owner = userName(s.users, a.ownerId);
-    const compName = s.companies.find((c) => c.id === a.companyId)?.nome ?? "";
+    const company = s.companies.find(c => c.id === a.companyId);
+    const compName = `${company?.nome ?? ""} ${company?.codigo ?? ""}`;
     return normalize(`${compName} ${a.titulo} ${a.texto} ${owner}`).includes(queryNorm);
   });
 
@@ -154,9 +143,9 @@ export default function GestaoPage() {
             </div>
             <span className="h-3 w-px bg-line" />
             <div>
-              <span className="text-muted">Execução média:</span>{" "}
-              <span className={cn("font-bold", avgExec >= 80 ? "text-ok" : avgExec >= 60 ? "text-warn" : "text-brand")}>
-                {avgExec}%
+              <span className="text-muted">Execução (30d):</span>{" "}
+              <span className={cn("font-bold", execution.tone === "good" ? "text-ok" : execution.tone === "warn" ? "text-warn" : "text-ink")}>
+                {execution.value}
               </span>
             </div>
             <span className="h-3 w-px bg-line" />
@@ -228,8 +217,8 @@ export default function GestaoPage() {
         <Card className="flex flex-col justify-center px-3.5 py-2.5">
           <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-bold uppercase tracking-wider text-muted">
             <span>Comprometimento · no prazo</span>
-            <span className={cn("text-[12px]", avgExec >= 80 ? "text-ok" : avgExec >= 60 ? "text-warn" : "text-brand")}>
-              Média {avgExec}%
+            <span className={cn("text-[12px]", execution.tone === "good" ? "text-ok" : execution.tone === "warn" ? "text-warn" : "text-ink")}>
+              {execution.sub}
             </span>
           </div>
           <div className="stagger grid grid-cols-2 gap-2.5">
@@ -243,12 +232,12 @@ export default function GestaoPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="truncate text-[12px] font-semibold text-ink">{pulse.leader.user.short}</span>
-                    <span className="text-[12px] font-bold text-ok">{Math.round(pulse.leader.execucao.rate * 100)}%</span>
+                    <span className="text-[12px] font-bold text-ok">{Math.round((pulse.leader.execucao.rate ?? 0) * 100)}%</span>
                   </div>
                   <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-soft">
                     <div
                       className="h-full rounded-full bg-ok"
-                      style={{ width: `${Math.round(pulse.leader.execucao.rate * 100)}%` }}
+                      style={{ width: `${Math.round((pulse.leader.execucao.rate ?? 0) * 100)}%` }}
                     />
                   </div>
                 </div>
@@ -267,19 +256,19 @@ export default function GestaoPage() {
                     <span
                       className={cn(
                         "text-[12px] font-bold",
-                        pulse.laggard.execucao.rate >= 0.8 ? "text-ok" : pulse.laggard.execucao.rate >= 0.6 ? "text-warn" : "text-brand",
+                        (pulse.laggard.execucao.rate ?? 0) >= 0.8 ? "text-ok" : (pulse.laggard.execucao.rate ?? 0) >= 0.6 ? "text-warn" : "text-brand",
                       )}
                     >
-                      {Math.round(pulse.laggard.execucao.rate * 100)}%
+                      {Math.round((pulse.laggard.execucao.rate ?? 0) * 100)}%
                     </span>
                   </div>
                   <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-soft">
                     <div
                       className={cn(
                         "h-full rounded-full",
-                        pulse.laggard.execucao.rate >= 0.8 ? "bg-ok" : pulse.laggard.execucao.rate >= 0.6 ? "bg-amber-500" : "bg-brand",
+                        (pulse.laggard.execucao.rate ?? 0) >= 0.8 ? "bg-ok" : (pulse.laggard.execucao.rate ?? 0) >= 0.6 ? "bg-amber-500" : "bg-brand",
                       )}
-                      style={{ width: `${Math.round(pulse.laggard.execucao.rate * 100)}%` }}
+                      style={{ width: `${Math.round((pulse.laggard.execucao.rate ?? 0) * 100)}%` }}
                     />
                   </div>
                 </div>
@@ -347,6 +336,13 @@ export default function GestaoPage() {
               </div>
             }
           />
+          <div className="flex flex-wrap items-center gap-3 px-3 pt-2 text-xs">
+            <button type="button" aria-pressed={highOnly} className={cn("rounded-full px-3 py-1", highOnly ? "bg-brand text-white" : "bg-soft text-ink")} onClick={() => { setHighOnly(!highOnly); setTipo("todas"); }}>
+              Alta prioridade · {alerts.filter(a => a.severidade === "alta").length}
+            </button>
+            <span aria-live="polite">{list.length} pendências em {new Set(list.map(a => a.companyId)).size} empresas</span>
+            {(highOnly || q || ownerFilter || tipo !== "todas") && <button type="button" className="font-semibold underline" onClick={() => { setQ(""); setOwnerFilter(null); setTipo("todas"); setHighOnly(false); }}>Limpar tudo</button>}
+          </div>
           <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-line/70 px-3 py-2">
             <button
               type="button"
@@ -451,22 +447,22 @@ export default function GestaoPage() {
                           <span
                             className={cn(
                               "text-[13px] font-bold",
-                              st.execucao.rate >= 0.8 ? "text-ok" : st.execucao.rate >= 0.6 ? "text-warn" : "text-brand",
+                              (st.execucao.rate ?? 0) >= 0.8 ? "text-ok" : (st.execucao.rate ?? 0) >= 0.6 ? "text-warn" : "text-brand",
                             )}
                           >
-                            {Math.round(st.execucao.rate * 100)}%
+                            {st.execucao.rate === null ? "Sem base" : Math.round(st.execucao.rate * 100) + "%"}
                           </span>
                         </div>
                       </div>
                       <Progress
-                        value={st.execucao.rate * 100}
-                        tone={st.execucao.rate >= 0.8 ? "green" : st.execucao.rate >= 0.6 ? "amber" : "red"}
+                        value={(st.execucao.rate ?? 0) * 100}
+                        tone={(st.execucao.rate ?? 0) >= 0.8 ? "green" : (st.execucao.rate ?? 0) >= 0.6 ? "amber" : "red"}
                         className="mt-1"
                       />
                       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] text-muted">
                         <span>{st.contas} contas</span>
                         <span className={st.cadastroCompleto < 100 ? "font-semibold text-amber-700" : "text-ok"} title={`${st.cadastroIncompleto} cliente(s) sem o cadastro mínimo`}>
-                          cadastro {st.cadastroCompleto}%
+                          cadastro {st.contas ? st.cadastroCompleto + "%" : "sem base"}
                         </span>
                         <span>{st.feitas} feitas</span>
                         <span>{st.avancos} avanços</span>

@@ -29,6 +29,7 @@ import { IndicadoresComerciais } from "@/components/dashboard/IndicadoresComerci
 import { TvModeOverlay } from "@/components/dashboard/TvModeOverlay";
 import { Button, Empty, PageHeader, Segmented, Select, Stat } from "@/components/ui/primitives";
 import { FUNNELS, isManager, saleLabel } from "@/lib/constants";
+import { operationalUsers } from "@/lib/selectors";
 import { activitiesByType, cumulativeSales, lossesByReason, MONTH_LABELS, salesByMonth, scopeData, sellerDetail, type SellerDetail } from "@/lib/dashboard";
 import { fmtDateShort, inPeriod, presetPeriod, type Period } from "@/lib/dates";
 import { annualGoalOf, elapsed, goalStartOf, goalStartsIn, goalSummary, salesOf, sellerDailyActivityMatrix, sellersOf, sold, periodRange } from "@/lib/goals";
@@ -118,20 +119,11 @@ export default function DashboardPage() {
     [d.deals, period],
   );
 
-  // Filtra apenas quem atua no comercial (vendedores/representantes ou usuários com conta/atividade)
-  const activeUsers = useMemo(
-    () =>
-      s.users.filter((u) => {
-        if (ownerId && u.id !== ownerId) return false;
-        if (u.role === "vendedor" || u.role === "representante") return true;
-        return (
-          d.companies.some((c) => c.ownerId === u.id) ||
-          d.activities.some((a) => a.ownerId === u.id && inPeriod(a.completedAt, period)) ||
-          d.deals.some((x) => x.ownerId === u.id && x.status === "ganha" && inPeriod(x.closedAt, period))
-        );
-      }),
-    [s.users, ownerId, d, period],
-  );
+  const activeUsers = useMemo(() => {
+    const operational = new Set(operationalUsers(d, period).map(u => u.id));
+    for (const sale of d.revenue) if (sale.sellerId && inPeriod(sale.at, period)) operational.add(sale.sellerId);
+    return s.users.filter(u => (!ownerId || u.id === ownerId) && operational.has(u.id));
+  }, [d, period, s.users, ownerId]);
 
   const detail = useMemo(() => {
     const whatsapp = (id: string) => records.filter((r) => r.userId === id && recordResult(r) === "gravado" && inPeriod(r.at, period)).length;
@@ -215,7 +207,7 @@ export default function DashboardPage() {
     return { forecast, priced: priced.length, openCount: openDeals.length, ticketMedio, wonCount: actualSales.length, avgCycle, bottleneck };
   }, [d, period, now, closed, dist, avg]);
 
-  const drill = (mt: Metric) => open({ kind: "drill", title: mt.label, subtitle: `${mt.value}${mt.sub ? ` · ${mt.sub}` : ""}`, companyIds: mt.companyIds });
+  const drill = (mt: Metric) => open({ kind: "drill", title: mt.label, subtitle: `${mt.value}${mt.sub ? ` · ${mt.sub}` : ""}`, companyIds: mt.companyIds, rows: mt.rows });
   const ICONS: Record<string, React.ReactNode> = {
     ativas: <Building2 size={15} />,
     ganhos: <Trophy size={15} />,
@@ -225,7 +217,7 @@ export default function DashboardPage() {
   };
   const tile = (key: string) => {
     const mt = m[key];
-    return <Stat key={key} label={mt.label} value={mt.value} sub={mt.sub} tone={mt.tone} icon={ICONS[key]} onClick={mt.companyIds.length ? () => drill(mt) : undefined} />;
+    return <Stat key={key} label={mt.label} value={mt.value} sub={mt.sub} tone={mt.tone} icon={ICONS[key]} onClick={() => drill(mt)} />;
   };
 
   const defaultPeriod = presetPeriod("30", now);
@@ -415,7 +407,7 @@ export default function DashboardPage() {
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
               <span className="text-[10.5px] font-bold uppercase tracking-wider text-muted">Avanço</span>
               {["conversao", "feitas", "recorrencia"].map((k) => (
-                <button key={k} type="button" onClick={() => m[k].companyIds.length && drill(m[k])} className={cn("flex items-baseline gap-1.5 text-left", m[k].companyIds.length > 0 && "hover:underline")}>
+                <button key={k} type="button" onClick={() => drill(m[k])} className={cn("flex items-baseline gap-1.5 text-left", "hover:underline")}>
                   <span className="text-muted">{m[k].label}</span>
                   <span className="text-[14px] font-semibold text-ink">{m[k].value}</span>
                 </button>
@@ -424,7 +416,7 @@ export default function DashboardPage() {
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
               <span className="text-[10.5px] font-bold uppercase tracking-wider text-brand">Risco & Saúde</span>
               {["semProximo", "estagnadas", "dados", "perdas"].map((k) => (
-                <button key={k} type="button" onClick={() => m[k].companyIds.length && drill(m[k])} className={cn("flex items-baseline gap-1.5 text-left", m[k].companyIds.length > 0 && "hover:underline")}>
+                <button key={k} type="button" onClick={() => drill(m[k])} className={cn("flex items-baseline gap-1.5 text-left", "hover:underline")}>
                   <span className="text-muted">{m[k].label}</span>
                   <span className={cn("text-[14px] font-semibold", m[k].tone === "bad" ? "text-brand" : m[k].tone === "warn" ? "text-warn" : "text-ink")}>{m[k].value}</span>
                 </button>

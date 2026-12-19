@@ -1,7 +1,7 @@
 // Painel: recorte dos dados pelos filtros e os números de detalhe (quem atua, quem atrasa, quem registra).
 
 import { dayDiff, inPeriod, type Period } from "./dates";
-import type { Data } from "./selectors";
+import { completedIn, type Data } from "./selectors";
 import { vendasConsolidadas } from "./indicadores";
 import type { Activity, Deal, User, Venda } from "./types";
 
@@ -111,7 +111,7 @@ export function sellerDetail(d: Data & { vendas?: Venda[]; revenue?: Venda[] }, 
   const sales = d.revenue ?? vendasConsolidadas(d.vendas ?? [], d.deals);
   const rows = users.map((user) => {
     const mine = d.activities.filter((a) => a.ownerId === user.id);
-    const done = mine.filter((a) => a.status === "concluida" && !!a.completedAt && inPeriod(a.completedAt, period));
+    const done = completedIn(d, period, now, user.id);
     // No prazo = concluída até o fim do dia marcado (mesma régua do indicador de Execução).
     const late = done.filter((a) => dayDiff(a.completedAt!, a.dueAt) > 0);
     const overdue = mine.filter((a) => a.status === "pendente" && lateDays(a, now) >= 1).map((a) => lateDays(a, now));

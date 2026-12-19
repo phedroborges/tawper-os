@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activitiesByType, cumulativeSales, lossesByReason, salesByMonth, scopeData, sellerDetail } from "./dashboard";
-import type { Data } from "./selectors";
+import { executionRate, computeMetrics, sellerStats, type Data } from "./selectors";
 import type { Activity, Company, Deal, Interaction, User } from "./types";
 
 const now = new Date(2026, 10, 12, 12);
@@ -87,4 +87,32 @@ it("faixas não se sobrepõem e ausente é diferente de zero", () => {
   const d = base({ companies: [company("x", "a")], deals: [undefined, 0, 20000, 50000].map(valor => deal({ companyId: "x", valor })) });
   expect(scopeData(d, { valorMax: 20000 }).deals.map(x => x.valor)).toEqual([0]);
   expect(scopeData(d, { valorMin: 20000, valorMax: 50000 }).deals.map(x => x.valor)).toEqual([20000]);
+});
+
+it("gestão e painel usam a coorte consolidada, com gestor, representante e carteira sem amostra", () => {
+  const users = [user("a", "gestor"), user("b", "representante"), user("c"), user("d", "admin")];
+  const activities = Array.from({ length: 10 }, (_, i) => act({
+    id: String(i), ownerId: i ? "b" : "a", companyId: "x", dueAt: "2026-11-10T12:00Z",
+    ...(i < 2 ? { status: "concluida", completedAt: "2026-11-10T13:00Z" } : {}),
+  }));
+  const d = base({ users, activities });
+  const stats = sellerStats(d, now);
+  expect(stats.map(s => s.user.id)).toEqual(["a", "b", "c"]);
+  expect(stats.map(s => s.execucao.rate)).toEqual([1, 1/9, null]);
+  expect(executionRate(d, undefined, now).rate).toBe(0.2);
+  const m = computeMetrics(d, { now });
+  expect(m.execucao.value).toBe("20%");
+  expect(m.execucao.rows).toHaveLength(10);
+  expect(m.feitas.rows).toHaveLength(2);
+  expect(m.feitas.companyIds).toEqual(["x"]);
+  expect(computeMetrics(base({}), { now }).execucao.value).toBe("—");
+});
+
+it("reconcilia 198 + 31 feitas sem fabricar execução quando falta data", () => {
+  const users = [user("v"), user("g", "gestor")];
+  const activities = Array.from({ length: 312 }, (_, i) => act({ id: String(i), ownerId: i < 31 ? "g" : "v", companyId: "x", dueAt: "2026-11-08T10:00Z", status: "concluida", completedAt: i < 229 ? "2026-11-08T11:00Z" : undefined }));
+  const d = base({ users, activities });
+  expect(sellerStats(d, now).map(s => s.feitas)).toEqual([198, 31]);
+  expect(computeMetrics(d, { now }).execucao.value).toBe("73%");
+  expect(computeMetrics(d, { now }).feitas.value).toBe("229");
 });

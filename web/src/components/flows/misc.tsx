@@ -678,9 +678,32 @@ export function CobrancaModal({ companyId, texto: initial }: { companyId: string
 }
 
 /** Lista de origem de um indicador (RN-08). */
-export function DrillModal({ title, subtitle, companyIds }: { title: string; subtitle?: string; companyIds: string[] }) {
+export function DrillModal({ title, subtitle, companyIds, rows }: { rows?: import("@/lib/selectors").MetricRow[]; title: string; subtitle?: string; companyIds: string[] }) {
   const s = useStore();
   const { close } = useUI();
+  const [limit, setLimit] = useState(50);
+  if (rows) {
+    const companies = new Map(s.companies.map(c => [c.id, c]));
+    const visible = rows.filter(row => companies.has(row.companyId));
+    return (
+      <Modal onClose={close} size="lg" kicker="Composição do indicador" title={title}>
+        <p className="mb-3 text-sm text-muted">{subtitle} · {visible.length} registros em {new Set(visible.map(r => r.companyId)).size} empresas</p>
+        {visible.length !== rows.length && <p>Há registros fora da sua carteira visível.</p>}
+        {!rows.length && <p>Nenhum registro neste recorte.</p>}
+        <ul className="divide-y divide-line">
+          {visible.slice(0, limit).map(row => (
+            <li key={row.id}>
+              <Link onClick={close} href={`/empresas/${row.companyId}`} className="block rounded p-3 text-sm hover:bg-soft">
+                <strong>{companies.get(row.companyId)?.nome}</strong>
+                <span className="block text-xs text-muted">{row.label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {limit < visible.length && <Button onClick={() => setLimit(limit + 50)}>Mostrar mais · {limit} de {visible.length}</Button>}
+      </Modal>
+    );
+  }
   const list = companyIds.map((id) => s.companies.find((c) => c.id === id)).filter(Boolean) as Company[];
   return (
     <Modal onClose={close} size="lg" kicker="Registros que formam este número" title={title}>

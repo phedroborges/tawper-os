@@ -737,10 +737,8 @@ export function dailyBriefing(d: Data, user: User, now = new Date()) {
 export function managerDigest(d: Data, now = new Date()) {
   const al = alertsOf(d, { now });
   const m = computeMetrics(d, { now });
-  const activeStats = sellerStats(d, now).filter(
-    (s) => s.contas > 0 || s.feitas > 0 || s.ganhos > 0 || s.user.role === "vendedor" || s.user.role === "representante",
-  );
-  const byExec = [...activeStats].sort((a, b) => b.execucao.rate - a.execucao.rate);
+  const activeStats = sellerStats(d, now);
+  const byExec = activeStats.filter(s => s.execucao.rate !== null).sort((a, b) => (b.execucao.rate ?? 0) - (a.execucao.rate ?? 0));
   const best = byExec[0];
   const worst = byExec[byExec.length - 1];
   const totalFeitas = activeStats.reduce((sum, s) => sum + s.feitas, 0);
@@ -754,15 +752,13 @@ export function managerDigest(d: Data, now = new Date()) {
     .filter((x) => x.excecoes > 0)
     .sort((a, b) => b.atrasos - a.atrasos || b.excecoes - a.excecoes);
   const foco = atrasosPorVendedor[0];
-  const avgExec = activeStats.length
-    ? Math.round((activeStats.reduce((sum, s) => sum + s.execucao.rate, 0) / activeStats.length) * 100)
-    : 100;
+  const avgExec = m.execucao.value;
 
   return {
     linhas: [
       best && worst && best.user.id !== worst.user.id
-        ? `Comprometimento: equipe com ${avgExec}% de execução no prazo. ${best.user.short} lidera (${Math.round(best.execucao.rate * 100)}%, ${best.feitas} feitas); ${worst.user.short} está em ${Math.round(worst.execucao.rate * 100)}% e precisa de acompanhamento.`
-        : `Comprometimento: equipe operando com ${avgExec}% de execução no prazo nos últimos 30 dias.`,
+        ? `Comprometimento: equipe com ${avgExec} de execução no prazo. ${best.user.short} lidera (${Math.round((best.execucao.rate ?? 0) * 100)}%, ${best.feitas} feitas); ${worst.user.short} está em ${Math.round((worst.execucao.rate ?? 0) * 100)}% e precisa de acompanhamento.`
+        : `Comprometimento: equipe operando com ${avgExec} de execução no prazo nos últimos 30 dias.`,
       foco
         ? `Resolução e gargalos: ${foco.name} concentra ${foco.excecoes} pendências (${foco.atrasos} atrasos) — vale cobrar prioridade hoje.`
         : "Resolução: nenhum vendedor com gargalo crítico de atraso no momento.",
@@ -935,7 +931,7 @@ export function assistantAnswer(d: Data, user: User, question: string, now = new
     const stats = sellerStats(d, now);
     return {
       texto: "Execução dos últimos 30 dias (atividades concluídas no prazo sobre as que venceram no período):",
-      itens: stats.map((s) => ({ label: s.user.name, meta: `${Math.round(s.execucao.rate * 100)}% no prazo · ${s.feitas} feitas · ${s.atrasadas} atrasadas`, href: "/gestao" })),
+      itens: stats.map((s) => ({ label: s.user.name, meta: `${s.execucao.rate === null ? "sem amostra" : Math.round(s.execucao.rate * 100) + "% no prazo"} · ${s.feitas} feitas · ${s.atrasadas} atrasadas`, href: "/gestao" })),
     };
   }
   if (/recorren|recompra|sem compra/.test(q)) {
