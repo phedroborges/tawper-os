@@ -6,7 +6,8 @@ import { UserAvatar } from "@/components/crm/crm";
 import { Button, Card, CardHeader, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui/primitives";
 import type { ActivityTarget, AwardWeightsConfig, Goals, RecordGoalConfig } from "@/lib/config";
 import { ACTIVITY_TYPES, isAdmin } from "@/lib/constants";
-import { annualGoalOf, countedAnnual, DEFAULT_AWARD_CONFIG, DEFAULT_RECORD_GOAL, goalStartOf, periodGoal, salesOf, sellersOf, TARGET_UNIT } from "@/lib/goals";
+import { validateGoals } from "@/lib/validate-goals";
+import { allocateGoals, startedPeriodGoal, countedAnnual, DEFAULT_AWARD_CONFIG, DEFAULT_RECORD_GOAL, goalStartOf, periodGoal, salesOf, sellersOf, TARGET_UNIT } from "@/lib/goals";
 import { useNow } from "@/lib/hooks";
 import { useStore } from "@/lib/store";
 import type { ActivityType } from "@/lib/types";
@@ -52,7 +53,9 @@ export default function MetasConfigPage() {
   const gestores = useMemo(() => users.filter((u) => u.role === "gestor" || u.role === "admin"), [users]);
   const vendas = useStore((st) => st.vendas);
   const sales = useMemo(() => salesOf(deals, vendas), [deals, vendas]);
-  const somaVendedores = sellers.reduce((sum, u) => sum + annualGoalOf(g, sellers, u.id), 0);
+  const { allocations, unallocated } = allocateGoals(g, sellers);
+  const somaVendedores = g.anual - unallocated;
+  const error = validateGoals(g, users);
   const setTarget = (i: number, patch: Partial<ActivityTarget>) => setG({ ...g, atividades: g.atividades.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
 
   const save = () =>
@@ -67,11 +70,12 @@ export default function MetasConfigPage() {
         title="Metas"
         subtitle="Informe a meta do ano. O sistema calcula o que precisa ser feito por mês, trimestre e semestre e redistribui sozinho o que não foi vendido."
         actions={
-          <Button variant="primary" onClick={save} disabled={action.busy || g.anual <= 0}>
+          <Button variant="primary" onClick={save} disabled={action.busy || !!error}>
             <Save size={15} /> {action.busy ? "Salvando…" : "Salvar metas"}
           </Button>
         }
       />
+      {error && <p role="status" className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900">{error}</p>}
       {action.error && <div className="mb-3 rounded-[6px] bg-brand-soft px-3 py-2 text-[12.5px] font-medium text-brand">{action.error}</div>}
 
       <Card className="mb-5">
@@ -93,7 +97,8 @@ export default function MetasConfigPage() {
             <Input inputMode="numeric" value={g.anual ? g.anual.toLocaleString("pt-BR") : ""} onChange={(e) => setG({ ...g, anual: reais(e.target.value) })} placeholder="2.400.000" />
           </Field>
         </div>
-        {g.anual > 0 && goalStartOf(g, now) >= 12 && (
+        {g.ano < now.getFullYear() && <p className="p-4 text-sm text-muted">Vigência encerrada em dezembro de {g.ano}.</p>}
+        {g.anual > 0 && g.ano > now.getFullYear() && (
           <div className="border-t border-line px-4 py-3 text-[12.5px] text-muted">A meta de {g.ano} começa a contar em {MESES[g.inicioMes ?? 0].toLowerCase()} de {g.ano}. Até lá, nada é cobrado.</div>
         )}
         {g.anual > 0 && goalStartOf(g, now) > 0 && goalStartOf(g, now) < 12 && (
@@ -106,8 +111,8 @@ export default function MetasConfigPage() {
             {(["mes", "trimestre", "semestre"] as const).map((p) => (
               <div key={p} className="rounded-[6px] bg-soft/60 px-2 py-2">
                 <div className="label">{p === "mes" ? "Este mês" : p === "trimestre" ? "Este trimestre" : "Este semestre"}</div>
-                <div className="text-[14px] font-semibold text-ink">{money(periodGoal(g.anual, sales, p, now, undefined, goalStartOf(g, now)))}</div>
-                <div className="text-[11px] text-muted">já descontado o que foi vendido antes</div>
+                <div className="text-[14px] font-semibold text-ink">{money(startedPeriodGoal(g.anual, p, now, goalStartOf(g, now)), true)}</div>
+                <div className="text-[11px] text-muted">Original · Ajustada {money(periodGoal(g.anual, sales, p, now, undefined, goalStartOf(g, now)), true)}</div>
               </div>
             ))}
           </div>
@@ -122,7 +127,14 @@ export default function MetasConfigPage() {
               <Checkbox
                 key={u.id}
                 checked={(g.participantes ?? []).includes(u.id)}
-                onChange={(on) => setG({ ...g, participantes: on ? [...(g.participantes ?? []), u.id] : (g.participantes ?? []).filter((id) => id !== u.id) })}
+                onChange={(on) => {
+                  const participantes = on ? [...(g.participantes ?? []), u.id] : (g.participantes ?? []).filter(id => id !== u.id);
+                  const next = { ...g, participantes };
+                  const amount = g.porVendedor[u.id];
+                  const balance = allocateGoals(next, sellersOf(users, participantes)).unallocated;
+                  if (on && amount > 0 && !window.confirm(`Reativar ${money(amount, true)} de ${u.name}? A soma será ${money(g.anual - balance, true)} de ${money(g.anual, true)}.`)) return;
+                  setG(next);
+                }}
                 label={u.name}
                 sub={u.title}
               />
@@ -134,9 +146,9 @@ export default function MetasConfigPage() {
       <Card className="mb-5">
         <CardHeader
           title="Meta de cada vendedor"
-          kicker={g.anual > 0 ? `Soma: ${money(somaVendedores)} de ${money(g.anual)}` : "Defina a meta da empresa primeiro"}
+          kicker={g.anual > 0 ? `Soma: ${money(somaVendedores, true)} de ${money(g.anual, true)}` : "Defina a meta da empresa primeiro"}
           action={
-            <Button size="xs" variant="outline" onClick={() => setG({ ...g, porVendedor: {} })} title="Apaga os valores digitados: cada vendedor fica com uma parte igual">
+            <Button size="xs" variant="outline" onClick={() => setG({ ...g, porVendedor: Object.fromEntries(Object.entries(g.porVendedor).filter(([id]) => !allocations.has(id))) })} title="Apaga os valores digitados: cada vendedor fica com uma parte igual">
               Dividir por igual
             </Button>
           }
@@ -144,7 +156,7 @@ export default function MetasConfigPage() {
         {sellers.length === 0 && <div className="px-4 pb-4 text-[13px] text-muted">Nenhum vendedor ou representante ativo. Cadastre a equipe em Configurações › Equipe.</div>}
         <ul>
           {sellers.map((u) => {
-            const anual = annualGoalOf(g, sellers, u.id);
+            const anual = allocations.get(u.id) ?? 0;
             return (
               <li key={u.id} className="flex flex-wrap items-center gap-3 border-t border-line/70 px-4 py-2.5">
                 <UserAvatar userId={u.id} size={28} />
@@ -155,14 +167,14 @@ export default function MetasConfigPage() {
                     {u.title && <span className="ml-2 text-[11.5px] font-normal text-muted">· {u.title}</span>}
                   </div>
                   <div className="text-[11.5px] text-muted">
-                    {money(anual / 12)} por mês em média · {money(periodGoal(anual, sales, "mes", now, u.id, goalStartOf(g, now)))} neste mês
+                    {money(anual / 12)} por mês em média · ajustada  {money(periodGoal(anual, sales, "mes", now, u.id, goalStartOf(g, now)))} neste mês
                   </div>
                 </div>
                 <Input
                   inputMode="numeric"
                   className="h-9 w-40 text-right text-[13px]"
                   value={g.porVendedor[u.id] ? g.porVendedor[u.id].toLocaleString("pt-BR") : ""}
-                  placeholder={Math.round(anual).toLocaleString("pt-BR")}
+                  placeholder={anual.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                   onChange={(e) => {
                     const v = reais(e.target.value);
                     const next = { ...g.porVendedor };

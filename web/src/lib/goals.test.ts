@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { validateGoals } from "./validate-goals";
 import type { Goals } from "./config";
 import {
   annualGoalOf,
+  goalSummary,
+  DEFAULT_AWARD_CONFIG,
   elapsed,
   multidimensionalRanking,
   goalStartOf,
@@ -188,5 +191,54 @@ describe("meta que ainda não começou", () => {
     const abr = { ano: 2026, inicioMes: 4 };
     expect(startedPeriodGoal(1_200_000, "trimestre", new Date(2026, 4, 10), goalStartOf(abr, new Date(2026, 4, 10)))).toBe(200_000);
     expect(goalStartsIn(abr, new Date(2026, 3, 10))).toBe("maio de 2026");
+  });
+});
+
+describe("conciliação das metas", () => {
+  const corte = new Date("2026-12-18T12:00:00-03:00");
+  const team = [..."abcdefg"].map((id) => user(id, id === "g" ? "representante" : "vendedor")).concat(user("x", "gestor"));
+  const config = { ...goals, anual: 8_000_000, porVendedor: { a: 2e6, b: 2e6, c: 2e6, d: 5e5, e: 5e5, f: 5e5, g: 5e5, x: 2e6 } };
+  it("ignora o valor residual sem apagar a venda do gestor", () => {
+    const rows = ranking(config, team, [], "ano", corte);
+    expect(rows).toHaveLength(7);
+    expect(rows.reduce((sum, r) => sum + r.meta, 0)).toBe(config.anual);
+    expect(ranking(config, team, [sale("x", 50, "2026-12-10")], "ano", corte).find(r => r.user.id === "x")).toMatchObject({ meta: 0, vendido: 50 });
+    expect(config.porVendedor.x).toBe(2e6);
+  });
+  it("divide R$ 100 sem perder centavos, mesmo em ordem inversa", () => {
+    const ids = sellersOf(users).reverse();
+    expect(ids.map(u => annualGoalOf({ ...goals, anual: 100, porVendedor: {} }, ids, u.id))).toEqual([33.33, 33.33, 33.34]);
+  });
+  it("não carrega metas vencidas para outro ano", () => {
+    expect(goalStartOf({ ano: 2025 }, corte)).toBe(12);
+  });
+  it("não soma à meta vendas anteriores à vigência ou posteriores ao corte", () => {
+    const rows = ranking({ ...goals, inicioMes: 11 }, users, [sale("a", 10, "2026-11-04"), sale("a", 20, "2026-12-09"), sale("a", 30, "2026-12-28")], "trimestre", corte, true);
+    expect(rows.find(r => r.user.id === "a")).toMatchObject({ vendido: 20, meta: 50000 });
+  });
+});
+
+describe("validação prévia de metas", () => {
+  it("mantém valores inativos e recusa IDs externos, duplicados, excedentes, saldos e pesos impossíveis", () => {
+    expect(validateGoals({ ...goals, porVendedor: { chefe: 2e6 } }, users)).toBeNull();
+    for (const patch of [
+      { participantes: ["externo"] }, { participantes: ["chefe", "chefe"] },
+      { anual: Infinity }, { porVendedor: { a: -1 } }, { porVendedor: { a: 2e6 } },
+      { porVendedor: { a: 1, b: 2, c: 3 } }, { premiacao: { ...DEFAULT_AWARD_CONFIG, pesoVendas: -5 } },
+    ]) expect(validateGoals({ ...goals, ...patch }, users)).toBeTruthy();
+  });
+  it("saldo atual não reduz retroativamente o alvo de recuperação", () => {
+    const cut = new Date(2026, 11, 18, 12);
+    const r = goalSummary(goals, 1200000, [sale("a", 350, "2026-12-05")], "mes", cut);
+    expect(r).toMatchObject({ baseTarget: 100000, recoveryTarget: 1200000, remainingInYear: 1199650, soldInPeriod: 350 });
+  });
+  it("nota arredondada em 69,5 e ausência de amostra preservam o corte existente", () => {
+    for (const [valor, eligible] of [[6949, false], [6950, true]] as const) {
+      const [row] = multidimensionalRanking({
+        goals: { ...goals, anual: 120000, porVendedor: {}, premiacao: { ...DEFAULT_AWARD_CONFIG, pesoVendas: 100, pesoAtividades: 0, pesoRegistros: 0, pesoQualidadeIA: 0 } },
+        users: [user("a")], sales: [sale("a", valor, "2026-11-04")], activities: [], interactions: [], period: "mes", now,
+      });
+      expect(row.elegivelPremio).toBe(eligible);
+    }
   });
 });

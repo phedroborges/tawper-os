@@ -10,7 +10,7 @@ import { ALERT_LABEL, alertsOf, byDueAsc, cadastroOfCompany, companiesWithPhone,
 import { isManager } from "@/lib/constants";
 import { peerOf } from "@/lib/contact-match";
 import { addDays, dayDiff, fmtDateShort, fmtTime, longToday } from "@/lib/dates";
-import { annualGoalOf, goalStartOf, goalStartsIn, periodGoal, periodRange, salesOf, sellersOf, sold } from "@/lib/goals";
+import { annualGoalOf, goalStartsIn, goalSummary, salesOf, sellersOf } from "@/lib/goals";
 import { useNow } from "@/lib/hooks";
 import { isBusinessDay } from "@/lib/route-schedule";
 import { useCurrentUser, useStore } from "@/lib/store";
@@ -272,14 +272,13 @@ export default function MeuDiaPage() {
   // Meta do mês: a do vendedor; para gestor, a da empresa.
   const goals = s.config.goals;
   const meta = useMemo(() => {
-    if (!goals || goals.anual <= 0) return null;
+    if (!goals || goals.anual <= 0 || goals.ano < now.getFullYear()) return null;
     const sales = salesOf(s.deals, s.vendas);
-    const mes = periodRange("mes", now);
     const own = annualGoalOf(goals, sellersOf(s.users, goals.participantes), user.id);
     const personal = own > 0;
     if (!personal && !isManager(user)) return null;
-    const alvo = periodGoal(personal ? own : goals.anual, sales, "mes", now, personal ? user.id : undefined, goalStartOf(goals, now));
-    return { alvo, vendido: sold(sales, mes, personal ? user.id : undefined), personal, comecaEm: goalStartsIn(goals, now) };
+    const { baseTarget: alvo, recoveryTarget: ajustada, soldInPeriod: vendido } = goalSummary(goals, personal ? own : goals.anual, sales, "mes", now, personal ? user.id : undefined);
+    return { alvo, ajustada, vendido, personal, comecaEm: goalStartsIn(goals, now) };
   }, [goals, s.deals, s.vendas, s.users, user, now]);
 
   const selected = pick ?? (atrasadas.length && !hoje.length ? -1 : 0);
@@ -331,8 +330,8 @@ export default function MeuDiaPage() {
             label={meta.personal ? "Minha meta do mês" : "Meta da empresa no mês"}
             value={meta.comecaEm ? "—" : `${meta.alvo > 0 ? Math.round((meta.vendido / meta.alvo) * 100) : 0}%`}
             progress={meta.alvo > 0 ? (meta.vendido / meta.alvo) * 100 : 0}
-            sub={meta.comecaEm ? `começa em ${meta.comecaEm.split(" de ")[0]}` : `${moneyShort(meta.vendido)} de ${moneyShort(meta.alvo)}`}
-            href={isManager(user) ? "/gestao" : undefined}
+            sub={meta.comecaEm ? `começa em ${meta.comecaEm.split(" de ")[0]}` : `${moneyShort(meta.vendido)} de ${moneyShort(meta.alvo)} original${meta.ajustada !== meta.alvo ? ` · ajustada ${moneyShort(meta.ajustada)}` : ""}`}
+            href="/metas"
           />
         ) : (
           <Tile

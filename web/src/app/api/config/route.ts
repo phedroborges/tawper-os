@@ -3,6 +3,8 @@ import { parseConfig, type AppConfig } from "@/lib/config";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { AuthError } from "@/server/auth/session";
 import { loadConfig, saveConfig } from "@/server/config";
+import { validateGoals } from "@/lib/validate-goals";
+import { loadTeam } from "@/server/auth/team";
 import { invalidateCrmReadCache } from "@/server/crm";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +30,10 @@ export async function POST(request: Request) {
         const denied = new AuthError("Só o administrador altera esta configuração.");
         denied.status = 403;
         throw denied;
+      }
+      if (key === "goals") {
+        const error = validateGoals(body.value, (await loadTeam(true)).filter(member => member.ativo));
+        if (error) return NextResponse.json({ error }, { status: 400 });
       }
       const parsed = parseConfig({ [key]: body.value });
       await saveConfig(key, parsed[key]);

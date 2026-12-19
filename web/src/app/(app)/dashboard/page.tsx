@@ -31,7 +31,7 @@ import { Button, Empty, PageHeader, Segmented, Select, Stat } from "@/components
 import { FUNNELS, isManager, saleLabel } from "@/lib/constants";
 import { activitiesByType, cumulativeSales, lossesByReason, MONTH_LABELS, salesByMonth, scopeData, sellerDetail, type SellerDetail } from "@/lib/dashboard";
 import { fmtDateShort, inPeriod, presetPeriod, type Period } from "@/lib/dates";
-import { annualGoalOf, elapsed, goalStartOf, goalStartsIn, periodGoal, salesOf, sellerDailyActivityMatrix, sellersOf, sold, periodRange } from "@/lib/goals";
+import { annualGoalOf, elapsed, goalStartOf, goalStartsIn, goalSummary, salesOf, sellerDailyActivityMatrix, sellersOf, sold, periodRange } from "@/lib/goals";
 import { useNow } from "@/lib/hooks";
 import { recordResult, type AgentRecord } from "@/lib/registros";
 import { avgTimeByStage, computeMetrics, dealValue, stageDistribution, type Metric } from "@/lib/selectors";
@@ -157,19 +157,20 @@ export default function DashboardPage() {
 
   // Meta do ano e ritmo do mês atual no mesmo recorte de vendedor.
   const goals = s.config.goals;
-  const metaAnual = goals && !companyId && faixa === 0 ? (ownerId ? annualGoalOf(goals, sellersOf(s.users, goals.participantes), ownerId) : goals.anual) : 0;
+  const metaAnual = goals && goals.ano === now.getFullYear() && !companyId && faixa === 0 ? (ownerId ? annualGoalOf(goals, sellersOf(s.users, goals.participantes), ownerId) : goals.anual) : 0;
 
   const pace = useMemo(() => {
     const monthRange = periodRange("mes", now);
     const sales = salesOf(d.deals, s.vendas);
     const monthSold = sold(sales, monthRange, ownerId);
-    const monthGoal = metaAnual > 0 && goals ? periodGoal(metaAnual, sales, "mes", now, ownerId, goalStartOf(goals, now)) : 0;
+    const summary = goals && metaAnual > 0 ? goalSummary(goals, metaAnual, sales, "mes", now, ownerId) : null;
+    const monthGoal = summary?.baseTarget ?? 0;
     const elapsedFrac = Math.max(0.03, elapsed(monthRange, now));
     const elapsedPct = Math.round(elapsedFrac * 100);
     const expectedNow = monthGoal * elapsedFrac;
     const projected = monthSold / elapsedFrac;
     const pct = monthGoal > 0 ? Math.round((monthSold / monthGoal) * 100) : 0;
-    return { monthSold, monthGoal, elapsedPct, expectedNow, projected, pct };
+    return { monthSold, monthGoal, adjusted: summary?.recoveryTarget, elapsedPct, expectedNow, projected, pct };
   }, [d.deals, s.vendas, goals, metaAnual, now, ownerId]);
 
   // Inteligência empresarial: Forecast ponderado, Ticket médio, Ciclo médio e Maior gargalo do funil.
@@ -248,7 +249,7 @@ export default function DashboardPage() {
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-[26px] font-bold leading-none tabular-nums text-ink">{moneyShort(pace.monthSold)}</span>
                 {pace.monthGoal > 0 ? (
-                  <span className="text-[13px] text-muted">de {moneyShort(pace.monthGoal)}</span>
+                  <span className="text-[13px] text-muted">de {moneyShort(pace.monthGoal)} original{pace.adjusted !== pace.monthGoal && ` · ajustada ${moneyShort(pace.adjusted)}`}</span>
                 ) : (
                   <span className="text-[12.5px] text-muted">no mês</span>
                 )}
@@ -272,11 +273,13 @@ export default function DashboardPage() {
                     ? `+${moneyShort(paceDiff)} acima do ritmo`
                     : `${moneyShort(Math.abs(paceDiff))} abaixo do ritmo`}
               </span>
-            ) : metaAnual > 0 && goals && goalStartsIn(goals, now) ? (
+            ) : goals && (companyId || faixa !== 0) ? (
+              <span>Meta indisponível neste recorte</span>
+            ) : goals && goalStartsIn(goals, now) ? (
               <span className="text-[12px] text-muted">A meta começa em {goalStartsIn(goals, now)}</span>
             ) : (
               <Link href="/metas" className="text-[12px] font-semibold text-navy-3 hover:text-brand">
-                Configurar metas →
+                Sem meta vigente · Ver metas →
               </Link>
             )}
           </div>
@@ -507,10 +510,10 @@ export default function DashboardPage() {
             format={moneyShort}
             series={[
               { name: "Vendido acumulado", color: CATEGORY_COLORS[0], values: acumulado },
-              ...(metaAnual > 0 ? [{ name: "Meta acumulada", color: "#657087", dashed: true, values: MONTH_LABELS.map((_, i) => (metaAnual * (i + 1)) / 12) }] : []),
+              ...(metaAnual > 0 ? [{ name: "Meta acumulada", color: "#657087", dashed: true, values: MONTH_LABELS.map((_, i) => (metaAnual * Math.max(0, i + 1 - (goals ? goalStartOf(goals, now) : 0))) / 12) }] : []),
             ]}
           />
-          {metaAnual <= 0 && <p className="mt-1 text-[11.5px] text-muted">Defina a meta do ano em Configurações › Metas para comparar com a linha da meta.</p>}
+          {metaAnual <= 0 && <p className="mt-1 text-[11.5px] text-muted">Meta indisponível neste recorte.</p>}
         </div>
       ),
     },

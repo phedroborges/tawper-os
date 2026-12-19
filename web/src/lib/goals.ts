@@ -29,7 +29,7 @@ export function salesOf(deals: Deal[], vendas: Venda[] = []): Sale[] {
  * Meta de um ano que ainda não começou (ex.: meta de 2027 lançada em dezembro de 2026) não cobra nada: devolve 12.
  */
 export function goalStartOf(goals: Pick<Goals, "ano" | "inicioMes">, now: Date): number {
-  if (goals.ano > now.getFullYear()) return 12;
+  if (goals.ano !== now.getFullYear()) return 12;
   return goals.ano === now.getFullYear() ? Math.min(11, Math.max(0, goals.inicioMes ?? 0)) : 0;
 }
 
@@ -42,6 +42,7 @@ const NOME_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "j
 
 /** "janeiro de 2027" enquanto a meta ainda não começou a contar; null depois que começa. */
 export function goalStartsIn(goals: Pick<Goals, "ano" | "inicioMes">, now: Date): string | null {
+  if (goals.ano < now.getFullYear()) return null;
   const start = goalStartOf(goals, now);
   if (start <= now.getMonth()) return null;
   return `${NOME_MES[goals.inicioMes ?? 0]} de ${goals.ano}`;
@@ -55,7 +56,7 @@ export function periodRange(period: GoalPeriod, now: Date): { from: Date; to: Da
 }
 
 export function sold(sales: Sale[], range: { from: Date; to: Date }, ownerId?: string) {
-  return sales.filter((s) => s.at >= range.from && s.at < range.to && (!ownerId || s.ownerId === ownerId)).reduce((sum, s) => sum + s.valor, 0);
+  return sales.filter((s) => s.at >= range.from && s.at < range.to && (!ownerId || s.ownerId === ownerId)).reduce((sum, s) => sum + Math.round(s.valor * 100), 0) / 100;
 }
 
 /** Quem tem meta de venda: vendedores, representantes e os gestores marcados como "também vendem" (ex.: o diretor). */
@@ -63,15 +64,49 @@ export function sellersOf(users: User[], participantes: string[] = []) {
   return users.filter((u) => u.role === "vendedor" || u.role === "representante" || participantes.includes(u.id));
 }
 
-/** Meta anual de uma pessoa: a que o administrador digitou; sem ela, o que sobra da meta da empresa dividido por igual. */
-export function annualGoalOf(goals: Goals, sellers: User[], userId: string): number {
-  const explicit = goals.porVendedor[userId];
-  if (typeof explicit === "number" && explicit > 0) return explicit;
-  if (!sellers.some((s) => s.id === userId)) return 0;
-  const withGoal = sellers.filter((s) => (goals.porVendedor[s.id] ?? 0) > 0);
-  const rest = sellers.length - withGoal.length;
-  const taken = withGoal.reduce((sum, s) => sum + goals.porVendedor[s.id], 0);
-  return rest > 0 ? Math.max(0, goals.anual - taken) / rest : 0;
+/** Rateio em centavos. Valores de quem saiu ficam inativos, inclusive ao reabrir o formulário. */
+export function allocateGoals(goals: Goals, sellers: User[]) {
+  const eligibleIds = [...new Set(sellers.map(s => s.id))].sort();
+  const allocations = new Map<string, number>();
+  const pending: string[] = [];
+  let balance = Math.round(goals.anual * 100);
+  for (const id of eligibleIds) {
+    const cents = Math.round(goals.porVendedor[id] * 100);
+    if (Number.isSafeInteger(cents) && cents > 0) {
+      balance -= cents;
+      allocations.set(id, cents / 100);
+    } else pending.push(id);
+  }
+  if (pending.length) {
+    const rest = Math.max(0, balance);
+    const each = Math.floor(rest / pending.length);
+    pending.forEach((id, i) => allocations.set(id, (each + Number(i < rest % pending.length)) / 100));
+    balance -= rest;
+  }
+  return { eligibleIds, allocations, unallocated: balance / 100 };
+}
+
+export function annualGoalOf(goals: Goals, sellers: User[], userId: string) {
+  return allocateGoals(goals, sellers).allocations.get(userId) ?? 0;
+}
+
+export function goalSummary(goals: Goals, annual: number, sales: Sale[], period: GoalPeriod, now: Date, ownerId?: string) {
+  const start = goalStartOf(goals, now);
+  const yearStart = new Date(now.getFullYear(), start, 1);
+  const range = periodRange(period, now);
+  const from = new Date(Math.max(+range.from, +yearStart));
+  const to = new Date(+now + 1);
+  const annualEffective = countedAnnual(annual, start);
+  const baseTarget = startedPeriodGoal(annual, period, now, start);
+  const recoveryTarget = periodGoal(annual, sales, period, now, ownerId, start);
+  const soldInPeriod = sold(sales, { from, to }, ownerId);
+  const soldInYear = sold(sales, { from: yearStart, to }, ownerId);
+  return {
+    annualConfigured: annual, annualEffective, baseTarget, recoveryTarget,
+    soldInPeriod, soldInYear, remainingInYear: Math.max(0, annualEffective - soldInYear),
+    attainment: baseTarget > 0 ? soldInPeriod / baseTarget : null,
+    awardBasis: baseTarget, range: { from, to: range.to },
+  };
 }
 
 /** Meta proporcional do período (anual dividida pelo número de períodos no ano). */
@@ -121,13 +156,12 @@ export interface RankRow {
 /** Ranking por valor vendido no período; empate fica com quem está mais perto da própria meta. */
 export function ranking(goals: Goals, users: User[], sales: Sale[], period: GoalPeriod, now: Date, useBase = false): RankRow[] {
   const sellers = sellersOf(users, goals.participantes);
-  const range = periodRange(period, now);
+  const { allocations } = allocateGoals(goals, sellers);
   return users
     .map((user) => {
-      const annual = annualGoalOf(goals, sellers, user.id);
-      const start = goalStartOf(goals, now);
-      const meta = useBase ? startedPeriodGoal(annual, period, now, start) : periodGoal(annual, sales, period, now, user.id, start);
-      const vendido = sold(sales, range, user.id);
+      const summary = goalSummary(goals, allocations.get(user.id) ?? 0, sales, period, now, user.id);
+      const meta = useBase ? summary.baseTarget : summary.recoveryTarget;
+      const vendido = summary.soldInPeriod;
       return { user, vendido, meta, pct: meta > 0 ? (vendido / meta) * 100 : 0 };
     })
     .filter((r) => r.meta > 0 || r.vendido > 0)
@@ -351,8 +385,7 @@ export function multidimensionalRanking(params: {
   return sellers
     .map((user) => {
       const annual = annualGoalOf(goals, sellers, user.id);
-      const metaVenda = startedPeriodGoal(annual, period, now, goalStartOf(goals, now));
-      const vendido = sold(sales, range, user.id);
+      const { awardBasis: metaVenda, soldInPeriod: vendido } = goalSummary(goals, annual, sales, period, now, user.id);
       const vendasScore = metaVenda > 0 ? clamp100((vendido / metaVenda) * 100) : vendido > 0 ? 100 : 0;
 
       const userDoneActs = activities.filter((a) => {

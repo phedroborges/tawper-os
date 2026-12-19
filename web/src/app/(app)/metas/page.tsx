@@ -14,9 +14,8 @@ import {
   elapsed,
   multidimensionalRanking,
   PERIOD_LABEL,
-  goalStartOf,
   goalStartsIn,
-  periodGoal,
+  goalSummary,
   periodRange,
   ranking,
   recordGoalForSeller,
@@ -26,8 +25,6 @@ import {
   sellerDailyActivityMatrix,
   sellerRecordsDone,
   sellersOf,
-  sold,
-  startedPeriodGoal,
   TARGET_UNIT,
   TARGET_WINDOW,
   targetDone,
@@ -164,14 +161,13 @@ export default function MetasPage() {
   }
 
   const awardCfg = { ...DEFAULT_AWARD_CONFIG, ...(goals.premiacao ?? {}) };
-  const fracao = elapsed(range, now);
-  const inicio = goalStartOf(goals, now);
+  const summary = goalSummary(goals, goals.anual, sales, period, now);
+  const fracao = elapsed(summary.range, now);
   const comecaEm = goalStartsIn(goals, now);
-  const metaEmpresa = startedPeriodGoal(goals.anual, period, now, inicio);
-  const metaEmpresaCobranca = periodGoal(goals.anual, sales, period, now, undefined, inicio);
-  const vendidoEmpresa = sold(sales, range);
-  const vendidoAnoEmpresa = sold(sales, periodRange("ano", now));
-  const rows = ranking(goals, users, sales, period, now, true);
+  const { baseTarget: metaEmpresa, recoveryTarget: metaEmpresaCobranca, soldInPeriod: vendidoEmpresa, soldInYear: vendidoAnoEmpresa } = summary;
+  const ranked = ranking(goals, users, sales, period, now, true);
+  const rows = ranked.filter(r => r.meta > 0);
+  const outside = ranked.filter(r => r.meta === 0);
   const multiRows = multidimensionalRanking({
     goals,
     users,
@@ -184,19 +180,17 @@ export default function MetasPage() {
   });
   const podium = multiRows.slice(0, 3);
 
-  const focoId = manager ? who || sellers[0]?.id || user.id : user.id;
-  const foco = users.find((u) => u.id === focoId) ?? user;
-  const metaAnualFoco = annualGoalOf(goals, sellers, foco.id);
-  const mes = periodRange("mes", now);
+  const foco = manager ? sellers.find(u => u.id === who) ?? sellers.find(u => u.id === user.id) ?? sellers[0] ?? user : user;
+  const focoId = foco.id;
+  const metaAnualFoco = annualGoalOf(goals, sellers, focoId);
+  const { range: mes, baseTarget: metaMes, recoveryTarget: metaMesCobranca, soldInPeriod: vendidoMes } =
+    goalSummary(goals, metaAnualFoco, sales, "mes", now, focoId);
   const fracaoMes = elapsed(mes, now);
-  const metaMes = startedPeriodGoal(metaAnualFoco, "mes", now, inicio);
-  const metaMesCobranca = periodGoal(metaAnualFoco, sales, "mes", now, foco.id, inicio);
-  const vendidoMes = sold(sales, mes, foco.id);
   const faltaMes = Math.max(0, metaMes - vendidoMes);
   const openDealsFoco = deals.filter((d) => d.status === "aberta" && d.ownerId === foco.id);
   const pipelineFoco = openDealsFoco.reduce((sum, d) => sum + (d.valor ?? 0), 0);
   const path = salesPath(faltaMes, deals, foco.id);
-  const vendasMes = sales.filter((s) => s.ownerId === foco.id && s.at >= mes.from && s.at < mes.to).length;
+  const vendasMes = sales.filter((s) => s.ownerId === foco.id && s.at >= mes.from && s.at <= now).length;
 
   const sellerRecordRows = sellers.map((seller) => {
     const recGoal = recordGoalForSeller(goals, seller.id, period, now);
@@ -215,7 +209,7 @@ export default function MetasPage() {
   const widgets: DashboardWidgetDef[] = [
     {
       id: "ranking-premiacao",
-      title: "Pódio & Premiação Integral",
+      title: "Pódio e premiação · Simulação",
       subtitle: awardCfg.premioDescricao || "Pontuação por Vendas + Atividades + Registros + Qualidade IA",
       defaultSize: "lg",
       allowedSizes: ["md", "lg"],
@@ -224,6 +218,12 @@ export default function MetasPage() {
       headerRight: <Medal size={15} className="text-amber-500" />,
       render: () => (
         <div className="space-y-4">
+          <details className="rounded-md bg-soft p-3 text-xs leading-relaxed text-muted">
+            <summary className="cursor-pointer font-semibold text-ink">Como a nota é calculada</summary>
+            <p>Os componentes valem até 100 pontos cada. A média ponderada é arredondada para o inteiro mais próximo. São necessários 70 pontos e os mínimos aplicáveis.</p>
+            <p>Vendas usam a meta original. Atividades combinam 60% de volume e 40% de pontualidade pelo horário. Por mês, consideramos 20 dias ou 4 semanas e, sem parâmetros, 20 atividades.</p>
+            <p>Limites efetivos de 80% dos valores configurados · pontualidade {awardCfg.metaPontualidade * 80 / 100}% e qualidade {awardCfg.metaQualidadeIA * 80 / 100}%. Sem amostra, o respectivo mínimo não bloqueia a simulação.</p>
+          </details>
           <SegmentedMixBar
             items={[
               { key: "vendas", label: "Vendas", value: awardCfg.pesoVendas, display: `${awardCfg.pesoVendas}%`, color: "#29387f" },
@@ -305,7 +305,7 @@ export default function MetasPage() {
                       </td>
                       <td className="px-2 py-2.5 text-right">
                         <span className="font-semibold text-ink">{r.registrosScore}</span>
-                        <span className="block text-[10.5px] text-muted">{r.registrosFeitos}/{r.metaRegistros}</span>
+                        <span className="block text-[10.5px] text-muted">{r.registrosFeitos}/{r.metaRegistros} · {Math.round(r.registrosFeitos * 100 / Math.max(1, r.metaRegistros))}%</span>
                       </td>
                       <td className="px-2 py-2.5 text-right">
                         <span className="font-semibold text-ink">{r.qualidadeIaScore}</span>
@@ -348,14 +348,14 @@ export default function MetasPage() {
       render: () => (
         <DotMatrixChart
           rows={activityMatrix}
-          colLabels={["21 dias atrás", "10 dias atrás", "Hoje"]}
+          colLabels={["20 dias atrás", "10 dias atrás", "Hoje"]}
           tone="ok"
         />
       ),
     },
     {
       id: "meta-empresa",
-      title: metaEmpresa > 0 ? `Meta da empresa · ${moneyShort(vendidoEmpresa)} de ${moneyShort(metaEmpresa)}` : `Meta da empresa · ${moneyShort(vendidoEmpresa)} vendidos`,
+      title: metaEmpresa > 0 ? `Meta original · ${moneyShort(vendidoEmpresa)} de ${moneyShort(metaEmpresa)}` : `Meta da empresa · ${moneyShort(vendidoEmpresa)} vendidos`,
       subtitle: `${PERIOD_LABEL[period]} atual · evolução dos últimos 6 meses`,
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -370,11 +370,11 @@ export default function MetasPage() {
               <span>{metaEmpresa > 0 ? `${Math.round((vendidoEmpresa / metaEmpresa) * 100)}% da meta do ${PERIOD_LABEL[period].toLowerCase()}` : "sem meta no período"}</span>
               <span>{metaEmpresa <= 0 ? (comecaEm ? `a meta começa em ${comecaEm}` : "") : vendidoEmpresa >= metaEmpresa ? "meta do período batida!" : `faltam ${money(metaEmpresa - vendidoEmpresa)}`}</span>
             </div>
-            {period !== "ano" && metaEmpresaCobranca > metaEmpresa * 1.05 && (
+            {period !== "ano" && metaEmpresaCobranca !== metaEmpresa && (
               <div className="mt-3 flex items-start gap-2 rounded-[6px] border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-[12px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-100">
                 <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-300" />
                 <span>
-                  <b>Consciência do ano:</b> acumulado {moneyShort(vendidoAnoEmpresa)} de {moneyShort(goals.anual)}. Para fechar {goals.ano} no alvo, o ritmo exigido é <b>{moneyShort(metaEmpresaCobranca)}/{PERIOD_LABEL[period].toLowerCase()}</b>.
+                  Acumulado {moneyShort(vendidoAnoEmpresa)} de {moneyShort(summary.annualEffective)}. Saldo anual {moneyShort(summary.remainingInYear)}. Meta ajustada <b>{moneyShort(metaEmpresaCobranca)}/{PERIOD_LABEL[period].toLowerCase()}</b>.
                 </span>
               </div>
             )}
@@ -406,6 +406,11 @@ export default function MetasPage() {
       defaultRows: 2,
       allowedRows: [1, 2, 3],
       render: () => (
+        <div>
+        {outside.map(r => <details key={r.user.id} className="mb-2 rounded bg-soft p-2 text-xs">
+          <summary className="cursor-pointer">{r.user.name} · sem meta · {money(r.vendido, true)}</summary>
+          Receita incluída no total da empresa, fora da classificação por meta.
+        </details>)}
         <ProportionalBarList
           rows={rows.map((r, i) => ({
             key: r.user.id,
@@ -417,6 +422,7 @@ export default function MetasPage() {
             onClick: manager ? () => setWho(r.user.id) : undefined,
           }))}
         />
+        </div>
       ),
     },
     {
@@ -475,19 +481,18 @@ export default function MetasPage() {
               </div>
             </div>
 
-            {metaMesCobranca > metaMes * 1.05 && (
+            {metaMesCobranca !== metaMes && (
               <div className="flex items-start gap-2 rounded-[6px] border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-[11.5px] text-amber-950">
                 <AlertTriangle size={13} className="mt-0.5 shrink-0 text-amber-700" />
                 <span>
-                  Para recuperar o saldo de {goals.ano}, o ritmo anual exigido é <b>{moneyShort(metaMesCobranca)}/mês</b>.
+                  Meta ajustada do mês <b>{moneyShort(metaMesCobranca)}/mês</b>.
                 </span>
               </div>
             )}
 
             <div className="grid grid-cols-3 gap-2 text-center">
               {(["trimestre", "semestre", "ano"] as GoalPeriod[]).map((p) => {
-                const meta = startedPeriodGoal(metaAnualFoco, p, now, inicio);
-                const v = sold(sales, periodRange(p, now), foco.id);
+                const { baseTarget: meta, soldInPeriod: v } = goalSummary(goals, metaAnualFoco, sales, p, now, foco.id);
                 return (
                   <div key={p} className="rounded-[6px] bg-soft/60 px-2 py-2">
                     <div className="label">{PERIOD_LABEL[p]}</div>
@@ -666,7 +671,9 @@ export default function MetasPage() {
         }
       />
 
-      <DraggableWidgetGrid board="metas" widgets={widgets} />
+      {goals.ano < now.getFullYear() && <p role="status">A meta de {goals.ano} encerrou em dezembro. Não há meta vigente para este ano.</p>}
+      {!sellers.length && <p>Nenhum participante de meta ativo.</p>}
+      <DraggableWidgetGrid board="metas" widgets={sellers.length ? widgets : widgets.filter(w => w.id !== "minha-meta")} />
     </div>
   );
 }

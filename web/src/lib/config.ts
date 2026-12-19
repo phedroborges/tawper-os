@@ -231,13 +231,13 @@ export function parseConfig(raw: Partial<Record<keyof AppConfig, unknown>>): App
     stageRules: obj(raw.stageRules) as AppConfig["stageRules"],
     activityRules: obj(raw.activityRules) as AppConfig["activityRules"],
     goals:
-      typeof goals.anual === "number" && typeof goals.ano === "number"
+      typeof goals.anual === "number" && Number.isFinite(goals.anual) && goals.anual >= 0 && typeof goals.ano === "number" && Number.isInteger(goals.ano)
         ? {
             ano: goals.ano,
             anual: goals.anual,
             ...(typeof goals.inicioMes === "number" && goals.inicioMes >= 1 && goals.inicioMes <= 11 ? { inicioMes: Math.round(goals.inicioMes) } : {}),
-            porVendedor: obj(goals.porVendedor) as Record<string, number>,
-            participantes: Array.isArray(goals.participantes) ? goals.participantes.filter((x): x is string => typeof x === "string") : [],
+            porVendedor: Object.fromEntries(Object.entries(obj(goals.porVendedor)).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]) && entry[1] >= 0)),
+            participantes: Array.isArray(goals.participantes) ? [...new Set(goals.participantes.filter((x): x is string => typeof x === "string"))] : [],
             atividades: Array.isArray(goals.atividades) ? (goals.atividades as ActivityTarget[]) : [],
             ...(registros ? { registros } : {}),
             ...(premiacao ? { premiacao } : {}),
