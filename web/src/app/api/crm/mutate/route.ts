@@ -85,7 +85,7 @@ export async function POST(request: Request) {
       }
       case "moveDeal": {
         await checkCompanyWrite(session, body.action, { dealId: body.dealId });
-        await moveDealRecord({ ...body, actorId: session.userId });
+        await moveDealRecord({ ...body, actorId: session.userId, actorType: "user", requestId: undefined });
         response = NextResponse.json({ ok: true });
         break;
       }

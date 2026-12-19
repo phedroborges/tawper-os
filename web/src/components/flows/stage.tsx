@@ -9,7 +9,7 @@ import { Badge, Button, Checkbox, Field, Input, Select, Textarea } from "@/compo
 import { FUNNELS, getStage, saleLabel, MARCAS, MOTIVOS_ESPERA, MOTIVOS_PERDA, PAPEIS, PAPEL_GUIA, influenciaDoPapel, PRENSAS, RAMOS, stageIndex, type Criterion } from "@/lib/constants";
 import { addDays, fmtDateShort, fmtDue, fromInputDate, rel, toInputDate } from "@/lib/dates";
 import { criterionMet, daysInStage, pendingOf } from "@/lib/selectors";
-import { runWithoutAutoAdvance, useStore, warnNoBack, type ActivityDraft } from "@/lib/store";
+import { runWithoutAutoAdvance, saveCompanyCadastro, useStore, warnNoBack, type ActivityDraft } from "@/lib/store";
 import type { Company, Contact, Papel, Potencial, Prensa } from "@/lib/types";
 import { formatWhatsApp, isValidWhatsApp, storedWhatsApp } from "@/lib/br-ids";
 import { useUI } from "@/lib/ui-store";
@@ -23,9 +23,10 @@ export function MoveStageModal({ dealId, toStageId, preChecks, nota: initialNota
   const deal = s.deals.find((d) => d.id === dealId);
   const company = s.companies.find((c) => c.id === deal?.companyId);
   const stages = deal ? FUNNELS[deal.funnel].stages : [];
+  const move = useAction();
   const curIdx = deal ? stageIndex(deal.funnel, deal.stageId) : 0;
   const [target, setTarget] = useState(() => {
-    if (toStageId && deal && stageIndex(deal.funnel, toStageId) >= curIdx) return toStageId;
+    if (toStageId && deal && stageIndex(deal.funnel, toStageId) === curIdx + 1) return toStageId;
     return stages[curIdx + 1]?.id ?? "";
   });
   const [checks, setChecks] = useState<Record<string, boolean>>({ ...(preChecks ?? {}) });
@@ -65,24 +66,34 @@ export function MoveStageModal({ dealId, toStageId, preChecks, nota: initialNota
   const tasks = targetStage?.tarefas ?? [];
   const selectedTasks = tasks.filter((_, i) => tasksSel[i]);
   const needsNext = !hasPending && selectedTasks.length === 0 && !targetStage?.terminal;
-  const canConfirm = Boolean(targetStage && !targetStage.terminal && targetIdx >= curIdx && missing.length === 0 && !needsNext);
+  const canConfirm = Boolean(targetStage && !targetStage.terminal && targetIdx === curIdx + 1 && missing.length === 0 && !needsNext);
 
-  const confirm = () => {
-    if (!targetStage || targetIdx < curIdx) return;
+  const confirm = async () => {
+    if (!targetStage || !canConfirm) return;
     if (newContact.nome.trim() && newContact.whatsapp.trim() && !isValidWhatsApp(newContact.whatsapp)) {
       toast("WhatsApp inválido", { sub: "Use um celular brasileiro com DDD, no formato (64) 99999-9999.", tone: "warn" });
       return;
     }
     const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined && v !== ""));
     const tarefas: ActivityDraft[] = selectedTasks.map((t, i) => ({ companyId: company.id, dealId: deal.id, titulo: t.titulo, tipo: t.tipo, dueAt: rel(t.prazoDias, 9 + i), ownerId: deal.ownerId, origem: "regra" }));
-    runWithoutAutoAdvance(() => {
-      if (Object.keys(patch).length) s.updateCompany(company.id, patch);
-      if (newContact.nome.trim()) {
-        s.addContact({ companyId: company.id, nome: newContact.nome, cargo: newContact.cargo, papel: newContact.papel, influencia: influenciaDoPapel(newContact.papel), whatsapp: storedWhatsApp(newContact.whatsapp), canal: "WhatsApp", autorizaContato: true, ativo: true });
+    const contact = newContact.nome.trim() ? { companyId: company.id, nome: newContact.nome, cargo: newContact.cargo, papel: newContact.papel, influencia: influenciaDoPapel(newContact.papel), whatsapp: storedWhatsApp(newContact.whatsapp), canal: "WhatsApp" as const, autorizaContato: true, ativo: true } : undefined;
+    if (contact || Object.keys(patch).length) {
+      if (process.env.NEXT_PUBLIC_TAWPER_USE_SUPABASE === "true") {
+        await saveCompanyCadastro(company.id, patch, contact, false);
+      } else {
+        runWithoutAutoAdvance(() => {
+          if (Object.keys(patch).length) s.updateCompany(company.id, patch);
+          if (contact) s.addContact(contact);
+        });
       }
-      s.moveDeal(deal.id, targetStage.id, { checks, tarefas, nota: nota.trim() || undefined });
+      setFields({});
+      setNewContact({ nome:"", cargo:"", papel:"Técnico", whatsapp:"" });
+    }
+    await s.moveDeal(deal.id, targetStage.id, { checks, tarefas, nota: nota.trim() || undefined });
+    const extra = await s.autoAdvanceDeal(deal.id, { ignoreHold: true }).catch(() => {
+      toast("Primeira etapa salva", { tone: "warn", sub: "Verifique os critérios antes de avançar novamente." });
+      return 0;
     });
-    const extra = s.autoAdvanceDeal(deal.id, { ignoreHold: true });
     const fresh = useStore.getState().deals.find((d) => d.id === deal.id);
     const landed = fresh ? getStage(fresh.funnel, fresh.stageId) : targetStage;
     toast(`Etapa alterada para ${landed.nome}`, {
@@ -211,7 +222,8 @@ export function MoveStageModal({ dealId, toStageId, preChecks, nota: initialNota
             <Button variant="ghost" onClick={close}>
               Cancelar
             </Button>
-            <Button variant="primary" onClick={confirm} disabled={!canConfirm}>
+            {move.error && <span role="alert" className="text-sm text-brand">{move.error}</span>}
+            <Button variant="primary" onClick={() => void move.run(confirm)} disabled={!canConfirm || move.busy}>
               <Check size={15} /> Confirmar mudança
             </Button>
           </>
@@ -224,7 +236,7 @@ export function MoveStageModal({ dealId, toStageId, preChecks, nota: initialNota
             <button
               key={st.id}
               type="button"
-              disabled={i === curIdx}
+              disabled={i === curIdx || i > curIdx + 1 || move.busy}
               onClick={() => {
                 if (i < curIdx) {
                   warnNoBack(deal.id);
@@ -239,7 +251,7 @@ export function MoveStageModal({ dealId, toStageId, preChecks, nota: initialNota
                 st.id === target && "border-navy bg-navy text-white",
                 st.id !== target && i > curIdx && "border-line bg-white text-muted hover:text-ink",
               )}
-              title={i < curIdx ? "Não é possível voltar etapa" : undefined}
+              title={i < curIdx ? "Não é possível voltar etapa" : i > curIdx + 1 ? "Valide os critérios das etapas anteriores" : undefined}
             >
               {i + 1}. {st.nome}
             </button>

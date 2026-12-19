@@ -10,7 +10,7 @@ import { parseQuickNote, QUICK_EXAMPLES, type QuickProposal } from "@/lib/ai";
 import { companyContext, funnelStages } from "@/lib/ai-context";
 import { ACTIVITY_TYPES, FUNNELS, FIELD_LABELS, isManager, stageIndex, placeOf } from "@/lib/constants";
 import { fmtDue, fromInputDate, toInputDate } from "@/lib/dates";
-import { missingCriteria, nextStepOf, openDealOf } from "@/lib/selectors";
+import { nextStepOf, openDealOf } from "@/lib/selectors";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
 import type { ActivityType, Company, Prioridade } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
@@ -297,24 +297,11 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
       const fresh = useStore.getState();
       const d2 = fresh.deals.find((x) => x.id === deal.id)!;
       const c2 = fresh.companies.find((x) => x.id === company.id)!;
-      const falta = missingCriteria(fresh, d2, c2);
+      if (!c2 || !d2) return;
       if (stageIndex(d2.funnel, p.etapaSugerida.stageId) <= stageIndex(d2.funnel, d2.stageId)) {
         return;
       }
-      if (falta.length === 0) {
-        const st = FUNNELS[d2.funnel].stages.find((x) => x.id === p.etapaSugerida!.stageId)!;
-        const t = st.tarefas[0];
-        fresh.moveDeal(d2.id, st.id, {
-          nota: "Mudança sugerida pela IA a partir do registro do vendedor.",
-          tarefas: t ? [{ companyId: company.id, dealId: d2.id, titulo: t.titulo, tipo: t.tipo, dueAt: p.proximoPasso.dueAt, ownerId: d2.ownerId, origem: "regra" }] : [],
-        });
-        const extra = useStore.getState().autoAdvanceDeal(d2.id, { ignoreHold: true });
-        const landed = useStore.getState().deals.find((x) => x.id === d2.id);
-        const nome = landed ? FUNNELS[landed.funnel].stages.find((x) => x.id === landed.stageId)?.nome ?? st.nome : st.nome;
-        toast(`Etapa alterada para ${nome}`, { tone: "ai", sub: extra > 0 ? "Etapas já cumpridas foram avançadas automaticamente" : "Sugerida pela IA, confirmada por você" });
-      } else {
-        setTimeout(() => open({ kind: "move", dealId: deal.id, toStageId: p.etapaSugerida!.stageId, preChecks: p.checks }), 120);
-      }
+      setTimeout(() => open({ kind: "move", dealId: deal.id, toStageId: p.etapaSugerida!.stageId, preChecks: p.checks }), 120);
     }
   };
 

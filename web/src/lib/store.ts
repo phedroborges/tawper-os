@@ -90,8 +90,8 @@ interface Actions {
     dealId: string,
     toStageId: string,
     opts?: { checks?: Record<string, boolean>; tarefas?: ActivityDraft[]; nota?: string; origem?: AuditEntry["origem"] },
-  ) => void;
-  autoAdvanceDeal: (dealId: string, opts?: { untilStageId?: string; origem?: AuditEntry["origem"]; ignoreHold?: boolean }) => number;
+  ) => Promise<void>;
+  autoAdvanceDeal: (dealId: string, opts?: { untilStageId?: string; origem?: AuditEntry["origem"]; ignoreHold?: boolean }) => Promise<number>;
   setChecklist: (dealId: string, checks: Record<string, boolean>, origem?: AuditEntry["origem"]) => void;
   winDeal: (dealId: string, input: { valor: number; obs?: string }) => Promise<{ recurrenceDealId: string; posVendaId: string }>;
   loseDeal: (dealId: string, input: { motivo: string; obs?: string }) => Promise<void>;
@@ -187,10 +187,10 @@ export function runWithoutAutoAdvance(fn: () => void) {
 
 function queueAdvance(get: () => AppState, dealId?: string) {
   if (!dealId || suppressAdvance) return;
-  queueMicrotask(() => {
+  queueMicrotask(async () => {
     const held = get().deals.find((d) => d.id === dealId);
     if (held?.autoAdvanceHold) return;
-    const hops = get().autoAdvanceDeal(dealId);
+    const hops = await get().autoAdvanceDeal(dealId).catch(e => { reportError(e, "Confira a etapa atual"); return 0; });
     if (!hops) return;
     const deal = get().deals.find((d) => d.id === dealId);
     if (!deal) return;
@@ -269,7 +269,7 @@ async function postMutate<T>(body: Record<string, unknown>): Promise<T> {
  * Salva o cadastro da empresa (e, se vier, o contato novo) esperando o banco responder.
  * Erro sobe para a tela; com sucesso, relê o CRM e reaplica as regras de etapa.
  */
-export async function saveCompanyCadastro(id: string, patch: Partial<Company>, contact?: Omit<Contact, "id">): Promise<void> {
+export async function saveCompanyCadastro(id: string, patch: Partial<Company>, contact?: Omit<Contact, "id">, advance = true): Promise<void> {
   const clean: Partial<Company> = { ...patch };
   if (clean.cnpj !== undefined) clean.cnpj = storedCNPJ(clean.cnpj);
   if (clean.uf !== undefined) clean.regiao = regionForUf(clean.uf) || undefined;
@@ -285,7 +285,7 @@ export async function saveCompanyCadastro(id: string, patch: Partial<Company>, c
   if (!USE_SUPABASE) return;
   await refreshCrm().catch(() => undefined);
   const get = useStore.getState;
-  queueAdvance(get, get().deals.find((d) => d.companyId === id && d.status === "aberta")?.id);
+  if (advance) queueAdvance(get, get().deals.find((d) => d.companyId === id && d.status === "aberta")?.id);
 }
 
 /** Cria ou edita uma rota (nome, vendedor e empresas). Gestor e admin. */
@@ -691,7 +691,7 @@ export const useStore = create<AppState>()(
         },
 
         // -------------------------------------------------------------------
-        moveDeal: (dealId, toStageId, opts = {}) => {
+        moveDeal: async (dealId, toStageId, opts = {}) => {
           const s = get();
           const deal = s.deals.find((d) => d.id === dealId);
           if (!deal || stageKeyToUi(deal.stageId) === stageKeyToUi(toStageId)) return;
@@ -705,6 +705,15 @@ export const useStore = create<AppState>()(
           const nota = opts.nota;
           const company = s.companies.find((c) => c.id === deal.companyId)!;
           const checks = { ...deal.checklist, ...(opts.checks ?? {}) };
+          if (!company || company.status !== "ativa" || deal.status !== "aberta" || toIdx !== fromIdx+1 || to.terminal)
+            throw new Error("Selecione a próxima etapa de uma oportunidade ativa.");
+          if (missingCriteria(s, { ...deal, checklist:checks }, company).length) throw new Error("Confira os critérios pendentes.");
+          if (USE_SUPABASE) {
+            await postMutate({ action:"moveDeal", dealId, toStageId, expectedAt:deal.stageEnteredAt, checks, nota, tarefas:opts.tarefas });
+            await refreshCrm();
+            if (get().deals.find(d => d.id === dealId)?.stageId !== toStageId) throw new Error("Atualize o funil para conferir a etapa gravada.");
+            return;
+          }
           const allCriteria = FUNNELS[deal.funnel].stages.flatMap((st) => st.criterios);
           const newlyChecked = Object.entries(opts.checks ?? {}).filter(([k, v]) => v && !deal.checklist[k]);
           const updated: Deal = {
@@ -744,18 +753,9 @@ export const useStore = create<AppState>()(
               ...s.audit,
             ],
           });
-          pushMutation({
-            action: "moveDeal",
-            dealId,
-            toStageId,
-            actorId: actor === "ia" ? me() : actor,
-            checks,
-            nota,
-            tarefas: opts.tarefas,
-          });
         },
 
-        autoAdvanceDeal: (dealId, opts = {}) => {
+        autoAdvanceDeal: async (dealId, opts = {}) => {
           const until = opts.untilStageId ? stageKeyToUi(opts.untilStageId) : undefined;
           let hops = 0;
           while (hops < 12) {
@@ -764,7 +764,7 @@ export const useStore = create<AppState>()(
             if (!deal || deal.status !== "aberta") break;
             if (deal.autoAdvanceHold && !opts.ignoreHold) break;
             const company = s.companies.find((c) => c.id === deal.companyId);
-            if (!company) break;
+            if (!company || company.status !== "ativa") break;
             const stages = FUNNELS[deal.funnel].stages;
             const idx = stageIndex(deal.funnel, deal.stageId);
             if (idx < 0) break;
@@ -779,8 +779,8 @@ export const useStore = create<AppState>()(
             const nextNext = stages[idx + 2];
             const nextIdx = stageIndex(deal.funnel, next.id);
             const willContinue = nextAlsoDone && Boolean(nextNext) && !nextNext.terminal && (untilIdx < 0 || nextIdx < untilIdx);
-            const t = willContinue ? undefined : next.tarefas[0];
-            get().moveDeal(dealId, next.id, {
+            const t = willContinue && s.activities.some(a => a.companyId === company.id && a.status === "pendente") ? undefined : next.tarefas[0];
+            await get().moveDeal(dealId, next.id, {
               origem: opts.origem,
               tarefas: t
                 ? [{ companyId: company.id, dealId, titulo: t.titulo, tipo: t.tipo, dueAt: rel(t.prazoDias, 10), ownerId: deal.ownerId, origem: "regra" }]

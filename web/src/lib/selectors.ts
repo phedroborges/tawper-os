@@ -54,6 +54,20 @@ export function isStagnant(deal: Deal, now = new Date()) {
   return deal.status === "aberta" && !st.terminal && st.limiteDias > 0 && daysInStage(deal, now) > st.limiteDias;
 }
 
+/** Dependência suspende somente cobrança de estagnação. Atraso de tarefa continua visível. */
+export function dealRisks(d: Data, deal: Deal, now = new Date()) {
+  const c = d.companies.find(x => x.id === deal.companyId);
+  if (!c || deal.status !== "aberta" || (c.status !== "ativa" && c.status !== "espera")) return [];
+  const next = nextStepOf(d, c.id);
+  const reasons: string[] = [];
+  if (next && dueState(next.dueAt, now) === "atrasada") reasons.push("Tarefa atrasada");
+  if (c.status === "ativa") {
+    if (!next) reasons.push("Sem próximo passo");
+    if (isStagnant(deal, now) && !d.companies.some(x => x.id === c.influenciadoraId)) reasons.push("Etapa acima do prazo");
+  }
+  return reasons;
+}
+
 export function stagnationLevel(deal: Deal, now = new Date()): "ok" | "atencao" | "estagnada" {
   const st = stageOf(deal);
   if (st.terminal || !st.limiteDias) return "ok";

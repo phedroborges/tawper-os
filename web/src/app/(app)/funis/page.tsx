@@ -13,8 +13,8 @@ import { stageKeyToUi } from "@/lib/crm-map";
 import { presetPeriod, fmtDateShort, inPeriod, NO_PERIOD, type Period } from "@/lib/dates";
 import { matchesRegionFilter } from "@/lib/regions";
 import { useNow } from "@/lib/hooks";
-import { canSeeCompany, inSupport, isStagnant, missingCriteria, nextStepOf } from "@/lib/selectors";
-import { useCurrentUser, useStore, warnNoBack } from "@/lib/store";
+import { canSeeCompany, dealRisks, inSupport, missingCriteria, nextStepOf } from "@/lib/selectors";
+import { useCurrentUser, useStore, warnNoBack, reportError } from "@/lib/store";
 import type { Deal, FunnelId } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
 import { cn, moneyShort, normalize } from "@/lib/utils";
@@ -76,10 +76,8 @@ function Kanban() {
     });
   }, [s.deals, s.companies, funnel, user, q, owner, regiao, rota, classe, carteiraCfg, period, hasPeriod, now]);
 
-  const risky = (d: Deal) => {
-    const next = nextStepOf(s, d.companyId);
-    return isStagnant(d, now) || !next || (next && new Date(next.dueAt) < new Date(now.toDateString()));
-  };
+  const risks = new Map(deals.map(d => [d.id, dealRisks(s, d, now)]));
+  const risky = (d: Deal) => Boolean(risks.get(d.id)?.length);
 
   const openDeals = deals.filter((d) => d.status === "aberta");
   const wonDeals = deals.filter((d) => d.status === "ganha");
@@ -98,7 +96,7 @@ function Kanban() {
   };
 
   const dropDeal = useCallback(
-    (dealId: string, stageId: string) => {
+    async (dealId: string, stageId: string) => {
       const d = s.deals.find((x) => x.id === dealId);
       if (!d || stageKeyToUi(d.stageId) === stageId || d.status !== "aberta") return;
       const st = stages.find((x) => x.id === stageId)!;
@@ -114,7 +112,7 @@ function Kanban() {
         return;
       }
       if (c && toIdx > fromIdx && missingCriteria(s, d, c).length === 0) {
-        const hops = s.autoAdvanceDeal(d.id, { untilStageId: stageId, ignoreHold: true });
+        const hops = await s.autoAdvanceDeal(d.id, { untilStageId: stageId, ignoreHold: true });
         if (hops) {
           const fresh = useStore.getState().deals.find((x) => x.id === d.id);
           const landed = fresh ? FUNNELS[fresh.funnel].stages.find((x) => x.id === stageKeyToUi(fresh.stageId)) : st;
@@ -164,7 +162,7 @@ function Kanban() {
       setDrag(null);
       setOver(null);
       if (wasActive && targetStage) {
-        dropDeal(dealId, targetStage);
+        void dropDeal(dealId, targetStage).catch(e => reportError(e,"Etapa não confirmada"));
       }
     };
     window.addEventListener("pointermove", onMove);
@@ -199,10 +197,10 @@ function Kanban() {
   const draggedDeal = drag?.active ? s.deals.find((x) => x.id === drag.dealId) : undefined;
   const draggedFromIdx = draggedDeal ? stageIndex(draggedDeal.funnel, draggedDeal.stageId) : -1;
 
-  const startMove = (d: Deal) => {
+  const startMove = async (d: Deal) => {
     const c = s.companies.find((x) => x.id === d.companyId);
     if (c && missingCriteria(s, d, c).length === 0) {
-      const hops = s.autoAdvanceDeal(d.id, { ignoreHold: true });
+      const hops = await s.autoAdvanceDeal(d.id, { ignoreHold: true });
       if (hops) {
         const fresh = useStore.getState().deals.find((x) => x.id === d.id);
         const landed = fresh ? FUNNELS[fresh.funnel].stages.find((x) => x.id === stageKeyToUi(fresh.stageId)) : undefined;
@@ -262,7 +260,7 @@ function Kanban() {
               : "border-line bg-white text-ink shadow-card",
           )}
         >
-          <div className={cn("truncate text-[10.5px] font-medium sm:text-[11.5px]", onlyRisk ? "text-white/80" : "text-muted")}><span className="sm:hidden">Em risco</span><span className="hidden sm:inline">Em risco / parados</span></div>
+          <div className={cn("truncate text-[10.5px] font-medium sm:text-[11.5px]", onlyRisk ? "text-white/80" : "text-muted")}><span className="sm:hidden">Em risco</span><span className="hidden sm:inline">Negócios em risco</span></div>
           <div className={cn("mt-0.5 truncate text-[16px] font-bold tracking-tight sm:text-[22px]", onlyRisk ? "text-white" : riskCount > 0 ? "text-brand" : "text-ink")}>
             <CountUp value={riskCount} />
           </div>
@@ -385,14 +383,14 @@ function Kanban() {
                   {col.map((d) => {
                     const c = s.companies.find((x) => x.id === d.companyId)!;
                     const next = nextStepOf(s, d.companyId);
-                    const stagnant = d.status === "aberta" && isStagnant(d, now);
-                    const overdue = next && new Date(next.dueAt) < new Date(now.toDateString());
+                    const overdue = risks.get(d.id)?.includes("Tarefa atrasada");
                     const sug = s.suggestions.some((x) => x.companyId === c.id && x.status === "pendente");
-                    const isRisk = d.status === "aberta" && (stagnant || (!next && c.status === "ativa") || Boolean(overdue));
+                    const isRisk = risky(d);
                     const isDragging = drag?.active && drag.dealId === d.id;
                     return (
                       <article
                         key={d.id}
+                        title={risks.get(d.id)?.join(" · ") || undefined}
                         onPointerDown={(e) => startPointerDrag(e, d)}
                         className={cn(
                           "group rounded-[8px] border bg-white p-3 transition-all duration-150 hover:border-navy-3/30",
@@ -485,7 +483,7 @@ function Kanban() {
                             >
                               Etapa
                             </button>
-                            <button type="button" onClick={() => startMove(d)} className="flex-1 rounded-[4px] py-1 text-[11px] font-semibold text-navy-3 hover:bg-soft">
+                            <button type="button" onClick={() => void startMove(d).catch(e => reportError(e,"Etapa não confirmada"))} className="flex-1 rounded-[4px] py-1 text-[11px] font-semibold text-navy-3 hover:bg-soft">
                               Mover →
                             </button>
                           </div>
@@ -506,9 +504,8 @@ function Kanban() {
         const c = s.companies.find((x) => x.id === draggedDeal.companyId);
         if (!c) return null;
         const next = nextStepOf(s, draggedDeal.companyId);
-        const stagnant = isStagnant(draggedDeal, now);
-        const overdue = next && new Date(next.dueAt) < new Date(now.toDateString());
-        const isRisk = stagnant || (!next && c.status === "ativa") || Boolean(overdue);
+        const overdue = risks.get(draggedDeal.id)?.includes("Tarefa atrasada");
+        const isRisk = risky(draggedDeal);
         return (
           <div
             style={{

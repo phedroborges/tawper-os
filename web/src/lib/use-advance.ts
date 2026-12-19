@@ -3,7 +3,7 @@
 import { FUNNELS, getStage } from "./constants";
 import { rel } from "./dates";
 import { missingCriteria } from "./selectors";
-import { useStore } from "./store";
+import { useStore, reportError } from "./store";
 import type { Company, Deal } from "./types";
 import { useUI } from "./ui-store";
 
@@ -20,7 +20,7 @@ export function useAdvanceDeal() {
     return stages[stages.findIndex((x) => x.id === deal.stageId) + 1];
   };
 
-  const advance = (deal: Deal, company: Company) => {
+  const advanceOnce = async (deal: Deal, company: Company) => {
     const s = useStore.getState();
     const nextStage = nextStageOf(deal);
     if (!nextStage) return;
@@ -32,7 +32,7 @@ export function useAdvanceDeal() {
       open({ kind: "move", dealId: deal.id, toStageId: nextStage.id });
       return;
     }
-    const hops = s.autoAdvanceDeal(deal.id, { ignoreHold: true });
+    const hops = await s.autoAdvanceDeal(deal.id, { ignoreHold: true });
     const fresh = useStore.getState().deals.find((d) => d.id === deal.id);
     const landed = fresh ? getStage(fresh.funnel, fresh.stageId) : nextStage;
     if (hops) {
@@ -40,11 +40,12 @@ export function useAdvanceDeal() {
       return;
     }
     const t = nextStage.tarefas[0];
-    s.moveDeal(deal.id, nextStage.id, {
+    await s.moveDeal(deal.id, nextStage.id, {
       tarefas: t ? [{ companyId: company.id, dealId: deal.id, titulo: t.titulo, tipo: t.tipo, dueAt: rel(t.prazoDias, 10), ownerId: deal.ownerId, origem: "regra" }] : [],
     });
     toast(`Etapa alterada para ${nextStage.nome}`, { sub: t ? `Próximo passo criado: ${t.titulo.toLowerCase()}` : undefined });
   };
 
+  const advance = (deal: Deal, company: Company) => void advanceOnce(deal,company).catch(e => reportError(e,"Etapa não confirmada"));
   return { advance, nextStageOf };
 }

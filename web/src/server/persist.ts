@@ -2,6 +2,7 @@ import "server-only";
 
 import { regionForUf, UFS_POR_REGIAO } from "@/lib/regions";
 import postgres from "postgres";
+import { verifyStep, createStepTasks } from "./stage-policy";
 import { stageKeyToDb } from "@/lib/crm-map";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
@@ -555,6 +556,7 @@ export async function deleteCompanyRecord(id: string, actorId: string, reason: s
 export async function moveDealRecord(input: {
   dealId: string;
   toStageId: string;
+  expectedAt?: string;
   actorId?: string;
   actorType?: "user" | "ai";
   requestId?: string;
@@ -572,7 +574,7 @@ export async function moveDealRecord(input: {
     origem?: Activity["origem"];
   }[];
 }) {
-  if (!isUuid(input.dealId)) return;
+  if (!isUuid(input.dealId)) throw new Error("Oportunidade inválida.");
   const sb = getSupabaseAdmin();
   const opp = await sb
     .from("opportunities")
@@ -623,9 +625,10 @@ export async function moveDealRecord(input: {
         if (previous[0]) return;
         await tx`select set_config('app.request_id', ${input.requestId}, true)`;
       }
+      const checked = input.actorType === "ai" ? undefined : await verifyStep(tx, input, opportunity.stage_id);
       if (advancing) {
-        const confirmedKeys = Object.entries(input.checks ?? {}).filter(([, value]) => value).map(([key]) => key);
-        if (input.actorType === "ai" && confirmedKeys.length) {
+        const confirmedKeys = checked?.keys ?? Object.entries(input.checks ?? {}).filter(([, value]) => value === true).map(([key]) => key);
+        if (confirmedKeys.length) {
           await tx`
             insert into public.opportunity_requirement_values (
               organization_id, opportunity_id, requirement_id, is_met, met_at, met_by, note
@@ -635,17 +638,6 @@ export async function moveDealRecord(input: {
              where r.stage_id = ${opportunity.stage_id}::uuid
                and r.kind = 'check'
                and r.key = any(${confirmedKeys}::text[])
-            on conflict (opportunity_id, requirement_id)
-            do update set is_met = true, met_at = now(), met_by = excluded.met_by, note = excluded.note
-          `;
-        } else if (input.actorType !== "ai") {
-          await tx`
-            insert into public.opportunity_requirement_values (
-              organization_id, opportunity_id, requirement_id, is_met, met_at, met_by, note
-            )
-            select ${TAWPER_ORG_ID}::uuid, ${input.dealId}::uuid, r.id, true, now(), ${actor}::uuid, ${nota ?? null}
-              from public.stage_requirements r
-             where r.stage_id = ${opportunity.stage_id}::uuid and r.kind = 'check'
             on conflict (opportunity_id, requirement_id)
             do update set is_met = true, met_at = now(), met_by = excluded.met_by, note = excluded.note
           `;
@@ -661,11 +653,13 @@ export async function moveDealRecord(input: {
            and stage_id = ${opportunity.stage_id}::uuid
         returning id
       `;
-      if (!updated.length) throw new Error("Oportunidade não encontrada.");
-      if (nota) {
+      if (!updated.length) throw new Error("A oportunidade mudou. Atualize o quadro.");
+      if (checked) await createStepTasks(tx, input, actor, checked.ownerId, checked.companyId);
+      const note = [nota, checked?.labels.length ? "Critérios confirmados: " + checked.labels.join(", ") : ""].filter(Boolean).join("\n");
+      if (note) {
         await tx`
           update public.opportunity_stage_history
-             set note = ${nota}
+             set note = ${note}
            where opportunity_id = ${input.dealId}::uuid and left_at is null
         `;
       }
@@ -674,6 +668,7 @@ export async function moveDealRecord(input: {
     await sql.end({ timeout: 5 });
   }
 
+  if (input.actorType !== "ai") return;
   for (const tarefa of input.tarefas ?? []) {
     await addActivityRecord({
       ...tarefa,
