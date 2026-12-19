@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { UserAvatar } from "@/components/crm/crm";
 import { Segmented } from "@/components/ui/primitives";
-import { sellersOf } from "@/lib/goals";
+import { budgetUsers } from "@/lib/indicadores";
 import { FAIXA_LABEL, faixaRange, indicadoresDoPeriodo, MESES_MIN_LTV, vendasConsolidadas, type FaixaIndicadores, type OrcamentoRca } from "@/lib/indicadores";
 import { fetchOrcamento } from "@/lib/orcamento-client";
 import { useStore } from "@/lib/store";
@@ -27,7 +27,6 @@ export function IndicadoresComerciais({ ownerId }: { ownerId?: string }) {
   const vendas = useStore((s) => s.vendas);
   const deals = useStore((s) => s.deals);
   const users = useStore((s) => s.users);
-  const goals = useStore((s) => s.config.goals);
   const [faixa, setFaixa] = useState<FaixaIndicadores>("mes");
   const [orc, setOrc] = useState<OrcamentoRca | null>(null);
   const [error, setError] = useState("");
@@ -42,7 +41,7 @@ export function IndicadoresComerciais({ ownerId }: { ownerId?: string }) {
     };
   }, []);
 
-  const sellers = useMemo(() => sellersOf(users, goals?.participantes), [users, goals?.participantes]);
+  const sellers = useMemo(() => budgetUsers(users, orc), [users, orc]);
   const todas = useMemo(() => vendasConsolidadas(vendas, deals), [vendas, deals]);
   const { geral, porVendedor } = useMemo(() => {
     if (!orc) return { geral: null, porVendedor: [] };
@@ -56,9 +55,10 @@ export function IndicadoresComerciais({ ownerId }: { ownerId?: string }) {
   }, [orc, faixa, todas, sellers, ownerId]);
 
   if (error) return <div className="text-[12.5px] text-muted">{error}</div>;
+  if (orc?.semTabela) return <p role="alert">Orçamento indisponível. Não foi possível calcular os custos.</p>;
   if (!geral) return <div className="text-[12.5px] text-muted">Carregando…</div>;
 
-  const custoSub = geral.mesesDeCusto ? (geral.mesesComGastoReal === geral.mesesDeCusto ? "gasto real" : geral.mesesComGastoReal ? "parte real, parte orçada" : "pelo orçamento") : "sem venda registrada ainda";
+  const custoSub = geral.mesesDeCusto ? (geral.mesesComGastoReal === geral.mesesDeCusto ? "gasto real" : geral.mesesComGastoReal ? "parte real, parte orçada" : "pelo orçamento") : "sem competência elegível";
 
   return (
     <div className="flex h-full flex-col gap-3">
@@ -73,14 +73,16 @@ export function IndicadoresComerciais({ ownerId }: { ownerId?: string }) {
         <Tile label="Receita" value={moneyShort(geral.receita)} sub={`${geral.vendas} vendas`} hint="Soma das vendas do período: as do funil e as importadas." />
         <Tile label="Ticket médio" value={geral.vendas ? moneyShort(geral.ticketMedio) : "—"} hint="Receita dividida pelo número de vendas do período." />
         <Tile label="Clientes novos" value={String(geral.clientesNovos)} sub={`${geral.clientesAtivos} ativos · ${geral.clientesPerdidos} perdidos`} hint="Novo: primeira compra no período. Ativo: comprou nos últimos 180 dias. Perdido: já comprou, mas não há mais de 180 dias." />
-        <Tile label="Custo dos RCAs" value={moneyShort(geral.custo)} sub={custoSub} hint="Gasto real do mês informado no orçamento; sem ele, o orçamento do vendedor ou a base geral. Conta a partir do primeiro mês com venda registrada." />
+        <Tile label="Orçamento previsto" value={moneyShort(geral.previsto)} hint="Orçamento das competências até o mês atual, mesmo sem venda." />
+        <Tile label="Gasto informado" value={geral.gastoInformado === null ? "—" : moneyShort(geral.gastoInformado)} hint="Soma somente os gastos lançados, inclusive zero." />
+        <Tile label="Custo elegível" value={geral.mesesDeCusto ? moneyShort(geral.custo) : "—"} sub={custoSub} hint="Gasto real do mês informado no orçamento; sem ele, o orçamento do vendedor ou a base geral. Conta a partir do primeiro mês com venda registrada." />
         <Tile label="CAC" value={geral.cac === null ? "—" : moneyShort(geral.cac)} sub={geral.cac === null ? "sem cliente novo" : "custo por cliente novo"} hint="Custo dos RCAs no período dividido pelos clientes novos do período." />
         <Tile label="ROI comercial" value={pct(geral.roi)} tone={geral.roi === null ? undefined : geral.roi >= 0 ? "good" : "bad"} sub="sobre a receita" hint="(Receita − custo dos RCAs) ÷ custo dos RCAs. Usa a receita, não a margem." />
         <Tile
           label="LTV (12 meses)"
           value={geral.ltv === null ? "—" : moneyShort(geral.ltv)}
           sub={geral.ltv === null ? `a partir de ${MESES_MIN_LTV} meses de venda` : `${geral.mesesHistorico} meses de histórico`}
-          hint="Quanto um cliente comprador rende em 12 meses, pela média do histórico de vendas. Só aparece com 3 meses ou mais de vendas."
+          hint="Quanto um cliente comprador rende em 12 meses, pela média do histórico de vendas. Considera meses decorridos desde a primeira venda da base, inclusive meses sem venda."
         />
         <Tile label="LTV ÷ CAC" value={geral.ltv !== null && geral.cac ? `${(geral.ltv / geral.cac).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}x` : "—"} hint="Quantas vezes o cliente paga o custo de trazê-lo. Acima de 3x é saudável." />
       </div>

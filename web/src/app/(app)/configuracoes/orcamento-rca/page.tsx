@@ -5,8 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { UserAvatar } from "@/components/crm/crm";
 import { Button, Card, CardHeader, Field, Input, PageHeader } from "@/components/ui/primitives";
 import { isManager } from "@/lib/constants";
-import { sellersOf } from "@/lib/goals";
-import { custoDoMes, mesKey, type OrcamentoRca } from "@/lib/indicadores";
+import { budgetUsers, previstoDoMes, custoDoMes, mesKey, type OrcamentoRca } from "@/lib/indicadores";
 import { fetchOrcamento, saveOrcamento } from "@/lib/orcamento-client";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
@@ -25,9 +24,8 @@ export default function OrcamentoRcaPage() {
   const user = useCurrentUser();
   const toast = useUI((s) => s.toast);
   const users = useStore((s) => s.users);
-  const goals = useStore((s) => s.config.goals);
-  const sellers = useMemo(() => sellersOf(users, goals?.participantes), [users, goals?.participantes]);
   const [orc, setOrc] = useState<OrcamentoRca | null>(null);
+  const sellers = useMemo(() => budgetUsers(users, orc), [users, orc]);
   const [loadError, setLoadError] = useState("");
   const [mes, setMes] = useState(() => mesKey(new Date()));
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -82,11 +80,11 @@ export default function OrcamentoRcaPage() {
         (acc, s) => {
           const c = custoDoMes(orc, s.id, mes);
           acc.conta += c.valor;
-          if (c.real) acc.real += c.valor;
-          acc.previsto += orc.meses.find((x) => x.profileId === s.id && x.mes === mes)?.orcamento ?? orc.porVendedor[s.id] ?? orc.geral;
+          if (c.real) { acc.real += c.valor; acc.informados++; }
+          acc.previsto += previstoDoMes(orc, s.id, mes);
           return acc;
         },
-        { conta: 0, real: 0, previsto: 0 },
+        { conta: 0, real: 0, previsto: 0, informados: 0 },
       )
     : null;
 
@@ -133,10 +131,10 @@ export default function OrcamentoRcaPage() {
                     Previsto: <b className="text-ink">{money(totals.previsto)}</b>
                   </span>
                   <span>
-                    Gasto informado: <b className="text-ink">{money(totals.real)}</b>
+                    Gasto informado: <b className="text-ink">{totals.informados ? money(totals.real) : "—"} ({totals.informados}/{sellers.length})</b>
                   </span>
                   <span>
-                    Conta no CAC: <b className="text-ink">{money(totals.conta)}</b>
+                    Custo estimado do mês: <b className="text-ink">{money(totals.conta)}</b>
                   </span>
                 </div>
               )}

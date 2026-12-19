@@ -109,8 +109,8 @@ export default function DashboardPage() {
   const m = useMemo(() => computeMetrics(d, { ownerId, now }), [d, ownerId, now]);
   const dist = useMemo(() => stageDistribution(d, funnel, { ownerId }), [d, funnel, ownerId]);
   const avg = useMemo(() => avgTimeByStage(d, funnel), [d, funnel]);
-  const months = useMemo(() => salesByMonth(d.deals, now, 6), [d.deals, now]);
-  const acumulado = useMemo(() => cumulativeSales(d.deals, now), [d.deals, now]);
+  const months = useMemo(() => salesByMonth([], now, 6, d.revenue), [d.revenue, now]);
+  const acumulado = useMemo(() => cumulativeSales([], now, d.revenue), [d.revenue, now]);
   const porTipo = useMemo(() => activitiesByType(d.activities, period), [d.activities, period]);
   const perdas = useMemo(() => lossesByReason(d.deals, period), [d.deals, period]);
   const closed = useMemo(
@@ -161,8 +161,8 @@ export default function DashboardPage() {
 
   const pace = useMemo(() => {
     const monthRange = periodRange("mes", now);
-    const sales = salesOf(d.deals, s.vendas);
-    const monthSold = sold(sales, monthRange, ownerId);
+    const sales = salesOf([], d.revenue);
+    const monthSold = sold(sales, { ...monthRange, to: new Date(+now + 1) }, ownerId);
     const summary = goals && metaAnual > 0 ? goalSummary(goals, metaAnual, sales, "mes", now, ownerId) : null;
     const monthGoal = summary?.baseTarget ?? 0;
     const elapsedFrac = Math.max(0.03, elapsed(monthRange, now));
@@ -171,23 +171,26 @@ export default function DashboardPage() {
     const projected = monthSold / elapsedFrac;
     const pct = monthGoal > 0 ? Math.round((monthSold / monthGoal) * 100) : 0;
     return { monthSold, monthGoal, adjusted: summary?.recoveryTarget, elapsedPct, expectedNow, projected, pct };
-  }, [d.deals, s.vendas, goals, metaAnual, now, ownerId]);
+  }, [d.revenue, goals, metaAnual, now, ownerId]);
 
   // Inteligência empresarial: Forecast ponderado, Ticket médio, Ciclo médio e Maior gargalo do funil.
   const insights = useMemo(() => {
-    const openDeals = d.deals.filter((x) => x.status === "aberta");
+    const operational = new Set(d.companies.filter(c => c.status === "ativa" || c.status === "espera").map(c => c.id));
+    const openDeals = d.deals.filter(x => x.status === "aberta" && operational.has(x.companyId));
+    const priced = openDeals.filter(x => Number.isFinite(x.valor));
+    const actualSales = d.revenue.filter(v => inPeriod(v.at, period) && new Date(v.at) <= now);
     const wonInPeriod = closed.filter((x) => x.status === "ganha");
     const allClosed = d.deals.filter((x) => x.status === "ganha" || x.status === "perdida");
     const allWon = allClosed.filter((x) => x.status === "ganha");
     const baseWinRate = allClosed.length > 0 ? allWon.length / allClosed.length : 0.25;
 
-    const forecast = openDeals.reduce((sum, x) => {
+    const forecast = priced.reduce((sum, x) => {
       const prob = typeof x.probabilidade === "number" ? x.probabilidade / 100 : baseWinRate;
       return sum + dealValue(x) * prob;
     }, 0);
 
-    const wonTotal = wonInPeriod.reduce((sum, x) => sum + dealValue(x), 0);
-    const ticketMedio = wonInPeriod.length > 0 ? wonTotal / wonInPeriod.length : 0;
+    const wonTotal = actualSales.reduce((sum, v) => sum + Math.round(v.valor * 100), 0) / 100;
+    const ticketMedio = actualSales.length > 0 ? wonTotal / actualSales.length : 0;
 
     const cycleDays = wonInPeriod
       .map((x) => {
@@ -209,8 +212,8 @@ export default function DashboardPage() {
         }
       : null;
 
-    return { forecast, openCount: openDeals.length, ticketMedio, wonCount: wonInPeriod.length, avgCycle, bottleneck };
-  }, [d.deals, closed, dist, avg]);
+    return { forecast, priced: priced.length, openCount: openDeals.length, ticketMedio, wonCount: actualSales.length, avgCycle, bottleneck };
+  }, [d, period, now, closed, dist, avg]);
 
   const drill = (mt: Metric) => open({ kind: "drill", title: mt.label, subtitle: `${mt.value}${mt.sub ? ` · ${mt.sub}` : ""}`, companyIds: mt.companyIds });
   const ICONS: Record<string, React.ReactNode> = {
@@ -336,7 +339,7 @@ export default function DashboardPage() {
             allowedSizes: ["md", "lg"],
             defaultRows: 3,
             allowedRows: [2, 3, 4],
-            render: () => <IndicadoresComerciais ownerId={ownerId} />,
+            render: () => companyId || faixa ? <p className="p-3 text-sm text-muted">Custos e indicadores gerais indisponíveis por cliente ou valor. Limpe esses filtros para comparar a equipe.</p> : <IndicadoresComerciais ownerId={ownerId} />,
           } satisfies DashboardWidgetDef,
         ]
       : []),
@@ -353,8 +356,8 @@ export default function DashboardPage() {
               <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
                 <TrendingUp size={12} className="text-navy-3" /> Forecast
               </div>
-              <div className="mt-1 text-[20px] font-bold tabular-nums text-ink">{moneyShort(insights.forecast)}</div>
-              <div className="mt-0.5 text-[11px] text-muted">{insights.openCount} negócios ponderados</div>
+              <div className="mt-1 text-[20px] font-bold tabular-nums text-ink">{insights.priced ? moneyShort(insights.forecast) : insights.openCount ? "Sem valores informados" : "Sem negócios abertos"}</div>
+              <div className="mt-0.5 text-[11px] text-muted">{insights.priced} de {insights.openCount} abertos com valor · inclui espera</div>
             </div>
 
             <div className="px-3">

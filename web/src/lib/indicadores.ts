@@ -1,7 +1,17 @@
 // Indicadores comerciais do Painel (só gestor e admin): receita, ticket, clientes novos/ativos/perdidos, custo dos RCAs, CAC, ROI e LTV.
 // Puro: recebe as vendas (funil + importadas) e o orçamento dos RCAs.
 
-import type { Deal, Venda } from "./types";
+import type { Deal, User, Venda } from "./types";
+
+/** Um gestor entra por orçamento próprio, nunca por ter meta de vendas. */
+export function budgetUsers(users: User[], orc: OrcamentoRca | null) {
+  return users.filter(u => u.role === "vendedor" || u.role === "representante" ||
+    (orc && (orc.porVendedor[u.id] !== undefined || orc.meses.some(m => m.profileId === u.id))));
+}
+
+export function previstoDoMes(orc: OrcamentoRca, id: string, mes: string) {
+  return orc.meses.find(m => m.profileId === id && m.mes === mes)?.orcamento ?? orc.porVendedor[id] ?? orc.geral;
+}
 
 export interface OrcamentoMes {
   profileId: string;
@@ -31,8 +41,7 @@ export const mesKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1
 export function custoDoMes(orc: OrcamentoRca, profileId: string, mes: string): { valor: number; real: boolean } {
   const m = orc.meses.find((x) => x.profileId === profileId && x.mes === mes);
   if (m?.gasto !== undefined) return { valor: m.gasto, real: true };
-  if (m?.orcamento !== undefined) return { valor: m.orcamento, real: false };
-  return { valor: orc.porVendedor[profileId] ?? orc.geral, real: false };
+  return { valor: previstoDoMes(orc, profileId, mes), real: false };
 }
 
 /** Vendas da tabela `sales` + negócios ganhos que ainda não têm linha lá (modo demonstração). */
@@ -41,7 +50,7 @@ export function vendasConsolidadas(vendas: Venda[], deals: Deal[]): Venda[] {
   const extras: Venda[] = deals
     .filter((d) => d.status === "ganha" && d.closedAt && !comLinha.has(d.id))
     .map((d) => ({ id: `deal-${d.id}`, companyId: d.companyId, dealId: d.id, sellerId: d.ownerId, valor: d.valorRealizado ?? d.valor ?? 0, at: d.closedAt!, tipo: d.funnel === "aquisicao" ? "primeira" : "recompra", origem: "funil" }));
-  return [...vendas, ...extras];
+  return [...vendas, ...extras].filter(v => Number.isFinite(v.valor) && v.valor > 0 && Number.isFinite(Date.parse(v.at)));
 }
 
 export interface Indicadores {
@@ -51,6 +60,8 @@ export interface Indicadores {
   clientesNovos: number;
   clientesAtivos: number;
   clientesPerdidos: number;
+  previsto: number;
+  gastoInformado: number | null;
   custo: number;
   /** Quantos meses × vendedor usaram o gasto real (o resto é orçamento). */
   mesesComGastoReal: number;
@@ -71,7 +82,7 @@ function monthsBetween(a: Date, b: Date) {
  * receita dela, clientes que ela trouxe (primeira compra feita com ela) e só o custo dela.
  */
 export function indicadoresDoPeriodo(p: { vendas: Venda[]; sellers: string[]; orcamento: OrcamentoRca; from: Date; to: Date; now: Date; sellerId?: string }): Indicadores {
-  const all = p.vendas.filter((v) => v.valor > 0 && !Number.isNaN(new Date(v.at).getTime())).sort((a, b) => a.at.localeCompare(b.at));
+  const all = p.vendas.filter((v) => v.valor > 0 && !Number.isNaN(new Date(v.at).getTime())).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
   const mine = p.sellerId ? all.filter((v) => v.sellerId === p.sellerId) : all;
   const inRange = (v: Venda) => {
     const t = new Date(v.at);
@@ -101,7 +112,18 @@ export function indicadoresDoPeriodo(p: { vendas: Venda[]; sellers: string[]; or
 
   // Custo: meses do período até o mês atual, a partir do primeiro mês com venda registrada.
   const firstSale = all[0] ? new Date(all[0].at) : undefined;
-  const sellers = p.sellerId ? [p.sellerId] : p.sellers;
+  const sellers = p.sellers.filter(id => !p.sellerId || id === p.sellerId);
+  // Orçamento independe do início da série de vendas. O custo elegível preserva o corte anterior.
+  let previsto = 0;
+  let gastoInformado: number | null = null;
+  for (let d = new Date(p.from.getFullYear(), p.from.getMonth(), 1); d < p.to && d <= p.now; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+    for (const id of sellers) {
+      const mes = mesKey(d);
+      previsto += previstoDoMes(p.orcamento, id, mes);
+      const cost = custoDoMes(p.orcamento, id, mes);
+      if (cost.real) gastoInformado = (gastoInformado ?? 0) + cost.valor;
+    }
+  }
   let custo = 0;
   let mesesComGastoReal = 0;
   let mesesDeCusto = 0;
@@ -117,13 +139,13 @@ export function indicadoresDoPeriodo(p: { vendas: Venda[]; sellers: string[]; or
     }
   }
 
-  const mesesHistorico = firstSale ? monthsBetween(firstSale, ref) + 1 : 0;
+  const mesesHistorico = firstSale && firstSale < ref ? monthsBetween(firstSale, new Date(+ref - 1)) + 1 : 0;
   const historico = mine.filter((v) => new Date(v.at) < ref);
   const compradores = new Set(historico.map((v) => v.companyId)).size;
   const ltv = mesesHistorico >= MESES_MIN_LTV && compradores > 0 ? (historico.reduce((s, v) => s + v.valor, 0) / compradores / mesesHistorico) * 12 : null;
 
   return {
-    receita,
+    receita, previsto, gastoInformado,
     vendas: periodo.length,
     ticketMedio: periodo.length ? receita / periodo.length : 0,
     clientesNovos,

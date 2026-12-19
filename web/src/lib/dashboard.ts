@@ -1,8 +1,9 @@
 // Painel: recorte dos dados pelos filtros e os números de detalhe (quem atua, quem atrasa, quem registra).
 
 import { dayDiff, inPeriod, type Period } from "./dates";
-import { dealValue, type Data } from "./selectors";
-import type { Activity, Deal, User } from "./types";
+import type { Data } from "./selectors";
+import { vendasConsolidadas } from "./indicadores";
+import type { Activity, Deal, User, Venda } from "./types";
 
 export interface DashFilter {
   ownerId?: string;
@@ -13,24 +14,25 @@ export interface DashFilter {
 }
 
 /** Aplica os filtros uma vez; todos os indicadores e gráficos leem o mesmo recorte. */
-export function scopeData<T extends Data>(d: T, f: DashFilter): T {
+export function scopeData<T extends Data & { vendas?: Venda[] }>(d: T, f: DashFilter): T & { revenue: Venda[] } {
   const hasRange = f.valorMin !== undefined || f.valorMax !== undefined;
-  const inRange = (deal: Deal) => {
-    const v = dealValue(deal);
-    return (f.valorMin === undefined || v >= f.valorMin) && (f.valorMax === undefined || v <= f.valorMax);
-  };
-  const deals = d.deals.filter((x) => (!f.ownerId || x.ownerId === f.ownerId) && (!f.companyId || x.companyId === f.companyId) && (!hasRange || inRange(x)));
-  const withDeal = new Set(deals.map((x) => x.companyId));
-  const companies = d.companies.filter((c) => (!f.ownerId || c.ownerId === f.ownerId) && (!f.companyId || c.id === f.companyId) && (!hasRange || withDeal.has(c.id)));
-  const ids = new Set(companies.map((c) => c.id));
-  const keep = <X extends { companyId?: string }>(xs: X[]) => xs.filter((x) => x.companyId !== undefined && ids.has(x.companyId));
+  const inRange = (v?: number) => !hasRange || (v !== undefined && Number.isFinite(v)
+    && (f.valorMin === undefined || v >= f.valorMin) && (f.valorMax === undefined || v < f.valorMax));
+  // A autorização já foi aplicada no bootstrap. O dono atual da conta não redefine o autor de um fato.
+  const visible = new Set(d.companies.filter(c => !f.companyId || c.id === f.companyId).map(c => c.id));
+  const deals = d.deals.filter(x => visible.has(x.companyId) && (!f.ownerId || x.ownerId === f.ownerId) && inRange(x.valorRealizado ?? x.valor));
+  const revenue = vendasConsolidadas(d.vendas ?? [], d.deals).filter(v => visible.has(v.companyId) && (!f.ownerId || v.sellerId === f.ownerId) && inRange(v.valor));
+  const withDeal = new Set([...deals, ...revenue].map(x => x.companyId));
+  const companies = d.companies.filter(c => visible.has(c.id) && (!f.ownerId || c.ownerId === f.ownerId) && (!hasRange || withDeal.has(c.id)));
+  const ids = new Set(companies.map(c => c.id));
+  const keep = <X extends { companyId?: string }>(xs: X[]) => xs.filter(x => x.companyId !== undefined && ids.has(x.companyId));
+  const inScope = (id: string) => visible.has(id) && (!hasRange || withDeal.has(id));
   return {
     ...d,
-    companies,
-    deals: deals.filter((x) => ids.has(x.companyId)),
+    companies, deals, revenue, vendas: revenue,
     contacts: keep(d.contacts),
-    activities: keep(d.activities).filter((a) => !f.ownerId || a.ownerId === f.ownerId),
-    interactions: keep(d.interactions),
+    activities: d.activities.filter(a => inScope(a.companyId) && (!f.ownerId || a.ownerId === f.ownerId)),
+    interactions: d.interactions.filter(i => inScope(i.companyId) && (!f.ownerId || i.autorId === f.ownerId)),
     quotes: keep(d.quotes),
     suggestions: keep(d.suggestions),
     strategies: keep(d.strategies),
@@ -41,21 +43,23 @@ export function scopeData<T extends Data>(d: T, f: DashFilter): T {
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 /** Valor vendido em cada um dos últimos `months` meses (o atual por último). */
-export function salesByMonth(deals: Deal[], now: Date, months = 6) {
+export function salesByMonth(deals: Deal[], now: Date, months = 6, vendas: Venda[] = []) {
+  const sales = vendasConsolidadas(vendas, deals);
   return Array.from({ length: months }, (_, i) => {
     const from = new Date(now.getFullYear(), now.getMonth() - (months - 1 - i), 1);
     const to = new Date(from.getFullYear(), from.getMonth() + 1, 1);
-    const won = deals.filter((d) => d.status === "ganha" && d.closedAt && new Date(d.closedAt) >= from && new Date(d.closedAt) < to);
-    return { key: `${from.getFullYear()}-${from.getMonth()}`, label: MONTHS[from.getMonth()], valor: won.reduce((sum, d) => sum + dealValue(d), 0), vendas: won.length, companyIds: won.map((d) => d.companyId) };
+    const won = sales.filter(v => new Date(v.at) >= from && new Date(v.at) < to && new Date(v.at) <= now);
+    return { key: `${from.getFullYear()}-${from.getMonth()}`, label: MONTHS[from.getMonth()], valor: won.reduce((sum, v) => sum + Math.round(v.valor * 100), 0) / 100, vendas: won.length, companyIds: won.map((d) => d.companyId) };
   });
 }
 
 /** Vendido acumulado mês a mês no ano; meses futuros ficam vazios (a linha para em hoje). */
-export function cumulativeSales(deals: Deal[], now: Date): (number | null)[] {
+export function cumulativeSales(deals: Deal[], now: Date, vendas: Venda[] = []): (number | null)[] {
+  const months = salesByMonth(deals, now, now.getMonth() + 1, vendas);
   let total = 0;
   return MONTHS.map((_, m) => {
     if (m > now.getMonth()) return null;
-    total += deals.filter((d) => d.status === "ganha" && d.closedAt && new Date(d.closedAt).getFullYear() === now.getFullYear() && new Date(d.closedAt).getMonth() === m).reduce((sum, d) => sum + dealValue(d), 0);
+    total = Math.round((total + months[m].valor) * 100) / 100;
     return total;
   });
 }
@@ -64,7 +68,7 @@ export const MONTH_LABELS = MONTHS;
 
 export function activitiesByType(activities: Activity[], period: Period) {
   const acc = new Map<string, number>();
-  for (const a of activities) if (a.status === "concluida" && inPeriod(a.completedAt, period)) acc.set(a.tipo, (acc.get(a.tipo) ?? 0) + 1);
+  for (const a of activities) if (a.status === "concluida" && !!a.completedAt && inPeriod(a.completedAt, period)) acc.set(a.tipo, (acc.get(a.tipo) ?? 0) + 1);
   return [...acc].map(([tipo, n]) => ({ key: tipo, label: tipo, value: n }));
 }
 
@@ -103,16 +107,17 @@ export interface SellerDetail {
 }
 
 /** Linha por pessoa: quem mais atua, quem mais registra, quem atrasa e quanto vendeu no período. */
-export function sellerDetail(d: Data, users: User[], period: Period, now: Date): SellerDetail[] {
+export function sellerDetail(d: Data & { vendas?: Venda[]; revenue?: Venda[] }, users: User[], period: Period, now: Date): SellerDetail[] {
+  const sales = d.revenue ?? vendasConsolidadas(d.vendas ?? [], d.deals);
   const rows = users.map((user) => {
     const mine = d.activities.filter((a) => a.ownerId === user.id);
-    const done = mine.filter((a) => a.status === "concluida" && inPeriod(a.completedAt, period));
+    const done = mine.filter((a) => a.status === "concluida" && !!a.completedAt && inPeriod(a.completedAt, period));
     // No prazo = concluída até o fim do dia marcado (mesma régua do indicador de Execução).
     const late = done.filter((a) => dayDiff(a.completedAt!, a.dueAt) > 0);
     const overdue = mine.filter((a) => a.status === "pendente" && lateDays(a, now) >= 1).map((a) => lateDays(a, now));
     const notes = d.interactions.filter((i) => i.autorId === user.id && inPeriod(i.at, period));
     const lastAction = [...mine.filter((a) => a.completedAt).map((a) => a.completedAt!), ...d.interactions.filter((i) => i.autorId === user.id).map((i) => i.at)].sort().pop();
-    const won = d.deals.filter((x) => x.ownerId === user.id && x.status === "ganha" && inPeriod(x.closedAt, period));
+    const won = sales.filter(x => x.sellerId === user.id && new Date(x.at) <= now && inPeriod(x.at, period));
     return {
       user,
       concluidas: done.length,
@@ -123,7 +128,7 @@ export function sellerDetail(d: Data, users: User[], period: Period, now: Date):
       diasParado: lastAction ? Math.max(0, Math.floor((now.getTime() - new Date(lastAction).getTime()) / DAY)) : null,
       participacao: 0,
       avancos: d.deals.filter((x) => x.ownerId === user.id).reduce((sum, x) => sum + x.history.filter((h, i) => i > 0 && inPeriod(h.enteredAt, period)).length, 0),
-      vendido: won.reduce((sum, x) => sum + dealValue(x), 0),
+      vendido: won.reduce((sum, x) => sum + Math.round(x.valor * 100), 0) / 100,
       vendas: won.length,
     };
   });

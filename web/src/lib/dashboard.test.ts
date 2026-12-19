@@ -67,3 +67,24 @@ describe("painel", () => {
     expect(b).toMatchObject({ concluidas: 1, noPrazo: 100, atrasadas: [0, 0, 0], vendido: 20_000, vendas: 1, participacao: 33 });
   });
 });
+
+it("a venda persistida prevalece após transferência de conta e soma a importação avulsa", () => {
+  const at = "2026-11-03T12:00:00";
+  const d = { ...base({ companies: [company("c", "b")], deals: [deal({ id: "d", status: "ganha", ownerId: "b", companyId: "c", valor: 200, closedAt: at })] }),
+    vendas: [
+      { id: "s", sellerId: "a", companyId: "c", dealId: "d", at, valor: 100, tipo: "primeira", origem: "funil" },
+      { id: "i", sellerId: "a", companyId: "c", at, valor: 50, tipo: "recompra", origem: "importada" },
+    ] as import("./types").Venda[] };
+  const a = scopeData(d, { ownerId: "a" });
+  expect(a.revenue).toHaveLength(2);
+  expect(salesByMonth([], now, 1, a.revenue)[0].valor).toBe(150);
+  expect(cumulativeSales([], now, a.revenue)[10]).toBe(150);
+  expect(sellerDetail(a, [user("a")], NOV, now)[0].vendido).toBe(150);
+  expect(scopeData(d, { ownerId: "b" }).revenue).toHaveLength(0);
+});
+
+it("faixas não se sobrepõem e ausente é diferente de zero", () => {
+  const d = base({ companies: [company("x", "a")], deals: [undefined, 0, 20000, 50000].map(valor => deal({ companyId: "x", valor })) });
+  expect(scopeData(d, { valorMax: 20000 }).deals.map(x => x.valor)).toEqual([0]);
+  expect(scopeData(d, { valorMin: 20000, valorMax: 50000 }).deals.map(x => x.valor)).toEqual([20000]);
+});

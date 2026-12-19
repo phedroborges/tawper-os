@@ -41,3 +41,9 @@ describe("indicadores comerciais", () => {
     expect(r.clientesNovos).toBe(1);
   });
 });
+
+it("mostra o previsto sem vendas e distingue gasto ausente de zero", () => {
+  const p = { vendas: [], sellers: [..."abcdefg"], from: new Date(2026,11,1), to: new Date(2027,0,1), now: new Date(2026,11,18), orcamento: { geral: 2500, porVendedor: {}, meses: [] } };
+  expect(indicadoresDoPeriodo(p)).toMatchObject({ previsto: 17500, gastoInformado: null, custo: 0, cac: null, roi: null });
+  expect(indicadoresDoPeriodo({ ...p, orcamento: { ...p.orcamento, meses: [{ profileId: "a", mes: "2026-12", gasto: 0 }] } }).gastoInformado).toBe(0);
+});

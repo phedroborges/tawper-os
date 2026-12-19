@@ -107,7 +107,7 @@ export default function MetasPage() {
   }, []);
 
   const range = useMemo(() => periodRange(period, now), [period, now]);
-  const monthlySales = useMemo(() => salesByMonth(deals, now, 6), [deals, now]);
+  const monthlySales = useMemo(() => salesByMonth(deals, now, 6, vendas), [deals, now, vendas]);
 
   const iaByUser = useMemo<Record<string, SellerIaSnapshot>>(() => {
     const map: Record<string, SellerIaSnapshot> = {};
@@ -168,6 +168,7 @@ export default function MetasPage() {
   const ranked = ranking(goals, users, sales, period, now, true);
   const rows = ranked.filter(r => r.meta > 0);
   const outside = ranked.filter(r => r.meta === 0);
+  const unassigned = Math.round((vendidoEmpresa - ranked.reduce((sum, r) => sum + r.vendido, 0)) * 100) / 100;
   const multiRows = multidimensionalRanking({
     goals,
     users,
@@ -407,6 +408,7 @@ export default function MetasPage() {
       allowedRows: [1, 2, 3],
       render: () => (
         <div>
+        {unassigned > 0 && <p className="text-xs text-muted">Sem vendedor ativo identificado · {money(unassigned, true)}</p>}
         {outside.map(r => <details key={r.user.id} className="mb-2 rounded bg-soft p-2 text-xs">
           <summary className="cursor-pointer">{r.user.name} · sem meta · {money(r.vendido, true)}</summary>
           Receita incluída no total da empresa, fora da classificação por meta.

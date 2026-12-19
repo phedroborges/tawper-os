@@ -1,5 +1,6 @@
 // Metas: da meta anual sai o que falta por mês, trimestre e semestre, o ranking e o caminho em atividades.
 
+import { vendasConsolidadas } from "./indicadores";
 import type { ActivityTarget, AwardWeightsConfig, Goals, RecordGoalConfig } from "./config";
 import type { Activity, Deal, Interaction, User, Venda } from "./types";
 
@@ -14,14 +15,9 @@ export interface Sale {
   at: Date;
 }
 
-/**
- * Vendido = negócios ganhos no funil + vendas importadas do sistema da empresa.
- * A venda do funil também vira linha em `sales`; por isso daqui só entram as importadas (sem negócio), sem contar duas vezes.
- */
+/** A linha de venda prevalece sobre o ganho. Receita sem responsável continua no total. */
 export function salesOf(deals: Deal[], vendas: Venda[] = []): Sale[] {
-  const fromDeals = deals.filter((d) => d.status === "ganha" && d.closedAt).map((d) => ({ ownerId: d.ownerId, valor: d.valorRealizado ?? d.valor ?? 0, at: new Date(d.closedAt!) }));
-  const imported = vendas.filter((v) => !v.dealId && v.sellerId).map((v) => ({ ownerId: v.sellerId!, valor: v.valor, at: new Date(v.at) }));
-  return [...fromDeals, ...imported];
+  return vendasConsolidadas(vendas, deals).map(v => ({ ownerId: v.sellerId ?? "", valor: v.valor, at: new Date(v.at) }));
 }
 
 /**
