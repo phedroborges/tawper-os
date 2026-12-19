@@ -120,6 +120,10 @@ describe("proposal official HTML presentation (9 slides) & ERP PDF merge", () =>
     const mergedBytes = await buildProposalPdfBytes(input, { erpPdfBytes });
     const mergedDoc = await PDFDocument.load(mergedBytes);
     expect(mergedDoc.getPageCount()).toBe(11);
+    expect(mergedDoc.getPage(9).getWidth()).toBeCloseTo(595.28);
+    await expect(buildProposalPdfBytes(input, { erpPdfBytes:new Uint8Array([1,2,3]) })).rejects.toThrow(/PDF/);
+    await expect(buildProposalPdfBytes(input)).rejects.toThrow(/anexo/);
+    expect(buildTawperPresentationDeck(input, { mode:"complete" }).slides).toHaveLength(34);
   });
 
   it("uses the original Tawper HTML & CSS presentation condensed to 9 slides (< 10) with zero sorteio", () => {

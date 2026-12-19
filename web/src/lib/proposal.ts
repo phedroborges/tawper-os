@@ -1,3 +1,4 @@
+import { EXECUTIVE_PAGES, openBudgetPdf } from "./budget-pdf";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { DEFAULT_PROPOSAL_STANDARD, type ProposalStandardConfig } from "./config";
 import { papelRotulo } from "./constants";
@@ -448,17 +449,11 @@ export async function buildProposalPdfBytes(
   const relImg = await tryEmbedImage(doc, assets?.reliabilityBytes);
   const hydraImg = await tryEmbedImage(doc, assets?.hydrasenseBytes ?? assets?.academyBytes);
 
-  let erpDoc: PDFDocument | null = null;
-  if (assets?.erpPdfBytes && assets.erpPdfBytes.byteLength > 100) {
-    try {
-      erpDoc = await PDFDocument.load(assets.erpPdfBytes, { ignoreEncryption: true });
-    } catch {
-      erpDoc = null;
-    }
-  }
-
-  const TAWPER_SLIDES = 9;
-  const erpPageCount = erpDoc ? erpDoc.getPageCount() : 0;
+  const erpDoc = assets?.erpPdfBytes ? await openBudgetPdf(assets.erpPdfBytes) : null;
+  const TAWPER_SLIDES = EXECUTIVE_PAGES;
+  const erpPageCount = erpDoc?.getPageCount() ?? 0;
+  if (input.orcamento.paginasAnexo && input.orcamento.paginasAnexo !== erpPageCount)
+    throw new Error("O anexo mudou. Confira as páginas do orçamento antes de gerar o PDF.");
   const nomeCliente = input.cliente.nomeFantasia || input.cliente.razaoSocial || "Cliente Parceiro";
   const emissaoFmt = fmtIsoDate(input.termos.dataEmissao);
   const validadeFmt = addDaysIso(input.termos.dataEmissao, input.termos.validadeDias);
@@ -1269,5 +1264,6 @@ export async function buildProposalPdfBytes(
     }
   }
 
+  if (doc.getPageCount() !== EXECUTIVE_PAGES + erpPageCount) throw new Error("PDF incompleto. Confira o anexo e tente novamente.");
   return doc.save();
 }

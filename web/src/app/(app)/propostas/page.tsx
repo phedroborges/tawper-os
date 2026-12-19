@@ -1,5 +1,6 @@
 "use client";
 
+import { EXECUTIVE_PAGES } from "@/lib/budget-pdf";
 import { useSaveConfig } from "@/lib/use-save-config";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -558,7 +559,7 @@ function PropostasInner() {
         erpPdfBytes: attached?.bytes ?? null,
       });
       const blob = new Blob([new Uint8Array(bytes)], { type: "application/pdf" });
-      const fileName = `Proposta-${slugFileName(draft.termos.codigo || "Tawper")}-${slugFileName(
+      const fileName = `Proposta-Executiva-${slugFileName(draft.termos.codigo || "Tawper")}-${slugFileName(
         draft.cliente.nomeFantasia || "Cliente",
       )}.pdf`;
 
@@ -571,9 +572,9 @@ function PropostasInner() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 5000);
-        toast("Proposta em PDF baixada", {
+        toast("PDF executivo gerado", {
           sub: attached
-            ? `9 slides Tawper + ${draft.orcamento.paginasAnexo} pág(s). do orçamento ERP (${fileName})`
+            ? `${EXECUTIVE_PAGES} slides Tawper + ${draft.orcamento.paginasAnexo} pág(s). do orçamento ERP (${fileName})`
             : fileName,
         });
       } else {
@@ -658,7 +659,7 @@ function PropostasInner() {
   };
 
   const attachedErp = company ? erpFileByCompany[company.id] : undefined;
-  const totalPdfPages = 9 + (draft?.orcamento.paginasAnexo || 0);
+  const totalPdfPages = EXECUTIVE_PAGES + (draft?.orcamento.paginasAnexo || 0);
 
   return (
     <div className="space-y-5 pb-10">
@@ -965,7 +966,7 @@ function PropostasInner() {
                   <span>
                     PDF consolidado terá{" "}
                     <strong>
-                      9 slides oficiais Tawper + {draft.orcamento.paginasAnexo} página(s) do orçamento ERP = {totalPdfPages} páginas
+                      {EXECUTIVE_PAGES} slides oficiais Tawper + {draft.orcamento.paginasAnexo} página(s) do orçamento ERP = {totalPdfPages} páginas
                     </strong>
                     .
                   </span>
