@@ -1,3 +1,4 @@
+import { checkCompanyWrite } from "@/server/company-access";
 import { routeCommand } from "@/server/route-command";
 import { NextResponse } from "next/server";
 import { jsonAuthError, withSession } from "@/server/auth/http";
@@ -21,28 +22,33 @@ export async function POST(request: Request) {
         break;
       }
       case "updateCompany": {
+        await checkCompanyWrite(session, body.action, { companyId: body.id });
         await updateCompanyRecord(body.id, body.patch, session.userId);
         await syncRegistrationTask(body.id);
         response = NextResponse.json({ ok: true });
         break;
       }
       case "addContact": {
+        await checkCompanyWrite(session, body.action, { companyId: body.contact?.companyId });
         const id = await addContactRecord(body.contact, session.userId);
         if (body.contact?.companyId) await syncRegistrationTask(body.contact.companyId);
         response = NextResponse.json({ id });
         break;
       }
       case "addActivity": {
+        await checkCompanyWrite(session, body.action, { companyId: body.activity?.companyId, dealId: body.activity?.dealId });
         const id = await addActivityRecord(body.activity, { actorId: session.userId, actorType: "user" });
         response = NextResponse.json({ id });
         break;
       }
       case "completeActivity": {
+        await checkCompanyWrite(session, body.action, { activityId: body.id, companyId: body.next?.companyId });
         const nextId = await completeActivityRecord(body.id, body.resultado, body.next, { actorId: session.userId, actorType: "user" });
         response = NextResponse.json({ nextId });
         break;
       }
       case "deleteCompany": {
+        await checkCompanyWrite(session, body.action, { companyId: body.id });
         await deleteCompanyRecord(body.id, session.userId, body.reason);
         response = NextResponse.json({ ok: true });
         break;
@@ -77,6 +83,7 @@ export async function POST(request: Request) {
         break;
       }
       case "moveDeal": {
+        await checkCompanyWrite(session, body.action, { dealId: body.dealId });
         await moveDealRecord({ ...body, actorId: session.userId });
         response = NextResponse.json({ ok: true });
         break;

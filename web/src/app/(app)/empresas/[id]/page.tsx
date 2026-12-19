@@ -194,6 +194,7 @@ function EmpresaView() {
   const stageDays = deal ? daysInStage(deal) : 0;
   const stageOverLimit = Boolean(deal && stage && stage.limiteDias > 0 && stageDays > stage.limiteDias);
 
+  const archived = company.status === "arquivada";
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "timeline", label: "Histórico" },
     { id: "atividades", label: "Tarefas", count: pending.length },
@@ -258,6 +259,12 @@ function EmpresaView() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {company.status === "arquivada" && isAdmin(user) && (
+                <Button variant="primary" size="sm" onClick={restaurar} title="Volta para a carteira com o status que tinha antes">
+                  <RotateCcw size={14} /> Restaurar cliente
+                </Button>
+              )}
+              {!archived && <>
               <Button variant="success" size="sm" onClick={() => startConversation()} title="Abre a conversa na lateral, sem sair da empresa">
                 <MessageCircle size={14} /> WhatsApp
               </Button>
@@ -270,11 +277,6 @@ function EmpresaView() {
               {isManager(user) && company.status !== "perdida" && (
                 <Button variant="outline" size="sm" onClick={() => open({ kind: "cobranca", companyId: company.id })} title="Enviar cobrança para o vendedor responsável">
                   <Megaphone size={14} /> Cobrar
-                </Button>
-              )}
-              {company.status === "arquivada" && isAdmin(user) && (
-                <Button variant="primary" size="sm" onClick={restaurar} title="Volta para a carteira com o status que tinha antes">
-                  <RotateCcw size={14} /> Restaurar cliente
                 </Button>
               )}
               {company.status === "perdida" && (
@@ -343,15 +345,11 @@ function EmpresaView() {
                         </MenuItem>
                       )
                     )}
-                    {isAdmin(user) && (company.status === "arquivada" ? (
-                      <MenuItem icon={<RotateCcw size={14} />} onClick={() => { close(); restaurar(); }} sub="volta como estava">
-                        Restaurar cliente
-                      </MenuItem>
-                    ) : (
+                    {isAdmin(user) && (
                       <MenuItem icon={<Archive size={14} />} onClick={() => { close(); open({ kind: "archiveCompany", companyId: company.id }); }} sub="motivo obrigatório · reversível">
                         Arquivar cliente
                       </MenuItem>
-                    ))}
+                    )}
                     {isManager(user) && (
                       <MenuItem icon={<Megaphone size={14} />} onClick={() => { close(); open({ kind: "cobranca", companyId: company.id }); }} sub="notifica o responsável">
                         Comentar e cobrar
@@ -360,6 +358,7 @@ function EmpresaView() {
                   </div>
                 )}
               </Popover>
+              </>}
             </div>
           </div>
           {cad && !cad.complete && company.status !== "arquivada" && (
@@ -450,7 +449,7 @@ function EmpresaView() {
             <span>
               <b>Cliente arquivado</b>
               {company.arquivadoEm ? ` em ${fmtDate(company.arquivadoEm)}` : ""}
-              {company.motivoArquivo ? ` — ${company.motivoArquivo}` : ""}. Fora dos funis, dos alertas e da carteira ativa.
+              {company.motivoArquivo ? ` — ${company.motivoArquivo}` : ""}. Somente consulta. Restaure a conta antes de registrar novas ações.
             </span>
           </div>
         )}
@@ -499,7 +498,7 @@ function EmpresaView() {
           <div key={tab} className="animate-fade-in">
           {tab === "timeline" && (
             <div>
-              <div className="flex flex-wrap items-center gap-2 border-b border-line/70 px-4 py-3">
+              <div hidden={archived} className="flex flex-wrap items-center gap-2 border-b border-line/70 px-4 py-3">
                 <StickyNote size={16} className="shrink-0 text-muted" />
                 <input
                   value={note}
@@ -555,13 +554,13 @@ function EmpresaView() {
             <div>
               <div className="flex items-center justify-between px-4 pt-3 pb-1">
                 <div className="label">Abertas</div>
-                <Button size="xs" variant="outline" onClick={() => open({ kind: "newActivity", companyId: company.id })}>
+                <Button hidden={archived} size="xs" variant="outline" onClick={() => open({ kind: "newActivity", companyId: company.id })}>
                   <Plus size={12} /> Nova
                 </Button>
               </div>
               {pending.length === 0 && <div className="px-4 py-4 text-[12.5px] text-muted">Nenhuma atividade aberta.</div>}
               {pending.map((a) => (
-                <TaskRow key={a.id} a={a} showCompany={false} />
+                archived ? <p key={a.id} className="px-4 py-2 text-sm">{a.titulo} · {fmtDate(a.dueAt)}</p> : <TaskRow key={a.id} a={a} showCompany={false} />
               ))}
               <div className="label px-4 pt-4 pb-1">Concluídas</div>
               {done.map((a) => (
@@ -581,11 +580,12 @@ function EmpresaView() {
 
           {tab === "contatos" && (
             <div className="p-4">
-              <div className="mb-3 flex justify-end">
+              <div hidden={archived} className="mb-3 flex justify-end">
                 <Button size="sm" variant="primary" onClick={() => open({ kind: "contact", companyId: company.id })}>
                   <UserPlus size={14} /> Novo contato
                 </Button>
               </div>
+              {!contacts.length && <p>Nenhum contato cadastrado.</p>}
               <div className="grid gap-3 md:grid-cols-2">
                 {contacts.map((c) => (
                   <div key={c.id} className="rounded-[6px] border border-line p-3.5">
@@ -605,7 +605,7 @@ function EmpresaView() {
                         </div>
                       </div>
                     </div>
-                    {c.whatsapp && (
+                    {!archived && c.whatsapp && (
                       <Button
                         size="xs"
                         variant="success"
@@ -660,7 +660,7 @@ function EmpresaView() {
         </Card>
 
         <aside className="min-w-0 space-y-4">
-          {tab !== "estrategia" && company.status !== "perdida" && (
+          {!archived && tab !== "estrategia" && company.status !== "perdida" && (
             <div>
               <CopilotCard company={company} compact />
               {pendingSug && (
@@ -676,7 +676,7 @@ function EmpresaView() {
               title="Dados técnicos"
               kicker={company.colhedoras ? `${company.colhedoras} colhedoras` : "frota não informada"}
               action={
-                <Button size="xs" variant="ghost" onClick={() => open({ kind: "editCompany", companyId: company.id })}>
+                <Button hidden={archived} aria-label="Editar dados técnicos" size="xs" variant="ghost" onClick={() => open({ kind: "editCompany", companyId: company.id })}>
                   <Pencil size={12} />
                 </Button>
               }
@@ -710,7 +710,7 @@ function EmpresaView() {
                       Ver todos
                     </button>
                   )}
-                  <Button size="xs" variant="ghost" onClick={() => open({ kind: "contact", companyId: company.id })}>
+                  <Button hidden={archived} aria-label="Adicionar contato" size="xs" variant="ghost" onClick={() => open({ kind: "contact", companyId: company.id })}>
                     <UserPlus size={13} />
                   </Button>
                 </div>
@@ -728,10 +728,11 @@ function EmpresaView() {
                     <span className="block truncate text-[11.5px] text-muted">{c.cargo}</span>
                   </span>
                   <Badge tone={c.papel === "Decisor" ? "navy" : "outline"}>{papelRotulo(c.papel)}</Badge>
-                  {c.whatsapp && (
+                  {!archived && c.whatsapp && (
                     <button
                       type="button"
                       onClick={() => startConversation(c)}
+                      aria-label={`Conversar com ${c.nome}`}
                       title={`Conversar com ${c.nome} no WhatsApp`}
                       className="grid size-7 shrink-0 place-items-center rounded-full text-ok hover:bg-ok/10"
                     >

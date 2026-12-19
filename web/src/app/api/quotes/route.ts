@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { invalidateCrmReadCache } from "@/server/crm";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
-import { checkProposal, checkQuoteAccess, quoteScope, PDF_LIMIT } from "@/server/proposal-check";
+import { checkCompanyWrite } from "@/server/company-access";
+import { checkProposal, quoteScope, PDF_LIMIT } from "@/server/proposal-check";
 import { getQuote, attachQuoteRecord, listQuotes, setQuoteStatusRecord } from "@/server/quotes";
 
 export const dynamic = "force-dynamic";
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
     }
     if (body.action !== "setStatus") return NextResponse.json({ error: "Ação desconhecida." }, { status: 400 });
     const current = await getQuote(body.id);
-    await checkQuoteAccess(current.companyId, session);
+    await checkCompanyWrite(session, "setStatus", { companyId: current.companyId });
     if (!["aceito", "recusado", "rascunho", "enviado"].includes(body.status)) throw new Error("Status inválido.");
     if (body.status === "enviado") {
       const cad = await checkProposal(session, current);

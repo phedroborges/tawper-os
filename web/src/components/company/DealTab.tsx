@@ -72,7 +72,7 @@ export function DealTab({ company }: { company: Company }) {
                   ))}
               </ol>
             </div>
-            <div className="flex flex-wrap gap-2 border-t border-line/70 bg-soft/40 px-4 py-3">
+            <div hidden={company.status === "arquivada"} className="flex flex-wrap gap-2 border-t border-line/70 bg-soft/40 px-4 py-3">
               <Button size="sm" variant="outline" onClick={() => open({ kind: "viewStage", dealId: deal.id })}>
                 Ver etapa
               </Button>
@@ -117,7 +117,7 @@ export function DealTab({ company }: { company: Company }) {
           title="Proposta e orçamentos"
           kicker={quotes.length ? `${quotes.length} orçamento(s)` : "proposta comercial"}
           action={
-            <div className="flex flex-wrap gap-1.5">
+            <div hidden={company.status === "arquivada"} className="flex flex-wrap gap-1.5">
               <Button size="xs" variant="primary" onClick={() => router.push(`/propostas?empresa=${company.id}`)}>
                 <FileText size={13} /> Gerar proposta
               </Button>
@@ -158,7 +158,7 @@ export function DealTab({ company }: { company: Company }) {
                       <FileText size={12} /> Abrir PDF
                     </a>
                   )}
-                  {qDeal?.status === "aberta" && (
+                  {company.status !== "arquivada" && qDeal?.status === "aberta" && (
                     <>
                     {q.status === "enviado" && (
                       <Button size="xs" variant="success" onClick={() => open({ kind: "win", dealId: q.dealId })}>

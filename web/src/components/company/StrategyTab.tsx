@@ -196,14 +196,14 @@ export function StrategyTab({ company }: { company: Company }) {
             kicker={strategy ? `Versão ${strategy.versao}` : "Estratégia da conta"}
             title={strategy ? "Estratégia vigente" : "Nenhuma estratégia registrada"}
             action={
-              !editing && (
+              company.status !== "arquivada" && !editing && (
                 <Button size="xs" variant="outline" onClick={() => setEditing(true)}>
                   <Pencil size={12} /> {strategy ? "Revisar" : "Definir"}
                 </Button>
               )
             }
           />
-          {editing ? (
+          {editing && company.status !== "arquivada" ? (
             <div className="space-y-3 p-4">
               <Field label="Objetivo comercial atual" required>
                 <Input value={f.objetivo} onChange={(e) => setF({ ...f, objetivo: e.target.value })} placeholder="Ex.: Fechar a primeira venda de mangueiras até a safra" />
@@ -280,7 +280,7 @@ export function StrategyTab({ company }: { company: Company }) {
           </Card>
         )}
       </div>
-      <CopilotCard company={company} />
+      {company.status !== "arquivada" && <CopilotCard company={company} />}
     </div>
   );
 }

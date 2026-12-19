@@ -44,7 +44,7 @@ function speechCtor(): (new () => SpeechSession) | null {
 
 const joinSpeech = (base: string, spoken: string) => [base.trim(), spoken.replace(/\s+/g, " ").trim()].filter(Boolean).join(" ");
 
-/** Registro em texto livre: a IA interpreta enquanto você escreve; você confirma numa tela só. */
+/** Registro em texto livre: a IA interpreta a pedido; você confirma numa tela só. */
 export function QuickRegisterModal({ companyId: initialCompany, text: initialText }: { companyId?: string; text?: string }) {
   const s = useStore();
   const user = useCurrentUser();
@@ -57,7 +57,6 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
   const [p, setP] = useState<QuickProposal | null>(null);
   const [applyStage, setApplyStage] = useState(true);
   const [applyData, setApplyData] = useState(true);
-  const edited = useRef(false);
 
   const options = useMemo(
     () =>
@@ -69,56 +68,39 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
   const company = s.companies.find((c) => c.id === companyId);
   const deal = company ? openDealOf(s, company.id) : undefined;
 
-  // a IA lê sozinha quando o texto para de mudar — sem botão "interpretar"
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seq = useRef(0);
-  const schedule = (novoTexto: string, empresaId = companyId) => {
-    if (timer.current) clearTimeout(timer.current);
-    const alvo = s.companies.find((c) => c.id === empresaId);
-    if (!alvo || novoTexto.trim().length < 12) {
-      seq.current += 1;
-      setP(null);
-      setReading(false);
-      return;
-    }
-    setReading(true);
-    timer.current = setTimeout(() => {
-      const n = ++seq.current;
-      const state = useStore.getState();
-      const dealAtual = openDealOf(state, alvo.id);
-      const local = parseQuickNote(novoTexto, {
-        company: alvo,
-        deal: dealAtual,
-        contacts: state.contacts.filter((c) => c.companyId === alvo.id),
-      });
-      if (n !== seq.current) return;
-      setP(local);
-      if (!edited.current) {
-        setApplyStage(Boolean(local.etapaSugerida));
-        setApplyData(Object.keys(local.dadosExtraidos).length > 0);
-      }
-      const ctx = companyContext(state, alvo.id);
-      void (async () => {
-        let res = local;
-        try {
-          if (ctx) res = await aiQuickNote({ note: novoTexto, context: ctx, stages: funnelStages(dealAtual), fallback: local });
-        } catch {
-          res = local;
-        }
-        if (n !== seq.current) return;
-        if (!edited.current) {
-          setP(res);
-          setApplyStage(Boolean(res.etapaSugerida));
-          setApplyData(Object.keys(res.dadosExtraidos).length > 0);
-        }
-        setReading(false);
-      })();
-    }, 900);
+  const invalidatePreview = () => {
+    seq.current++;
+    setP(null);
+    setReading(false);
+    setApplyData(false);
+    setApplyStage(false);
   };
-
+  const organize = async () => {
+    if (!company || !options.some(c => c.id === company.id) || text.trim().length < 12 || reading) return;
+    const n = ++seq.current;
+    setReading(true);
+    const state = useStore.getState();
+    const current = openDealOf(state, company.id);
+    const local = parseQuickNote(text, {
+      company, deal: current, contacts: state.contacts.filter(c => c.companyId === company.id),
+    });
+    let result = local;
+    try {
+      const context = companyContext(state, company.id);
+      if (context) result = await aiQuickNote({ note: text, context, stages: funnelStages(current), fallback: local });
+    } catch {
+      if (alive.current && seq.current === n) toast("Revise a prévia local", { tone: "warn", sub: "Não foi possível consultar a IA. Seu texto foi preservado." });
+    }
+    if (n !== seq.current || !alive.current) return;
+    setP(result);
+    setApplyStage(Boolean(result.etapaSugerida));
+    setApplyData(Object.keys(result.dadosExtraidos).length > 0);
+    setReading(false);
+  };
   const setTextAndRead = (v: string) => {
+    invalidatePreview();
     setText(v);
-    schedule(v);
   };
   const applyText = useRef(setTextAndRead);
   useEffect(() => {
@@ -335,7 +317,6 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
   };
 
   const update = (patch: Partial<QuickProposal["proximoPasso"]>) => {
-    edited.current = true;
     if (p) setP({ ...p, proximoPasso: { ...p.proximoPasso, ...patch } });
   };
 
@@ -344,14 +325,17 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
       onClose={close}
       size="lg"
       title="O que aconteceu com o cliente?"
-      kicker="Escreva como você falaria — a IA organiza"
+      kicker="Selecione o cliente, escreva pelo menos 12 caracteres e clique em Organizar com IA"
       icon={<Sparkles size={18} />}
       footer={
         <>
           <Button variant="ghost" onClick={close}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={confirm} disabled={!p}>
+          <Button variant="ai" onClick={() => void organize()} disabled={!company || reading || recording || transcribing || text.trim().length < 12}>
+            Organizar com IA
+          </Button>
+          <Button variant="primary" onClick={confirm} disabled={!p || reading || recording || transcribing}>
             <Check size={15} /> Confirmar e gravar
           </Button>
         </>
@@ -366,10 +350,11 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
         ) : (
           <Field label="Cliente" required>
             <Select
+              disabled={recording || transcribing}
               value={companyId}
               onChange={(e) => {
                 setCompanyId(e.target.value);
-                schedule(text, e.target.value);
+                invalidatePreview();
               }}
             >
               <option value="">Selecione a empresa…</option>
@@ -424,7 +409,7 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
           <div className="space-y-3 rounded-[8px] border border-line bg-soft/30 p-4 animate-fade-in">
             <div className="flex items-center gap-2">
               <Sparkles size={14} className="text-ai" />
-              <span className="text-[13px] font-medium text-ink">A IA entendeu</span>
+              <span className="text-[13px] font-medium text-ink">Revise antes de gravar</span>
               <span className="ml-auto">
                 <Confidence value={p.confianca} />
               </span>
@@ -472,7 +457,6 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
                   <Checkbox
                     checked={applyStage}
                     onChange={(v) => {
-                      edited.current = true;
                       setApplyStage(v);
                     }}
                     label={
@@ -491,7 +475,6 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
                   <Checkbox
                     checked={applyData}
                     onChange={(v) => {
-                      edited.current = true;
                       setApplyData(v);
                     }}
                     label="Atualizar o cadastro"
