@@ -4,7 +4,8 @@ import { FileSpreadsheet, Upload } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Badge, Button, Card, CardHeader, Input, PageHeader, Select, Textarea } from "@/components/ui/primitives";
 import { isManager } from "@/lib/constants";
-import type { LinhaVenda } from "@/lib/sales-import";
+import { businessDate } from "@/lib/dates";
+import { refDaLinha, type LinhaVenda } from "@/lib/sales-import";
 import { refreshCrm, reportError, useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
 import { cn, money, plural } from "@/lib/utils";
@@ -73,6 +74,7 @@ export default function ImportarVendasPage() {
         const next = { ...l, ...patch };
         if (patch.companyId) {
           const c = companies.find((x) => x.id === patch.companyId);
+          if (c) next.ref = refDaLinha(c.codigo, next.data, next.valor, next.descricao);
           next.empresa = c ? `${c.nome} · ${c.codigo}` : next.empresa;
         }
         const problemas = [
@@ -80,8 +82,10 @@ export default function ImportarVendasPage() {
           !next.sellerId && "Escolha o vendedor.",
           !next.data && "Data inválida na planilha.",
           !next.valor && "Valor inválido na planilha.",
-          next.data && next.data > new Date().toISOString().slice(0, 10) && "Data no futuro.",
+          next.data && next.data > businessDate(new Date()) && "Data no futuro.",
         ].filter(Boolean) as string[];
+        if (!problemas.length && ls?.some((r,j) => j !== i && r.ref === next.ref && (r.status === "ok" || r.status === "duplicada")))
+          return { ...next, problemas:["Esta venda já consta na conferência."], status:"duplicada" };
         return { ...next, problemas, status: problemas.length ? "erro" : "ok" };
       }),
     );

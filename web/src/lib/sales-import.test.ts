@@ -35,3 +35,18 @@ describe("importação da aba Vendas", () => {
     expect(again[1].status).toBe("duplicada");
   });
 });
+
+it("mantém o valor brasileiro e rejeita data ou agrupamento inválido", () => {
+  expect(valorDaPlanilha("R$ 22.400")).toBe(22400);
+  expect(valorDaPlanilha("1.234.567,89")).toBe(1234567.89);
+  expect(valorDaPlanilha("123.45")).toBe(123.45);
+  for(const value of ["1.2.3,45","1e5","1234,567","12,00abc"]) expect(valorDaPlanilha(value)).toBeUndefined();
+  for(const day of ["01/13/2026","2026-01-02abc","01/01/26xyz"]) expect(dataDaPlanilha(day)).toBeUndefined();
+  expect(() => linhasDaPlanilha([["Empresa","Valor"]])).toThrow();
+});
+it("duas empresas encontradas pelo nome com a mesma venda não colidem entre si", () => {
+  const company = (nome:string) => ({id:nome,codigo:"C-"+nome,nome});
+  const row = (nome:string) => ({linha:2,codigo:"",nome,data:"02/01/2025",valor:"1.000",vendedor:"Ana",descricao:"Peça"});
+  const results = conferirLinhas([row("A"),row("B"),row("A"),row("C")],[company("A"),company("B"),company("C"),company("C")],[{id:"1",nome:"Ana",short:"Ana"}],new Set());
+  expect(results.map(r=>r.status)).toEqual(["ok","ok","duplicada","erro"]);
+});

@@ -1,3 +1,4 @@
+import { businessDate } from "./dates";
 // Importação da aba "Vendas" da planilha de migração: leitura das colunas, data, valor e checagem de cada linha.
 // Puro (sem banco) para ser testado; a gravação fica em server/sales-import.ts.
 
@@ -60,7 +61,7 @@ export function linhasDaPlanilha(rows: string[][]): LinhaVendaBruta[] {
   const out: LinhaVendaBruta[] = [];
   rows.slice(headerAt + 1).forEach((r, i) => {
     const linha = { linha: headerAt + i + 2, codigo: get(r, "codigo"), nome: get(r, "nome"), data: get(r, "data"), valor: get(r, "valor"), descricao: get(r, "descricao"), vendedor: get(r, "vendedor") };
-    if (!linha.codigo && !linha.data && !linha.valor) return;
+    if (!linha.codigo && !linha.nome && !linha.data && !linha.valor && !linha.descricao && !linha.vendedor) return;
     // Linha de instrução logo abaixo do cabeçalho.
     if (norm(linha.data).startsWith("uma linha por venda") || norm(linha.valor).startsWith("total da venda")) return;
     out.push(linha);
@@ -75,7 +76,7 @@ export function dataDaPlanilha(raw: string): string | undefined {
   const pad = (n: number) => String(n).padStart(2, "0");
   const valid = (y: number, m: number, d: number) => {
     const dt = new Date(Date.UTC(y, m - 1, d));
-    return y >= 2000 && y <= 2100 && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? `${y}-${pad(m)}-${pad(d)}` : undefined;
+    return m >= 1 && m <= 12 && y >= 2000 && y <= 2100 && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? `${y}-${pad(m)}-${pad(d)}` : undefined;
   };
   if (/^\d+(\.\d+)?$/.test(s)) {
     const n = Math.floor(Number(s));
@@ -83,24 +84,21 @@ export function dataDaPlanilha(raw: string): string | undefined {
     const dt = new Date(Date.UTC(1899, 11, 30) + n * 86_400_000);
     return valid(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
   }
-  let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/.exec(s);
+  let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s);
   if (m) return valid(m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[2]), Number(m[1]));
-  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (m) return valid(Number(m[1]), Number(m[2]), Number(m[3]));
   return undefined;
 }
 
 /** "22400", "22.400,50", "R$ 22.400" → número. */
 export function valorDaPlanilha(raw: string): number | undefined {
-  let s = raw.replace(/[R$\s]/g, "");
-  if (!s) return undefined;
-  if (/^-?\d+(\.\d+)?$/.test(s)) {
-    const n = Number(s);
-    return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : undefined;
-  }
-  s = s.replace(/\./g, "").replace(",", ".");
-  const n = Number(s);
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : undefined;
+  const s = raw.trim().replace(/^R\$\s*/i, "");
+  const br = /^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/;
+  const decimal = /^\d+\.\d{1,2}$/;
+  const n = br.test(s) ? Number(s.replaceAll(".", "").replace(",", ".")) : decimal.test(s) ? Number(s) : NaN;
+  const cents = Math.round(n * 100);
+  return Number.isSafeInteger(cents) && cents > 0 && cents < 1e14 ? cents / 100 : undefined;
 }
 
 /** Referência estável da linha: a mesma venda importada duas vezes não entra de novo. */
@@ -153,26 +151,27 @@ export function conferirLinhas(brutas: LinhaVendaBruta[], empresas: EmpresaRef[]
     const problemas: string[] = [];
     const data = dataDaPlanilha(b.data);
     const valor = valorDaPlanilha(b.valor);
-    const ref = refDaLinha(b.codigo, data, valor, b.descricao);
+    const legacyRef = refDaLinha(b.codigo, data, valor, b.descricao);
     const exemplo = /^ex\d*/i.test(b.codigo.trim()) && /fict/i.test(b.nome);
 
-    let empresa = porCodigo.get(norm(b.codigo));
+    let empresa = b.codigo ? porCodigo.get(norm(b.codigo)) : undefined;
     if (!empresa && b.nome) {
       const achadas = porNome.get(norm(b.nome)) ?? [];
       if (achadas.length === 1) empresa = achadas[0];
       else if (achadas.length > 1) problemas.push(`Mais de uma empresa com o nome "${b.nome}": escolha qual.`);
     }
     if (!empresa && !problemas.length) problemas.push(`Empresa "${b.codigo || b.nome}" não encontrada no sistema.`);
+    const ref = refDaLinha(empresa?.codigo || b.codigo || b.nome, data, valor, b.descricao);
     if (!data) problemas.push(b.data ? `Data "${b.data}" não reconhecida.` : "Sem data da venda.");
-    else if (data > new Date().toISOString().slice(0, 10)) problemas.push("Data no futuro.");
+    else if (data > businessDate(new Date())) problemas.push("Data no futuro.");
     if (!valor) problemas.push(b.valor ? `Valor "${b.valor}" não reconhecido.` : "Sem valor.");
     const vendedor = pessoaDe(b.vendedor);
     if (!vendedor) problemas.push(b.vendedor ? `Vendedor "${b.vendedor}" não está na equipe.` : "Sem vendedor.");
 
     let status: StatusLinha = problemas.length ? "erro" : "ok";
     if (exemplo) status = "exemplo";
-    else if (status === "ok" && (refsExistentes.has(ref) || vistas.has(ref))) status = "duplicada";
-    vistas.add(ref);
+    else if (status === "ok" && (refsExistentes.has(ref) || refsExistentes.has(legacyRef) || vistas.has(ref))) status = "duplicada";
+    if (status === "ok") vistas.add(ref);
 
     return {
       linha: b.linha,

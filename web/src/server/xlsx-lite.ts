@@ -92,7 +92,11 @@ export function readXlsxSheet(buf: Buffer, sheet?: string): string[][] {
       let value = "";
       if (type === "s" && v !== undefined) value = shared[Number(v)] ?? "";
       else if (type === "inlineStr") value = texts(body);
-      else if (v !== undefined) value = decode(v);
+      else if (v !== undefined && (!type || type === "n") && /^\d+\.\d+$/.test(v)) {
+        // A célula numérica usa ponto decimal, mesmo no Excel em português.
+        value = v.replace(/0+$/, "").replace(/\.$/, "");
+        if (/\.\d{3,}$/.test(value)) value = value.replace(".", ",");
+      } else if (v !== undefined) value = decode(v);
       const idx = ref ? colIndex(ref) : cells.length;
       while (cells.length < idx) cells.push("");
       cells[idx] = value;
