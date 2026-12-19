@@ -304,6 +304,7 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
     status: row.status === "done" ? "concluida" : row.status === "cancelled" ? "cancelada" : "pendente",
     origem: (row.origin as "manual" | "regra" | "ia" | "integracao") ?? "manual",
     createdAt: row.created_at as string,
+    nextActivityId: (row.next_activity_id as string) ?? undefined,
     completedAt: (row.completed_at as string) ?? undefined,
     resultado: (row.outcome as string) ?? undefined,
   }));

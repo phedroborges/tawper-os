@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, Check, Mic, Sparkles } from "lucide-react";
+import { useAction } from "@/lib/use-action";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Confidence, Highlighted } from "@/components/ai/ai";
 import { Button, Checkbox, Field, Input, Select, Textarea } from "@/components/ui/primitives";
@@ -247,7 +248,8 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
     else void startRecorder();
   };
 
-  const confirm = () => {
+  const save = useAction();
+  const confirm = async () => {
     if (!company || !p) return;
     const pending = nextStepOf(s, company.id);
     const next = {
@@ -260,7 +262,7 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
       ownerId: company.ownerId,
       descricao: p.pendenciaCliente ? `${p.pendenciaCliente}${p.contato ? ` — ${p.contato}` : ""}.` : undefined,
     };
-    if (pending) s.completeActivity(pending.id, { resultado: text.trim(), next });
+    if (pending) await s.completeActivity(pending.id, { resultado: text.trim(), next });
     else {
       s.addInteraction({ companyId: company.id, dealId: deal?.id, canal: p.canal, autorId: user.id, titulo: p.resultado, conteudo: text.trim(), kind: "note" }).catch((e) => reportError(e, "Não foi possível salvar o registro"));
       s.addActivity(next);
@@ -335,7 +337,8 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
           <Button variant="ai" onClick={() => void organize()} disabled={!company || reading || recording || transcribing || text.trim().length < 12}>
             Organizar com IA
           </Button>
-          <Button variant="primary" onClick={confirm} disabled={!p || reading || recording || transcribing}>
+          {save.error && <span role="alert" className="text-sm text-brand">{save.error}</span>}
+          <Button variant="primary" onClick={() => void save.run(confirm)} disabled={save.busy || !p || reading || recording || transcribing}>
             <Check size={15} /> Confirmar e gravar
           </Button>
         </>

@@ -34,6 +34,7 @@ export function CompleteActivityModal({ activityId }: { activityId: string }) {
   // Regra do tipo de atividade (Configurações › Requisitos das atividades).
   const rule = activityRuleFor(s.config, a?.tipo ?? "Outro");
 
+  const action = useAction();
   const [resultado, setResultado] = useState("");
   const [after, setAfter] = useState<After>("next");
   const [titulo, setTitulo] = useState(suggested?.titulo ?? "Follow-up com o cliente");
@@ -67,10 +68,10 @@ export function CompleteActivityModal({ activityId }: { activityId: string }) {
     })();
   };
 
-  const confirm = () => {
-    const res = resultado.trim() || "Concluída";
+  const confirm = async () => {
+    const res = resultado.trim();
     if (after === "next") {
-      s.completeActivity(a.id, {
+      await s.completeActivity(a.id, {
         resultado: res,
         next: { companyId: company.id, dealId: deal?.id, tipo, titulo, dueAt: fromInputDate(due, 10), prioridade: prio, origem: fromAI ? "ia" : "manual", ownerId: a.ownerId },
       });
@@ -81,7 +82,7 @@ export function CompleteActivityModal({ activityId }: { activityId: string }) {
       }
       return;
     }
-    s.completeActivity(a.id, { resultado: res });
+    if (after === "none") await s.completeActivity(a.id, { resultado: res });
     close();
     if (after === "none") return toast("Atividade concluída", { sub: "Sem próximo passo" });
     setTimeout(() => {
@@ -95,8 +96,8 @@ export function CompleteActivityModal({ activityId }: { activityId: string }) {
     { v: "next", label: "próximo passo", icon: <Check size={13} />, sub: "" },
     ...(rule.exigeProximo ? [] : [{ v: "none" as const, label: "sem próximo passo", icon: <Minus size={13} />, sub: "" }]),
     { v: "standby", label: "espera", icon: <Pause size={13} />, sub: "" },
-    { v: "win", label: "venda", icon: <Trophy size={13} />, sub: "" },
-    { v: "lose", label: "perda", icon: <XCircle size={13} />, sub: "" },
+    ...(deal ? [{ v: "win" as const, label: "venda", icon: <Trophy size={13} />, sub: "" },
+    { v: "lose" as const, label: "perda", icon: <XCircle size={13} />, sub: "" }] : []),
   ];
 
   return (
@@ -111,8 +112,9 @@ export function CompleteActivityModal({ activityId }: { activityId: string }) {
           <Button variant="ghost" onClick={close}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={confirm} disabled={(after === "next" && !titulo.trim()) || (rule.exigeResultado && !resultado.trim())} title={rule.exigeResultado && !resultado.trim() ? "Escreva o resultado para concluir" : undefined}>
-            <Check size={15} /> Concluir {after === "next" ? "e agendar" : after === "none" ? "" : "e continuar"}
+          {action.error && <span role="alert" className="text-sm text-brand">{action.error}</span>}
+          <Button variant="primary" onClick={() => void action.run(confirm)} disabled={action.busy || (after === "next" && (!titulo.trim() || !due)) || ((after === "none" || after === "next") && rule.exigeResultado && !resultado.trim())} title={rule.exigeResultado && !resultado.trim() ? "Escreva o resultado para concluir" : undefined}>
+            <Check size={15} /> {after === "next" ? "Concluir e agendar" : after === "none" ? "Concluir" : "Abrir formulário"}
           </Button>
         </>
       }
@@ -121,6 +123,7 @@ export function CompleteActivityModal({ activityId }: { activityId: string }) {
         <div className="text-[12.5px] text-muted">
           {company.nome} · {a.tipo} · vencimento {fmtDue(a.dueAt)}
         </div>
+        {after !== "none" && after !== "next" && <p className="text-sm text-muted">A tarefa continua pendente até a confirmação no próximo formulário. O texto abaixo não será gravado nesse caminho.</p>}
         <Field label="Resultado" hint={rule.exigeResultado ? `obrigatório para ${a.tipo}` : "o que aconteceu?"} required={rule.exigeResultado}>
           <Textarea value={resultado} onChange={(e) => setResultado(e.target.value)} rows={3} placeholder="Ex.: Falei com João, ele manda as medidas até sexta." />
         </Field>

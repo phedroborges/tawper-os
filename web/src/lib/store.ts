@@ -82,7 +82,7 @@ interface Actions {
   addContact: (c: Omit<Contact, "id">) => string;
 
   addActivity: (a: ActivityDraft) => string;
-  completeActivity: (id: string, input: { resultado: string; next?: ActivityDraft }) => string | undefined;
+  completeActivity: (id: string, input: { resultado: string; next?: ActivityDraft }) => Promise<string | undefined>;
   rescheduleActivity: (id: string, dueAt: string) => Promise<void>;
 
   /** Estas ações rodam no banco e só voltam depois de gravadas; em caso de recusa, lançam o erro. */
@@ -661,10 +661,15 @@ export const useStore = create<AppState>()(
           return id;
         },
 
-        completeActivity: (id, { resultado, next }) => {
+        completeActivity: async (id, { resultado, next }) => {
           const s = get();
           const a = s.activities.find((x) => x.id === id);
-          if (!a) return;
+          if (!a || a.status !== "pendente") throw new Error("A atividade não está mais pendente.");
+          if (USE_SUPABASE) {
+            const response = await postMutate<{ nextId?: string }>({ action: "completeActivity", id, resultado, next });
+            await refreshCrm().catch(() => undefined);
+            return response.nextId || undefined;
+          }
           const now = nowIso();
           let nextId: string | undefined;
           let activities = s.activities.map((x) => (x.id === id ? { ...x, status: "concluida" as const, completedAt: now, resultado } : x));
@@ -678,12 +683,6 @@ export const useStore = create<AppState>()(
             entries.unshift(auditEntry({ autorId: n.origem === "ia" ? "ia" : me(), origem: n.origem === "ia" ? "ia" : "usuario", entidade: "Atividade", entidadeId: nextId, companyId: a.companyId, campo: "próximo passo", para: n.titulo }));
           }
           set({ activities, audit: [...entries, ...s.audit] });
-          pushMutation({
-            action: "completeActivity",
-            id,
-            resultado,
-            next: next ? { ...next, companyId: a.companyId, dealId: a.dealId, ownerId: next.ownerId ?? a.ownerId } : undefined,
-          });
           return nextId;
         },
 

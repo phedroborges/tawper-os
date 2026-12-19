@@ -1,9 +1,10 @@
+import { finishUserActivity } from "@/server/activity-command";
 import { checkCompanyWrite } from "@/server/company-access";
 import { routeCommand } from "@/server/route-command";
 import { NextResponse } from "next/server";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { invalidateCrmReadCache } from "@/server/crm";
-import { addActivityRecord, addContactRecord, completeActivityRecord, deleteCompanyRecord, moveDealRecord, registerCompany, updateCompanyRecord } from "@/server/persist";
+import { addActivityRecord, addContactRecord, deleteCompanyRecord, moveDealRecord, registerCompany, updateCompanyRecord } from "@/server/persist";
 import { syncRegistrationTask } from "@/server/cadastro";
 import { previousRouteCompanies, deleteSalesRoute, saveSalesRoute } from "@/server/sales-routes";
 
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
       }
       case "completeActivity": {
         await checkCompanyWrite(session, body.action, { activityId: body.id, companyId: body.next?.companyId });
-        const nextId = await completeActivityRecord(body.id, body.resultado, body.next, { actorId: session.userId, actorType: "user" });
+        const nextId = await finishUserActivity(session.userId, body.id, body.resultado, body.next);
         response = NextResponse.json({ nextId });
         break;
       }
