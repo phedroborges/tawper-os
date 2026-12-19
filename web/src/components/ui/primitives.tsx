@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
-import { cn, splitNumber } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 type Variant = "primary" | "dark" | "outline" | "ghost" | "ai" | "subtle" | "danger" | "success";
 type Size = "xs" | "sm" | "md" | "lg";
@@ -111,40 +110,9 @@ export function Card({ className, children, as: As = "div" }: { className?: stri
   return <As className={cn("rounded-[10px] border border-line bg-white shadow-card", className)}>{children}</As>;
 }
 
-/**
- * Número que conta até o valor quando aparece e quando muda ("R$ 1,2 mi", "37%", 12).
- * Texto que não é um número só (datas, "—", JSX) é mostrado como veio; no fim mostra o valor original exato.
- */
+/** Indicadores precisam bater com o detalhe desde o primeiro quadro. */
 export function CountUp({ value }: { value: ReactNode }) {
-  const parts = splitNumber(value);
-  const target = parts?.n;
-  const [shown, setShown] = useState(0);
-  const current = useRef(0);
-  useEffect(() => {
-    if (target === undefined) return;
-    const from = current.current;
-    const ms = from === target || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 750;
-    let t0 = -1;
-    let raf = 0;
-    const step = (t: number) => {
-      if (t0 < 0) t0 = t;
-      const p = ms ? Math.min(1, (t - t0) / ms) : 1;
-      const v = p === 1 ? target : from + (target - from) * (1 - (1 - p) ** 3);
-      current.current = v;
-      setShown(v);
-      if (p < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [target]);
-  if (!parts || shown === target) return <>{value}</>;
-  return (
-    <>
-      {parts.pre}
-      {shown.toLocaleString("pt-BR", { minimumFractionDigits: parts.dec, maximumFractionDigits: parts.dec })}
-      {parts.post}
-    </>
-  );
+  return <>{value}</>;
 }
 
 export function CardHeader({ title, kicker, action, className }: { title?: ReactNode; kicker?: ReactNode; action?: ReactNode; className?: string }) {

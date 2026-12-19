@@ -33,7 +33,7 @@ export function DealTab({ company }: { company: Company }) {
                 ["Valor estimado", money(deal.valor)],
                 ["Probabilidade", `${deal.probabilidade ?? getStage(deal.funnel, deal.stageId).probabilidade}%`],
                 ["Previsão", deal.previsaoFechamento ? fmtDateShort(deal.previsaoFechamento) : "—"],
-                ["Entrou no funil", fmtDateShort(deal.createdAt)],
+                ["Cadastrado no sistema", fmtDateShort(deal.createdAt)],
               ].map(([k, v]) => (
                 <div key={k}>
                   <dt className="label">{k}</dt>

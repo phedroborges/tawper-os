@@ -42,8 +42,8 @@ export function visitRouteDescription(route: string, index: number, total: numbe
 
 /** Mensagem que o vendedor manda do próprio WhatsApp para confirmar a visita. */
 export function visitConfirmationText(contato: string | undefined, visitAt: Date, vendedor?: string) {
-  const dia = visitAt.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
-  const hora = visitAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const dia = visitAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "2-digit" });
+  const hora = visitAt.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
   const quem = vendedor ? `${vendedor}, da Tawper` : "a Tawper";
   return `Olá${contato ? `, ${contato.split(" ")[0]}` : ""}! Aqui é ${quem}. Confirmando nossa visita ${dia} por volta das ${hora}. Esse horário continua bom para você?`;
 }

@@ -697,7 +697,7 @@ export default function RotasPage() {
         <Card className="mb-4 border-navy-3/30 shadow-card">
           <CardHeader
             kicker={`Rota ${viewed.status} · ${fmtDateShort(viewed.data)}`}
-            title={`${viewed.paradas.length} paradas · ${viewed.kmEstimado} km`}
+            title={viewed.paradas.length === 1 ? "1 parada · sem trecho entre clientes" : `${viewed.paradas.length} paradas · ${viewed.kmEstimado} km`}
             action={
               <Button size="xs" variant="ghost" onClick={() => setViewing(null)}>
                 <X size={13} /> Fechar
@@ -814,7 +814,7 @@ export default function RotasPage() {
             <Card key={route.id} className={cn(route.status === "planejada" && "border-amber-300/60", viewing === route.id && "ring-2 ring-navy-3/30")}>
               <CardHeader
                 kicker={`Rota ${route.status} · ${fmtDateShort(route.data)} · ${route.regiao}`}
-                title={`${route.paradas.length} paradas · ${route.kmEstimado} km`}
+                title={route.paradas.length === 1 ? "1 parada · sem trecho entre clientes" : `${route.paradas.length} paradas · ${route.kmEstimado} km`}
                 action={route.status === "planejada" ? <Badge tone="amber">planejada</Badge> : <CalendarDays size={16} className="text-muted" />}
               />
               <ol className="px-4 pb-2">
