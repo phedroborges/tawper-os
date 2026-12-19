@@ -37,10 +37,10 @@ vi.mock("../action-engine", () => ({
 }));
 
 import { dueFrom } from "./dates";
-import { AGENT_TOOLS, agentSystemPrompt } from "./index";
+import { AGENT_TOOLS, agentSystemPrompt, calendar } from "./index";
 import { consultarCrm } from "./tools/consultar-crm";
 import { planRegistro, registrarAtividade } from "./tools/registrar-atividade";
-import { planReagendar, sentidoDito, planTarefa, planFechar, concluirTarefa, cancelarTarefa, reagendarTarefa } from "./tools/tarefas";
+import { criarTarefa, planReagendar, sentidoDito, planTarefa, planFechar, concluirTarefa, cancelarTarefa, reagendarTarefa } from "./tools/tarefas";
 import { adicionarContato, atualizarCliente, atualizarContato, excluirContato, planAdicionarContato, planAtualizarCliente } from "./tools/cliente";
 
 import { PEDIU_CADASTRO } from "./tools/criar-cliente";
@@ -319,4 +319,44 @@ describe("ganhar, perder, espera: só propõem, gravam no CONFIRMAR", () => {
     const espera = await colocarEmEspera.run({ empresa_id: IDS.ativos, motivo: "x" }, { ...ctx } as AgentContext);
     expect(espera.data).toMatchObject({ ok: false });
   });
+});
+
+it("não desloca a visita uma semana nem regrava o mesmo horário quando a segunda pedida já está na agenda", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-20T01:30:00Z")); // Ainda sábado em Brasília
+    mocks.loadCrmSnapshot.mockResolvedValue(batteryBase());
+    const request = { ...ctx, question:"Passa ela pra segunda que vem, mesmo horário." };
+    for (const data of ["2026-12-21","2026-12-28"]) {
+      const result = await reagendarTarefa.run({ tarefa_id:IDS.visitaSantaHelena, data, hora:"08:00" }, request);
+      expect(result.reply).toContain("Mantive a agenda");
+      expect(result.wrote).not.toBe(true);
+    }
+    expect(mocks.runCommand).not.toHaveBeenCalled();
+    await reagendarTarefa.run({ tarefa_id:IDS.visitaSantaHelena, data:"2026-12-21", hora:"11:00" },
+      { ...ctx, question:"Passa ela pra segunda que vem às 11h." });
+    expect(mocks.runCommand).toHaveBeenCalledWith(expect.objectContaining({ dueAt:"2026-12-21T14:00:00.000Z" }));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("associa que vem à primeira ocorrência futura de cada dia em Brasília", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-20T01:30:00Z"));
+    expect(calendar()).toContain("2026-12-21 (segunda que vem)");
+    expect(calendar()).not.toContain("2026-12-28 (segunda que vem)");
+    expect(calendar().match(/que vem/g)).toHaveLength(7);
+    mocks.loadCrmSnapshot.mockResolvedValue(batteryBase());
+    const question = "Me lembra de visitar a Santa Helena na segunda que vem.";
+    const args = { empresa_id:IDS.santaHelena, data:"2026-12-28", titulo:"Visitar", tipo:"Visita" };
+    const result = await criarTarefa.run(args,{ ...ctx, question });
+    expect(result.data).toMatchObject({ok:false});
+    expect(mocks.addActivityRecord).not.toHaveBeenCalled();
+    await criarTarefa.run({...args, data:"2026-12-21"},{ ...ctx, question });
+    expect(mocks.addActivityRecord).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });

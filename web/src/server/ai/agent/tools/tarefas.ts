@@ -4,7 +4,7 @@ import { normalize } from "@/lib/utils";
 import { runCommand } from "@/server/commands";
 import { invalidateCrmReadCache } from "@/server/crm";
 import { addActivityRecord, completeActivityRecord } from "@/server/persist";
-import { dueFrom, fmtWhen, isPastDay, pastDayError } from "../dates";
+import { dueFrom, fmtWhen, isPastDay, pastDayError, todayBR } from "../dates";
 import type { AgentContext, AgentTool } from "../types";
 import { cancelActivityRow, type UndoOp } from "../undo";
 import { companyInScope, duplicatesPending, isUuid, loadScope, otherContactInTask, str, userAsked } from "./shared";
@@ -50,6 +50,10 @@ export const criarTarefa: AgentTool = {
   },
   async run(args, ctx) {
     const { snapshot, visible } = await loadScope(ctx.actor);
+    const requested = requestedWeekday(ctx.question);
+    if (requested && args.data === new Date(Date.parse(requested) + 7 * 86_400_000).toISOString().slice(0,10)) {
+      return { data: { ok:false, erro:`Revise a semana. O próximo dia citado como "que vem" é ${requested}. Confirme qual tarefa corresponde a essa data antes de agendar.` } };
+    }
     const plan = planTarefa(args, snapshot, visible);
     if (!plan.ok) return { data: plan };
     const id = await addActivityRecord(
@@ -94,6 +98,16 @@ export function planReagendar(args: Record<string, unknown>, base: Base, visible
   return { ok: true as const, task, company, dueAt: due.iso };
 }
 
+/** Uma referência relativa parte de hoje em Brasília, mesmo quando a tarefa já cai naquele dia. */
+function requestedWeekday(question: string, now = new Date()) {
+  const matches = [...normalize(question).matchAll(/\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:[- ]feira)? que vem\b/g)];
+  if (matches.length !== 1) return;
+  const weekday = ["domingo","segunda","terca","quarta","quinta","sexta","sabado"].indexOf(matches[0][1]);
+  const date = new Date(todayBR(now) + "T12:00:00Z");
+  date.setUTCDate(date.getUTCDate() + ((weekday - date.getUTCDay() + 7) % 7 || 7));
+  return date.toISOString().slice(0,10);
+}
+
 export const reagendarTarefa: AgentTool = {
   name: "reagendar_tarefa",
   description:
@@ -113,6 +127,11 @@ export const reagendarTarefa: AgentTool = {
     const { snapshot, visible } = await loadScope(ctx.actor);
     const plan = planReagendar({ ...args, sentido: sentidoDito(ctx.question) ?? args.sentido }, snapshot, visible);
     if (!plan.ok) return { data: plan };
+    const requested = requestedWeekday(ctx.question);
+    if ((requested && todayBR(new Date(plan.dueAt)) !== requested) || Date.parse(plan.dueAt) === Date.parse(plan.task.dueAt)) {
+      const reply = `A tarefa “${plan.task.titulo}” está marcada para ${fmtWhen(plan.task.dueAt)}. Mantive a agenda. Para qual data e horário devo mudar?`;
+      return { data: { ok: false, erro: reply }, reply };
+    }
     await runCommand({ command: "reschedule", activityId: plan.task.id, dueAt: plan.dueAt, actorId: ctx.actor.id });
     invalidateCrmReadCache();
     const when = fmtWhen(plan.dueAt);

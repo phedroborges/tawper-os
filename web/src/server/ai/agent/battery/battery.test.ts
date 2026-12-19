@@ -15,7 +15,15 @@ import { rodada, type Call } from "./recorder";
 
 vi.mock("@/server/crm", async () => {
   const { batteryBase: fresh } = await import("./base");
-  return { invalidateCrmReadCache: () => undefined, loadCrmSnapshot: async () => fresh() };
+  return { invalidateCrmReadCache: () => undefined, loadCrmSnapshot: async () => {
+    const snapshot = fresh();
+    // O teste de reagendamento exige mudança de data. No sábado, D+2 já é a segunda solicitada.
+    // A coincidência com o horário atual é testada separadamente em tools.test.ts.
+    const visit = snapshot.activities.find(t => t.id === IDS.visitaSantaHelena)!;
+    if (brDay(visit.dueAt) === nextWeekday(1))
+      visit.dueAt = new Date(Date.parse(visit.dueAt) + 86_400_000).toISOString();
+    return snapshot;
+  } };
 });
 vi.mock("@/server/persist", async () => {
   const { recorder } = await import("./recorder");
@@ -684,7 +692,12 @@ describe.skipIf(!ON)("bateria do cotidiano (modelo real)", () => {
         const results = await Promise.all(batch.map(async (caso) => ({ caso, r: await rodar(caso) })));
         for (const { caso, r } of results) {
           const falhas = [...caso.checar(r), ...geral(r)].filter((item): item is string => typeof item === "string");
-          (extra[alvo] ??= { entrada: 0, saida: 0, cache: 0, ms: 0, runs: 0 }, extra[alvo].entrada += r.tokens.entrada, extra[alvo].saida += r.tokens.saida, extra[alvo].cache += r.tokens.cache, extra[alvo].ms += r.ms, extra[alvo].runs += 1);
+          const usage = extra[alvo] ??= { entrada: 0, saida: 0, cache: 0, ms: 0, runs: 0 };
+          usage.entrada += r.tokens.entrada;
+          usage.saida += r.tokens.saida;
+          usage.cache += r.tokens.cache;
+          usage.ms += r.ms;
+          usage.runs += 1;
           report.push({ modelo: alvo, caso: caso.nome, ok: !falhas.length, falhas, respostas: r.respostas, ferramentas: r.ferramentas, gravacoes: r.calls.map((call) => `${call.name} ${JSON.stringify(call.args).slice(0, 300)}`) });
         }
       }
@@ -705,5 +718,7 @@ describe.skipIf(!ON)("bateria do cotidiano (modelo real)", () => {
     console.log(lines.join("\n"));
     if (process.env.BATTERY_OUT) writeFileSync(process.env.BATTERY_OUT, JSON.stringify(report, null, 2));
     expect(report.length).toBeGreaterThan(0);
+    expect(report).toHaveLength(models.length * reps * casos.length);
+    expect(report.filter(row => !row.ok).map(({ modelo, caso, falhas }) => ({ modelo, caso, falhas }))).toEqual([]);
   });
 });

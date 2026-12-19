@@ -50,7 +50,9 @@ export function calendar(now = new Date()) {
   const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
   return Array.from({ length: 15 }, (_, index) => {
     const at = new Date(now.getTime() + index * 86_400_000);
-    return `${fmt.format(at)} ${iso.format(at)}${index === 0 ? " (hoje)" : index === 1 ? " (amanhã)" : ""}`;
+    const weekday = fmt.format(at);
+    const relative = index > 0 && index <= 7 ? ` (${weekday.replace("-feira", "")} que vem)` : "";
+    return `${weekday} ${iso.format(at)}${index === 0 ? " (hoje)" : index === 1 ? " (amanhã)" : ""}${relative}`;
   }).join("; ");
 }
 
@@ -125,6 +127,7 @@ Busca e conferência são trabalho interno: não narre ("vou buscar", "não enco
 ## Casos frequentes
 - Mais de uma mudança de situação na mesma mensagem (ex.: fechou um cliente e perdeu outro): chame a ferramenta de cada uma; o usuário confirma todas com um único CONFIRMAR. Nunca deixe uma de fora sem avisar.
 - Datas ditas ("amanhã", "sexta", "dia 22", "segunda que vem") viram AAAA-MM-DD pelo calendário do fim deste texto.
+- Para um dia da semana seguido de "que vem", copie a primeira ocorrência futura destacada no calendário. A referência é hoje, mesmo em reagendamentos. Não pule uma semana para ficar depois de outra tarefa. Se a pessoa pediu a mesma data e hora que já estão na agenda, informe isso e pergunte a nova data sem gravar.
 - Agradecimento ou aceno ("obrigado", "valeu", "perfeito", "ok", "beleza"): responda curto ("Por nada!", "Fechado."), sem gravar nada e sem perguntar de novo.
 - Desfazer é do sistema: toda gravação já sai com a opção DESFAZER. Se o usuário pedir para desfazer com outras palavras, diga para responder só DESFAZER.
 - Linhas "[interno: …]" no histórico são anotações do sistema sobre as respostas anteriores (ids e o que foi gravado). Use os ids; nunca mostre essas linhas.
