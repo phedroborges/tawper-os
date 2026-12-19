@@ -43,10 +43,10 @@ import { cn, money, moneyShort } from "@/lib/utils";
 /** Faixas do valor negociado: [rótulo, mínimo, máximo]. */
 const FAIXAS: [string, number | undefined, number | undefined][] = [
   ["Qualquer valor", undefined, undefined],
-  ["Até R$ 20 mil", undefined, 20_000],
-  ["R$ 20 a 50 mil", 20_000, 50_000],
-  ["R$ 50 a 100 mil", 50_000, 100_000],
-  ["Acima de R$ 100 mil", 100_000, undefined],
+  ["Menos de R$ 20 mil", undefined, 20_000],
+  ["R$ 20 mil a menos de 50 mil", 20_000, 50_000],
+  ["R$ 50 mil a menos de 100 mil", 50_000, 100_000],
+  ["A partir de R$ 100 mil", 100_000, undefined],
 ];
 
 type SortKey = "concluidas" | "noPrazo" | "atrasadas" | "atrasoMedio" | "registros" | "whatsapp" | "diasParado" | "participacao" | "avancos" | "vendido";
@@ -56,7 +56,7 @@ const COLUNAS: { key: SortKey; label: string; hint: string }[] = [
   { key: "noPrazo", label: "No prazo", hint: "% das concluídas que saíram até a data marcada" },
   { key: "atrasadas", label: "Atrasadas agora", hint: "Tarefas vencidas hoje: 1 a 3 dias, 4 a 7 e mais de 7" },
   { key: "atrasoMedio", label: "Atraso médio", hint: "Média de dias de atraso das concluídas fora do prazo" },
-  { key: "registros", label: "Registros", hint: "Anotações no histórico dos clientes, no período" },
+  { key: "registros", label: "Anotações", hint: "Interações de autoria da pessoa, inclusive cobranças. A meta tem outra regra." },
   { key: "whatsapp", label: "Pelo WhatsApp", hint: "Mensagens ao agente que gravaram algo, no período" },
   { key: "diasParado", label: "Sem agir há", hint: "Dias desde a última atividade concluída ou registro" },
   { key: "participacao", label: "Participação", hint: "Parte das atividades concluídas da equipe" },
@@ -225,7 +225,8 @@ export default function DashboardPage() {
     return <Stat key={key} label={mt.label} value={mt.value} sub={mt.sub} tone={mt.tone} icon={ICONS[key]} onClick={mt.companyIds.length ? () => drill(mt) : undefined} />;
   };
 
-  const filtered = Boolean((manager && owner) || companyId || faixa);
+  const defaultPeriod = presetPeriod("30", now);
+  const filtered = Boolean((manager && owner) || companyId || faixa || period.from !== defaultPeriod.from || period.to !== defaultPeriod.to);
   const clientes = useMemo(() => [...s.companies].filter((c) => !ownerId || c.ownerId === ownerId).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")), [s.companies, ownerId]);
 
   const paceDiff = pace.monthSold - pace.expectedNow;
@@ -803,6 +804,7 @@ export default function DashboardPage() {
               setOwner(manager ? "" : user.id);
               setCompanyId("");
               setFaixa(0);
+              setPeriod(defaultPeriod);
             }}
             className="inline-flex h-10 items-center gap-1 rounded-[6px] px-2 text-[12.5px] text-muted hover:text-ink"
           >
@@ -811,6 +813,7 @@ export default function DashboardPage() {
         )}
       </div>
 
+      <p className="mb-3 text-xs text-muted">O período filtra conclusões, perdas, fechamentos e desempenho. A carteira e a previsão mostram a posição atual. Metas e séries têm janelas próprias.</p>
       <DraggableWidgetGrid board="dashboard" widgets={widgets} />
 
       <TvModeOverlay

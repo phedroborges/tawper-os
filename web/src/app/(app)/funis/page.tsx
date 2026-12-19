@@ -10,7 +10,7 @@ import { classeOf } from "@/lib/carteira";
 import { Badge, CountUp, Input, PageHeader, Segmented, Select } from "@/components/ui/primitives";
 import { FUNNELS, isManager, saleLabel, stageIndex, placeOf } from "@/lib/constants";
 import { stageKeyToUi } from "@/lib/crm-map";
-import { daysSince, fmtDateShort, inPeriod, NO_PERIOD, type Period } from "@/lib/dates";
+import { presetPeriod, fmtDateShort, inPeriod, NO_PERIOD, type Period } from "@/lib/dates";
 import { matchesRegionFilter } from "@/lib/regions";
 import { useNow } from "@/lib/hooks";
 import { canSeeCompany, inSupport, isStagnant, missingCriteria, nextStepOf } from "@/lib/selectors";
@@ -71,7 +71,7 @@ function Kanban() {
       }
       // Negócio aberto: data em que entrou na etapa atual. Venda: data da venda (sem filtro, os últimos 90 dias).
       if (d.status === "aberta") return (c.status === "ativa" || c.status === "espera") && inPeriod(d.stageEnteredAt, period);
-      if (d.status === "ganha") return d.closedAt ? (hasPeriod ? inPeriod(d.closedAt, period) : daysSince(d.closedAt, now) <= 90) : false;
+      if (d.status === "ganha") return d.closedAt ? (hasPeriod ? inPeriod(d.closedAt, period) : inPeriod(d.closedAt, presetPeriod("90", now))) : false;
       return false;
     });
   }, [s.deals, s.companies, funnel, user, q, owner, regiao, rota, classe, carteiraCfg, period, hasPeriod, now]);
@@ -86,12 +86,13 @@ function Kanban() {
   const openTotal = openDeals.reduce((a, d) => a + (d.valor ?? 0), 0);
   const wonTotal = wonDeals.reduce((a, d) => a + (d.valorRealizado ?? d.valor ?? 0), 0);
   const riskCount = openDeals.filter((d) => risky(d)).length;
-  const hasFilters = Boolean(q || owner || regiao || rota || hasPeriod || onlyRisk);
+  const hasFilters = Boolean(q || owner || regiao || rota || classe || hasPeriod || onlyRisk);
   const clearFilters = () => {
     setQ("");
     setOwner("");
     setRegiao("");
     setRota("");
+    setClasse("");
     setPeriod(NO_PERIOD);
     setOnlyRisk(false);
   };
@@ -311,6 +312,7 @@ function Kanban() {
           <option value="foco">Só contas foco</option>
         </Select>
         <RegionSelect value={regiao} onChange={setRegiao} ufs={s.companies.map((c) => c.uf)} />
+        <p className="basis-full text-xs text-muted">Abertos pela entrada na etapa · Ganhos pela data de fechamento{!hasPeriod && " nos últimos 90 dias"}.</p>
         <PeriodFilter value={period} onChange={setPeriod} />
         <button
           type="button"

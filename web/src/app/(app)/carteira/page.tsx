@@ -180,6 +180,7 @@ export default function CarteiraPage() {
   const stages = funil ? FUNNELS[funil as "aquisicao"].stages : [...FUNNELS.aquisicao.stages, ...FUNNELS.recorrencia.stages];
   const limpar = () => {
     setQ("");
+    setRota("");
     setOwner("");
     setRegiao("");
     setFunil("");
@@ -192,7 +193,7 @@ export default function CarteiraPage() {
     setSortField("risco");
     setSortDir("asc");
   };
-  const hasFilters = q || owner || regiao || funil || etapa || marca || prensa || risco || classe || status !== "ativas" || sortField !== "risco";
+  const hasFilters = q || owner || regiao || rota || sortDir !== "asc" || funil || etapa || marca || prensa || risco || classe || status !== "ativas" || sortField !== "risco";
 
   return (
     <div>

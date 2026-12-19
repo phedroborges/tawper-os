@@ -1,6 +1,6 @@
 "use client";
 
-import { presetPeriod, type Period, type PeriodPreset } from "@/lib/dates";
+import { periodError, presetPeriod, type Period, type PeriodPreset } from "@/lib/dates";
 import { REGIOES, UFS_POR_REGIAO } from "@/lib/regions";
 import { distinctRouteNames, routeNameKey } from "@/lib/sales-routes";
 import { CLASSE_LABEL, classeOf, classeRegra } from "@/lib/carteira";
@@ -33,7 +33,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AIBadge } from "@/components/ai/ai";
 import { Avatar, Badge, Button, Select } from "@/components/ui/primitives";
 import { FUNNELS, getStage } from "@/lib/constants";
@@ -538,13 +538,21 @@ const PERIOD_PRESETS: { value: PeriodPreset; label: string }[] = [
 
 /** Filtro de data: atalhos prontos ou as duas datas à mão. */
 export function PeriodFilter({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
-  const preset = PERIOD_PRESETS.find((o) => {
+  const [draft, setDraft] = useState<Period | null>(null);
+  const current = draft ?? value;
+  const error = periodError(current);
+  function apply(next: Period) {
+    if (periodError(next)) return setDraft(next);
+    setDraft(null);
+    onChange(next);
+  }
+  const preset = !draft && PERIOD_PRESETS.find((o) => {
     const p = presetPeriod(o.value);
     return p.from === value.from && p.to === value.to;
   });
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Select value={preset?.value ?? "custom"} onChange={(e) => e.target.value !== "custom" && onChange(presetPeriod(e.target.value as PeriodPreset))} className="w-auto" aria-label="Período">
+      <Select value={preset ? preset.value : "custom"} onChange={(e) => e.target.value !== "custom" && apply(presetPeriod(e.target.value as PeriodPreset))} className="w-auto" aria-label="Período">
         {PERIOD_PRESETS.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -552,9 +560,10 @@ export function PeriodFilter({ value, onChange }: { value: Period; onChange: (p:
         ))}
         {!preset && <option value="custom">Datas escolhidas</option>}
       </Select>
-      <input type="date" aria-label="De" value={value.from} max={value.to || undefined} onChange={(e) => onChange({ ...value, from: e.target.value })} className="h-10 rounded-[6px] border border-line bg-white px-2 text-[12.5px] text-ink" />
+      <input type="date" aria-label="De" aria-invalid={!!error} value={current.from} onChange={(e) => apply({ ...current, from: e.target.value })} className="h-10 rounded-[6px] border border-line bg-white px-2 text-[12.5px] text-ink" />
       <span className="text-[12px] text-muted">até</span>
-      <input type="date" aria-label="Até" value={value.to} min={value.from || undefined} onChange={(e) => onChange({ ...value, to: e.target.value })} className="h-10 rounded-[6px] border border-line bg-white px-2 text-[12.5px] text-ink" />
+      <input type="date" aria-label="Até" aria-invalid={!!error} value={current.to} onChange={(e) => apply({ ...current, to: e.target.value })} className="h-10 rounded-[6px] border border-line bg-white px-2 text-[12.5px] text-ink" />
+      {error && <span role="alert" className="basis-full text-xs text-brand">{error} Mantivemos o período anterior. <button type="button" className="underline" onClick={() => setDraft(null)}>Desfazer</button></span>}
     </div>
   );
 }

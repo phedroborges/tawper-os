@@ -128,28 +128,47 @@ export interface Period {
 
 export const NO_PERIOD: Period = { from: "", to: "" };
 
+const civilFormatter = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+
+export function businessDate(iso: string | Date) {
+  if (typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const d = new Date(iso);
+  return Number.isFinite(+d) ? civilFormatter.format(d) : "";
+}
+
+function validDay(day: string) {
+  if (!day) return true;
+  const d = new Date(day + "T00:00:00Z");
+  return Number.isFinite(+d) && d.toISOString().slice(0, 10) === day;
+}
+
+export function periodError({ from, to }: Period) {
+  if (!validDay(from) || !validDay(to)) return "Confira as datas informadas.";
+  return from && to && from > to ? "A data inicial deve ser anterior ou igual à final." : "";
+}
+
 export function inPeriod(iso: string | undefined, p: Period): boolean {
-  if (!p.from && !p.to) return true;
-  if (!iso) return false;
-  const day = toInputDate(iso);
-  return (!p.from || day >= p.from) && (!p.to || day <= p.to);
+  if (!iso || periodError(p)) return false;
+  const day = businessDate(iso);
+  return !!day && (!p.from || day >= p.from) && (!p.to || day <= p.to);
 }
 
 export type PeriodPreset = "tudo" | "mes" | "mes_passado" | "30" | "90" | "ano";
 
 export function presetPeriod(preset: PeriodPreset, now = new Date()): Period {
-  const iso = (d: Date) => toInputDate(d.toISOString());
-  const y = now.getFullYear();
-  const m = now.getMonth();
+  const today = businessDate(now);
+  const anchor = new Date(today + "T12:00:00Z");
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const y = anchor.getUTCFullYear();
+  const m = anchor.getUTCMonth();
   switch (preset) {
     case "mes":
-      return { from: iso(new Date(y, m, 1, 12)), to: iso(new Date(y, m + 1, 0, 12)) };
+      return { from: iso(new Date(Date.UTC(y, m, 1))), to: iso(new Date(Date.UTC(y, m + 1, 0))) };
     case "mes_passado":
-      return { from: iso(new Date(y, m - 1, 1, 12)), to: iso(new Date(y, m, 0, 12)) };
+      return { from: iso(new Date(Date.UTC(y, m - 1, 1))), to: iso(new Date(Date.UTC(y, m, 0))) };
     case "30":
-      return { from: iso(addDays(now, -30)), to: iso(now) };
     case "90":
-      return { from: iso(addDays(now, -90)), to: iso(now) };
+      return { from: iso(new Date(+anchor - (Number(preset) - 1) * DAY)), to: today };
     case "ano":
       return { from: `${y}-01-01`, to: `${y}-12-31` };
     default:

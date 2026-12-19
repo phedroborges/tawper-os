@@ -1,0 +1,17 @@
+import { expect, it } from "vitest";
+import { inPeriod, periodError, presetPeriod } from "./dates";
+
+it("conta os dias civis incluindo hoje, em São Paulo", () => {
+  const now = new Date("2026-12-19T02:59:59Z");
+  expect(presetPeriod("30", now)).toEqual({ from: "2026-11-19", to: "2026-12-18" });
+  expect(presetPeriod("90", now)).toEqual({ from: "2026-09-20", to: "2026-12-18" });
+  expect(presetPeriod("mes_passado", new Date("2024-03-01T03:00Z")).to).toBe("2024-02-29");
+});
+it("respeita um dia, limites abertos e rejeita períodos inválidos", () => {
+  const p = { from: "2026-12-18", to: "2026-12-18" };
+  expect(inPeriod("2026-12-19T02:59:59Z", p)).toBe(true);
+  expect(inPeriod("2026-12-19T03:00:00Z", p)).toBe(false);
+  expect(inPeriod("2026-12-19", { ...p, to: "" })).toBe(true);
+  expect(periodError({ ...p, from: "2026-12-20" })).toBeTruthy();
+  expect(inPeriod("2026-12-18", { ...p, from: "2026-02-29" })).toBe(false);
+});
