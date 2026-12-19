@@ -10,7 +10,7 @@ import { ALERT_LABEL, alertsOf, byDueAsc, cadastroOfCompany, companiesWithPhone,
 import { isManager } from "@/lib/constants";
 import { peerOf } from "@/lib/contact-match";
 import { addDays, dayDiff, fmtDateShort, fmtTime, longToday } from "@/lib/dates";
-import { annualGoalOf, goalStartOf, periodGoal, periodRange, salesOf, sellersOf, sold } from "@/lib/goals";
+import { annualGoalOf, goalStartOf, goalStartsIn, periodGoal, periodRange, salesOf, sellersOf, sold } from "@/lib/goals";
 import { useNow } from "@/lib/hooks";
 import { isBusinessDay } from "@/lib/route-schedule";
 import { useCurrentUser, useStore } from "@/lib/store";
@@ -279,7 +279,7 @@ export default function MeuDiaPage() {
     const personal = own > 0;
     if (!personal && !isManager(user)) return null;
     const alvo = periodGoal(personal ? own : goals.anual, sales, "mes", now, personal ? user.id : undefined, goalStartOf(goals, now));
-    return { alvo, vendido: sold(sales, mes, personal ? user.id : undefined), personal };
+    return { alvo, vendido: sold(sales, mes, personal ? user.id : undefined), personal, comecaEm: goalStartsIn(goals, now) };
   }, [goals, s.deals, s.vendas, s.users, user, now]);
 
   const selected = pick ?? (atrasadas.length && !hoje.length ? -1 : 0);
@@ -329,9 +329,9 @@ export default function MeuDiaPage() {
           <Tile
             icon={<Target size={15} />}
             label={meta.personal ? "Minha meta do mês" : "Meta da empresa no mês"}
-            value={`${meta.alvo > 0 ? Math.round((meta.vendido / meta.alvo) * 100) : 0}%`}
+            value={meta.comecaEm ? "—" : `${meta.alvo > 0 ? Math.round((meta.vendido / meta.alvo) * 100) : 0}%`}
             progress={meta.alvo > 0 ? (meta.vendido / meta.alvo) * 100 : 0}
-            sub={`${moneyShort(meta.vendido)} de ${moneyShort(meta.alvo)}`}
+            sub={meta.comecaEm ? `começa em ${meta.comecaEm.split(" de ")[0]}` : `${moneyShort(meta.vendido)} de ${moneyShort(meta.alvo)}`}
             href={isManager(user) ? "/gestao" : undefined}
           />
         ) : (

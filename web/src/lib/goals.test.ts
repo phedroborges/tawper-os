@@ -4,7 +4,10 @@ import {
   annualGoalOf,
   elapsed,
   multidimensionalRanking,
+  goalStartOf,
+  goalStartsIn,
   periodGoal,
+  startedPeriodGoal,
   periodRange,
   ranking,
   recordGoalForSeller,
@@ -161,5 +164,29 @@ describe("metas", () => {
     expect(matrix).toHaveLength(3);
     expect(matrix[0].cells).toHaveLength(7);
     expect(matrix[0].total).toBe(2);
+  });
+});
+
+describe("meta que ainda não começou", () => {
+  const meta2027 = { ano: 2027 };
+
+  it("em dezembro de 2026 a meta de 2027 não cobra nada e diz quando começa", () => {
+    const dez = new Date(2026, 11, 19);
+    expect(goalStartsIn(meta2027, dez)).toBe("janeiro de 2027");
+    for (const p of ["mes", "trimestre", "semestre", "ano"] as const) expect(startedPeriodGoal(1_200_000, p, dez, goalStartOf(meta2027, dez))).toBe(0);
+  });
+
+  it("em janeiro de 2027 cobra um doze avos por mês", () => {
+    const jan = new Date(2027, 0, 5);
+    expect(goalStartsIn(meta2027, jan)).toBeNull();
+    expect(startedPeriodGoal(1_200_000, "mes", jan, goalStartOf(meta2027, jan))).toBe(100_000);
+    expect(startedPeriodGoal(1_200_000, "ano", jan, goalStartOf(meta2027, jan))).toBe(1_200_000);
+    expect(periodGoal(1_200_000, [], "mes", jan, undefined, goalStartOf(meta2027, jan))).toBe(100_000);
+  });
+
+  it("meta que começa no meio do trimestre conta só os meses dela", () => {
+    const abr = { ano: 2026, inicioMes: 4 };
+    expect(startedPeriodGoal(1_200_000, "trimestre", new Date(2026, 4, 10), goalStartOf(abr, new Date(2026, 4, 10)))).toBe(200_000);
+    expect(goalStartsIn(abr, new Date(2026, 3, 10))).toBe("maio de 2026");
   });
 });

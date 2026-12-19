@@ -10,12 +10,12 @@ import { isAdmin, isManager } from "@/lib/constants";
 import { salesByMonth } from "@/lib/dashboard";
 import {
   annualGoalOf,
-  basePeriodGoal,
   DEFAULT_AWARD_CONFIG,
   elapsed,
   multidimensionalRanking,
   PERIOD_LABEL,
   goalStartOf,
+  goalStartsIn,
   periodGoal,
   periodRange,
   ranking,
@@ -27,6 +27,7 @@ import {
   sellerRecordsDone,
   sellersOf,
   sold,
+  startedPeriodGoal,
   TARGET_UNIT,
   TARGET_WINDOW,
   targetDone,
@@ -164,8 +165,9 @@ export default function MetasPage() {
 
   const awardCfg = { ...DEFAULT_AWARD_CONFIG, ...(goals.premiacao ?? {}) };
   const fracao = elapsed(range, now);
-  const metaEmpresa = basePeriodGoal(goals.anual, period);
   const inicio = goalStartOf(goals, now);
+  const comecaEm = goalStartsIn(goals, now);
+  const metaEmpresa = startedPeriodGoal(goals.anual, period, now, inicio);
   const metaEmpresaCobranca = periodGoal(goals.anual, sales, period, now, undefined, inicio);
   const vendidoEmpresa = sold(sales, range);
   const vendidoAnoEmpresa = sold(sales, periodRange("ano", now));
@@ -187,7 +189,7 @@ export default function MetasPage() {
   const metaAnualFoco = annualGoalOf(goals, sellers, foco.id);
   const mes = periodRange("mes", now);
   const fracaoMes = elapsed(mes, now);
-  const metaMes = basePeriodGoal(metaAnualFoco, "mes");
+  const metaMes = startedPeriodGoal(metaAnualFoco, "mes", now, inicio);
   const metaMesCobranca = periodGoal(metaAnualFoco, sales, "mes", now, foco.id, inicio);
   const vendidoMes = sold(sales, mes, foco.id);
   const faltaMes = Math.max(0, metaMes - vendidoMes);
@@ -353,7 +355,7 @@ export default function MetasPage() {
     },
     {
       id: "meta-empresa",
-      title: `Meta da empresa · ${moneyShort(vendidoEmpresa)} de ${moneyShort(metaEmpresa)}`,
+      title: metaEmpresa > 0 ? `Meta da empresa · ${moneyShort(vendidoEmpresa)} de ${moneyShort(metaEmpresa)}` : `Meta da empresa · ${moneyShort(vendidoEmpresa)} vendidos`,
       subtitle: `${PERIOD_LABEL[period]} atual · evolução dos últimos 6 meses`,
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -366,7 +368,7 @@ export default function MetasPage() {
             <Progress value={metaEmpresa > 0 ? Math.min(100, (vendidoEmpresa / metaEmpresa) * 100) : 0} tone={vendidoEmpresa >= metaEmpresa * fracao ? "green" : "amber"} className="h-2.5" />
             <div className="mt-2 flex justify-between text-[12px] text-muted">
               <span>{metaEmpresa > 0 ? `${Math.round((vendidoEmpresa / metaEmpresa) * 100)}% da meta do ${PERIOD_LABEL[period].toLowerCase()}` : "sem meta no período"}</span>
-              <span>{vendidoEmpresa >= metaEmpresa ? "meta do período batida!" : `faltam ${money(metaEmpresa - vendidoEmpresa)}`}</span>
+              <span>{metaEmpresa <= 0 ? (comecaEm ? `a meta começa em ${comecaEm}` : "") : vendidoEmpresa >= metaEmpresa ? "meta do período batida!" : `faltam ${money(metaEmpresa - vendidoEmpresa)}`}</span>
             </div>
             {period !== "ano" && metaEmpresaCobranca > metaEmpresa * 1.05 && (
               <div className="mt-3 flex items-start gap-2 rounded-[6px] border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-[12px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-100">
@@ -444,7 +446,9 @@ export default function MetasPage() {
               <div>
                 <div className="text-[24px] leading-none font-semibold text-ink">{money(vendidoMes)}</div>
                 <div className="mt-1 text-[12.5px] text-muted">
-                  de {money(metaMes)} neste mês ({metaMes > 0 ? `${Math.round((vendidoMes / metaMes) * 100)}%` : "0%"})
+                  {metaMes > 0
+                    ? `de ${money(metaMes)} neste mês (${Math.round((vendidoMes / metaMes) * 100)}%)`
+                    : `vendidos neste mês${comecaEm ? ` · a meta começa em ${comecaEm}` : ""}`}
                 </div>
               </div>
               <Pace vendido={vendidoMes} meta={metaMes} fracao={fracaoMes} />
@@ -452,10 +456,17 @@ export default function MetasPage() {
             <Progress value={metaMes > 0 ? Math.min(100, (vendidoMes / metaMes) * 100) : 0} tone={vendidoMes >= metaMes * fracaoMes ? "green" : "amber"} className="h-2.5" />
 
             <div className="grid grid-cols-2 gap-2">
-              <div className={cn("rounded-[6px] border px-3 py-2", faltaMes === 0 ? "border-ok/30 bg-ok-soft/40" : "border-line bg-soft/40")}>
-                <div className="text-[11px] font-medium text-muted">{faltaMes === 0 ? "Meta do mês" : "Falta neste mês"}</div>
-                <div className={cn("text-[15px] font-bold", faltaMes === 0 ? "text-ok" : "text-ink")}>{faltaMes === 0 ? "Batida!" : moneyShort(faltaMes)}</div>
-              </div>
+              {metaMes <= 0 ? (
+                <div className="rounded-[6px] border border-line bg-soft/40 px-3 py-2">
+                  <div className="text-[11px] font-medium text-muted">Meta por mês, quando começar</div>
+                  <div className="text-[15px] font-bold text-ink">{moneyShort(metaAnualFoco / 12)}</div>
+                </div>
+              ) : (
+                <div className={cn("rounded-[6px] border px-3 py-2", faltaMes === 0 ? "border-ok/30 bg-ok-soft/40" : "border-line bg-soft/40")}>
+                  <div className="text-[11px] font-medium text-muted">{faltaMes === 0 ? "Meta do mês" : "Falta neste mês"}</div>
+                  <div className={cn("text-[15px] font-bold", faltaMes === 0 ? "text-ok" : "text-ink")}>{faltaMes === 0 ? "Batida!" : moneyShort(faltaMes)}</div>
+                </div>
+              )}
               <div className="rounded-[6px] border border-line bg-soft/40 px-3 py-2">
                 <div className="text-[11px] font-medium text-muted">Na mesa (funil aberto)</div>
                 <div className="text-[15px] font-bold text-ink">
@@ -475,13 +486,13 @@ export default function MetasPage() {
 
             <div className="grid grid-cols-3 gap-2 text-center">
               {(["trimestre", "semestre", "ano"] as GoalPeriod[]).map((p) => {
-                const meta = basePeriodGoal(metaAnualFoco, p);
+                const meta = startedPeriodGoal(metaAnualFoco, p, now, inicio);
                 const v = sold(sales, periodRange(p, now), foco.id);
                 return (
                   <div key={p} className="rounded-[6px] bg-soft/60 px-2 py-2">
                     <div className="label">{PERIOD_LABEL[p]}</div>
                     <div className="text-[13px] font-semibold text-ink">{moneyShort(v)}</div>
-                    <div className="text-[11px] text-muted">de {moneyShort(meta)}</div>
+                    <div className="text-[11px] text-muted">{meta > 0 ? `de ${moneyShort(meta)}` : "sem meta ainda"}</div>
                   </div>
                 );
               })}
@@ -642,7 +653,7 @@ export default function MetasPage() {
     <div className="space-y-4">
       <PageHeader
         title="Metas & Premiação"
-        subtitle={`Meta de ${goals.ano}: ${money(goals.anual)}. Arraste os blocos pelos 6 pontinhos no canto superior esquerdo para organizar a sua visão.`}
+        subtitle={`Meta de ${goals.ano}: ${money(goals.anual)}${comecaEm ? `, a partir de ${comecaEm}` : ""}. Arraste os blocos pelos 6 pontinhos no canto superior esquerdo para organizar a sua visão.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {adminUser && (

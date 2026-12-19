@@ -31,7 +31,7 @@ import { Button, Empty, PageHeader, Segmented, Select, Stat } from "@/components
 import { FUNNELS, isManager, saleLabel } from "@/lib/constants";
 import { activitiesByType, cumulativeSales, lossesByReason, MONTH_LABELS, salesByMonth, scopeData, sellerDetail, type SellerDetail } from "@/lib/dashboard";
 import { fmtDateShort, inPeriod, presetPeriod, type Period } from "@/lib/dates";
-import { annualGoalOf, elapsed, goalStartOf, periodGoal, salesOf, sellerDailyActivityMatrix, sellersOf, sold, periodRange } from "@/lib/goals";
+import { annualGoalOf, elapsed, goalStartOf, goalStartsIn, periodGoal, salesOf, sellerDailyActivityMatrix, sellersOf, sold, periodRange } from "@/lib/goals";
 import { useNow } from "@/lib/hooks";
 import { recordResult, type AgentRecord } from "@/lib/registros";
 import { avgTimeByStage, computeMetrics, dealValue, stageDistribution, type Metric } from "@/lib/selectors";
@@ -272,6 +272,8 @@ export default function DashboardPage() {
                     ? `+${moneyShort(paceDiff)} acima do ritmo`
                     : `${moneyShort(Math.abs(paceDiff))} abaixo do ritmo`}
               </span>
+            ) : metaAnual > 0 && goals && goalStartsIn(goals, now) ? (
+              <span className="text-[12px] text-muted">A meta começa em {goalStartsIn(goals, now)}</span>
             ) : (
               <Link href="/metas" className="text-[12px] font-semibold text-navy-3 hover:text-brand">
                 Configurar metas →

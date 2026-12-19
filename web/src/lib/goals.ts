@@ -38,6 +38,15 @@ export function countedAnnual(annual: number, inicioMes = 0) {
   return (annual * (12 - inicioMes)) / 12;
 }
 
+const NOME_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/** "janeiro de 2027" enquanto a meta ainda não começou a contar; null depois que começa. */
+export function goalStartsIn(goals: Pick<Goals, "ano" | "inicioMes">, now: Date): string | null {
+  const start = goalStartOf(goals, now);
+  if (start <= now.getMonth()) return null;
+  return `${NOME_MES[goals.inicioMes ?? 0]} de ${goals.ano}`;
+}
+
 /** Início e fim (exclusivo) do período que contém `now`. */
 export function periodRange(period: GoalPeriod, now: Date): { from: Date; to: Date } {
   const size = MONTHS_IN[period];
@@ -69,6 +78,13 @@ export function annualGoalOf(goals: Goals, sellers: User[], userId: string): num
 export function basePeriodGoal(annual: number, period: GoalPeriod): number {
   const size = MONTHS_IN[period];
   return (annual * size) / 12;
+}
+
+/** Meta proporcional do período contando só os meses depois que a meta começa (0 antes do início). */
+export function startedPeriodGoal(annual: number, period: GoalPeriod, now: Date, inicioMes = 0): number {
+  const from = periodRange(period, now).from.getMonth();
+  const months = from + MONTHS_IN[period] - Math.max(from, inicioMes);
+  return (annual * Math.max(0, months)) / 12;
 }
 
 /**
@@ -110,7 +126,7 @@ export function ranking(goals: Goals, users: User[], sales: Sale[], period: Goal
     .map((user) => {
       const annual = annualGoalOf(goals, sellers, user.id);
       const start = goalStartOf(goals, now);
-      const meta = useBase ? (start >= 12 ? 0 : basePeriodGoal(annual, period)) : periodGoal(annual, sales, period, now, user.id, start);
+      const meta = useBase ? startedPeriodGoal(annual, period, now, start) : periodGoal(annual, sales, period, now, user.id, start);
       const vendido = sold(sales, range, user.id);
       return { user, vendido, meta, pct: meta > 0 ? (vendido / meta) * 100 : 0 };
     })
@@ -335,7 +351,7 @@ export function multidimensionalRanking(params: {
   return sellers
     .map((user) => {
       const annual = annualGoalOf(goals, sellers, user.id);
-      const metaVenda = basePeriodGoal(annual, period);
+      const metaVenda = startedPeriodGoal(annual, period, now, goalStartOf(goals, now));
       const vendido = sold(sales, range, user.id);
       const vendasScore = metaVenda > 0 ? clamp100((vendido / metaVenda) * 100) : vendido > 0 ? 100 : 0;
 
