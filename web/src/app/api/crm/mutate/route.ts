@@ -1,4 +1,4 @@
-import { confirmRouteRecord, deleteRouteRecord, saveRouteRecord } from "@/server/routes";
+import { routeCommand } from "@/server/route-command";
 import { NextResponse } from "next/server";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { invalidateCrmReadCache } from "@/server/crm";
@@ -47,19 +47,11 @@ export async function POST(request: Request) {
         response = NextResponse.json({ ok: true });
         break;
       }
-      case "saveRoute": {
-        const id = await saveRouteRecord(body.route, body.ownerId, session.userId);
-        response = NextResponse.json({ id });
-        break;
-      }
-      case "confirmRoute": {
-        await confirmRouteRecord(body.id);
-        response = NextResponse.json({ ok: true });
-        break;
-      }
+      case "saveRoute":
+      case "confirmRoute":
       case "deleteRoute": {
-        await deleteRouteRecord(body.id);
-        response = NextResponse.json({ ok: true });
+        const id = await routeCommand(body, session.userId);
+        response = NextResponse.json({ id });
         break;
       }
       case "saveSalesRoute": {

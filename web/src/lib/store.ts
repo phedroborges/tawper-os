@@ -123,6 +123,7 @@ interface Actions {
   markNotificationsRead: (userId: string) => void;
   /** Monta um RoutePlan (fluxo 7.8). Com `confirm: true`, já cria as visitas. */
   planRoute: (input: {
+    requestId: string;
     regiao: string;
     data: string;
     paradas: RouteStop[];
@@ -130,10 +131,10 @@ interface Actions {
     ownerId?: string;
     confirm?: boolean;
     descricao?: string;
-  }) => string;
+  }) => Promise<string>;
   /** Confirma rota planejada: cria atividades de visita e marca como confirmada. */
-  confirmRoute: (routeId: string) => void;
-  deleteRoute: (routeId: string) => void;
+  confirmRoute: (routeId: string) => Promise<void>;
+  deleteRoute: (routeId: string) => Promise<void>;
 }
 
 export type AppState = DemoData & Session & Actions;
@@ -405,6 +406,19 @@ function routeNarrative(companies: Company[], paradas: RouteStop[], km: number, 
     };
   });
   return composeRouteDescription(aiText, stops, km);
+}
+
+async function commitRoute(command: { action: string; id: string; ownerId?: string; route?: unknown }) {
+  inflight++;
+  try {
+    const result = await postMutate<{ id: string }>(command);
+    if (result.id !== command.id) throw new Error("O banco não confirmou o plano. Confira as rotas antes de repetir.");
+  } finally {
+    inflight--;
+  }
+  const synced = await refreshCrm().catch(() => false);
+  if (!synced) useUI.getState().toast("Gravado. Recarregue para atualizar as rotas.", { tone: "warn" });
+  return command.id;
 }
 
 function scheduleRouteVisits(get: () => AppState, route: { ownerId: string; data: string; paradas: RouteStop[]; descricao?: string }) {
@@ -970,12 +984,13 @@ export const useStore = create<AppState>()(
           set({ notifications: s.notifications.map((n) => (n.userId === userId ? { ...n, lida: true } : n)) });
         },
 
-        planRoute: (input) => {
+        planRoute: async (input) => {
           const s = get();
           const id = uid("r");
           const ownerId = input.ownerId ?? me();
           const status = input.confirm ? "confirmada" : "planejada";
           const descricao = routeNarrative(s.companies, input.paradas, input.kmEstimado, input.descricao);
+          if (USE_SUPABASE) return commitRoute({ action: "saveRoute", id: input.requestId, ownerId, route: { ...input, descricao } });
           const route = {
             id,
             ownerId,
@@ -1000,16 +1015,12 @@ export const useStore = create<AppState>()(
               ...s.audit,
             ],
           });
-          void pushMutation({
-            action: "saveRoute",
-            ownerId,
-            route: { regiao: input.regiao, data: input.data, paradas: input.paradas, kmEstimado: input.kmEstimado, descricao, confirm: Boolean(input.confirm) },
-          });
           if (input.confirm) scheduleRouteVisits(get, route);
           return id;
         },
 
-        confirmRoute: (routeId) => {
+        confirmRoute: async (routeId) => {
+          if (USE_SUPABASE) { await commitRoute({ action: "confirmRoute", id: routeId }); return; }
           const s = get();
           const r = s.routes.find((x) => x.id === routeId);
           if (!r || r.status === "confirmada") return;
@@ -1030,11 +1041,11 @@ export const useStore = create<AppState>()(
               ...s.audit,
             ],
           });
-          void pushMutation({ action: "confirmRoute", id: routeId });
           scheduleRouteVisits(get, route);
         },
 
-        deleteRoute: (routeId) => {
+        deleteRoute: async (routeId) => {
+          if (USE_SUPABASE) { await commitRoute({ action: "deleteRoute", id: routeId }); return; }
           const s = get();
           const r = s.routes.find((x) => x.id === routeId);
           if (!r || r.status !== "planejada") return;
@@ -1053,7 +1064,6 @@ export const useStore = create<AppState>()(
               ...s.audit,
             ],
           });
-          void pushMutation({ action: "deleteRoute", id: routeId });
         },
       };
     },

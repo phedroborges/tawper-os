@@ -2,7 +2,7 @@
 
 import { AlertTriangle, ArrowDown, ArrowUp, CalendarDays, Car, Check, CheckCheck, Clock, ExternalLink, LocateFixed, MapPin, Navigation, Route, Search, Settings2, SlidersHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { AIBadge } from "@/components/ai/ai";
 import { ClasseBadge, CompanyLink, matchesRota, RegionSelect, RotaSelect, StagePill, UserAvatar } from "@/components/crm/crm";
 import { RouteMap, type DrivingRouteSummary } from "@/components/maps/RouteMap";
@@ -10,7 +10,7 @@ import { Badge, Button, Card, CardHeader, Empty, Field, Input, PageHeader, Selec
 import { isManager, placeOf } from "@/lib/constants";
 import { addDays, dayDiff, fmtDateShort, fmtTime, longToday, startOfDay } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
-import { estimateRoadKm, isValidLatLng, openGoogleMapsNavigation, openGoogleMapsRoute, optimizeRouteOrder, type LatLng, type RouteStrategy } from "@/lib/geo";
+import { estimateRoadKm, openGoogleMapsNavigation, openGoogleMapsRoute, optimizeRouteOrder, type LatLng, type RouteStrategy } from "@/lib/geo";
 import { matchesRegionFilter, regionFilterLabel } from "@/lib/regions";
 import { fallbackDriveMinutes, isBusinessDay, scheduleRoute, toBusinessDay, WORK_END, WORK_START } from "@/lib/route-schedule";
 import { composeRouteDescription } from "@/lib/route-text";
@@ -22,12 +22,10 @@ import { routeLabel } from "@/lib/sales-routes";
 import { classeOf } from "@/lib/carteira";
 import { geoLabel } from "@/lib/constants";
 
-/** O Google traça no máximo 25 paradas por rota (origem + 23 + destino). */
-const MAX_STOPS = 25;
+import { MAX_STOPS, stopEligibility } from "@/lib/route-eligibility";
 
-function posOfCompany(c: { latitude?: number; longitude?: number }): LatLng | undefined {
-  const pos = { lat: c.latitude ?? NaN, lng: c.longitude ?? NaN };
-  return isValidLatLng(pos) ? pos : undefined;
+function posOfCompany(c: Parameters<typeof stopEligibility>[0]) {
+  return stopEligibility(c).pos;
 }
 
 function toDateInputValue(d: Date) {
@@ -73,7 +71,10 @@ export default function RotasPage() {
   const [owner, setOwner] = useState("");
   const [dataVisita, setDataVisita] = useState(() => toDateInputValue(toBusinessDay(addDays(now, 2))));
   const [picked, setPicked] = useState<string[] | null>(null);
-  const [driving, setDriving] = useState<DrivingRouteSummary | null>(null);
+  const [computed, setDriving] = useState<{ key: string; summary: DrivingRouteSummary } | null>(null);
+  const pending = useRef(false);
+  const intent = useRef<{ key: string; id: string } | null>(null);
+  const [saving, setSaving] = useState(false);
   const [startKey, setStartKey] = useState<string>("");
   const [gpsOrigin, setGpsOrigin] = useState<LatLng | null>(null);
   const [gpsLoading, setGpsLoading] = useState(false);
@@ -217,7 +218,11 @@ export default function RotasPage() {
     if (!picked?.length) return 0;
     return estimateRoadKm(stopOrder.map(posOf).filter((p): p is NonNullable<typeof p> => !!p));
   }, [picked, stopOrder, posOf]);
+  const routeKey = JSON.stringify([startPoint?.pos, strategy, stopOrder.map(id => [id, posOf(id)])]);
+  const driving = computed?.key === routeKey ? computed.summary : null;
   const kmEstimado = driving?.distanceKm ?? kmFallback;
+  const invalid = stopOrder.filter(id => !stopEligibility(companyMap.get(id)).valid);
+  const routeName = routeId ? salesRoutes.find(r => r.id === routeId)?.nome ?? regionFilterLabel(regiao) : rota && rota !== "__sem__" ? rota : regionFilterLabel(regiao);
 
   /** Agenda encaixada na jornada: 8h às 18h, almoço, dia útil e folgas de estrada. */
   const agenda = useMemo(() => {
@@ -302,6 +307,8 @@ export default function RotasPage() {
     setDriving(null);
     setManualOrder(false);
     const cur = picked ?? [];
+    const check = stopEligibility(companyMap.get(id));
+    if (!cur.includes(id) && !check.valid) return toast(check.reason, { tone: "warn" });
     if (!cur.includes(id) && cur.length >= MAX_STOPS) {
       toast(`No máximo ${MAX_STOPS} paradas por rota`, { tone: "warn", sub: "O Google traça até 25 paradas. Divida em duas rotas." });
       return;
@@ -318,6 +325,7 @@ export default function RotasPage() {
     setDriving(null);
     setManualOrder(false);
     setPicked(ids.slice(0, MAX_STOPS));
+    if (semLocal) toast(`${semLocal} sem localização ficaram fora da seleção`, { tone: "warn" });
     if (ids.length > MAX_STOPS) toast(`Marcados os ${MAX_STOPS} primeiros por prioridade`, { tone: "warn", sub: `A lista tem ${ids.length}: o Google traça até 25 paradas por rota.` });
   };
 
@@ -333,13 +341,30 @@ export default function RotasPage() {
 
   const onRouteComputed = (summary: DrivingRouteSummary | null) => {
     if (viewing) return;
-    setDriving(summary);
+    setDriving(summary ? { key: routeKey, summary } : null);
   };
 
-  const save = (confirm: boolean) => {
-    if (!stopOrder.length) return;
-    planRoute({
-      regiao: routeId ? salesRoutes.find((r) => r.id === routeId)?.nome ?? regionFilterLabel(regiao) : rota && rota !== "__sem__" ? rota : regionFilterLabel(regiao),
+  const submit = async (task: () => Promise<void>) => {
+    if (pending.current) return;
+    pending.current = true;
+    setSaving(true);
+    try {
+      await task();
+    } catch (error) {
+      toast("Não foi possível concluir a operação", { tone: "warn", sub: error instanceof Error ? error.message : "Confira as rotas antes de repetir." });
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  };
+
+  const save = (confirm: boolean) => submit(async () => {
+    if (!stopOrder.length || invalid.length || !dataVisita) return;
+    const key = JSON.stringify([routeKey, dataVisita, user.id, routeName]);
+    if (!intent.current || intent.current.key !== key) intent.current = { key, id: crypto.randomUUID() };
+    await planRoute({
+      requestId: intent.current.id,
+      regiao: routeName,
       data: (agenda.stops[0]?.arrive ?? fromDateInputValue(dataVisita)).toISOString(),
       paradas: stopOrder.map((id, i) => {
         const x = candidateMap.get(id);
@@ -355,23 +380,24 @@ export default function RotasPage() {
       confirm,
       descricao: routeDescricao,
     });
-    toast(confirm ? `Rota confirmada: ${stopOrder.length} visitas · ${kmEstimado} km` : `Rota planejada: ${stopOrder.length} paradas · ${kmEstimado} km`, {
+    toast(confirm ? `Rota confirmada: ${stopOrder.length} visitas${stopOrder.length > 1 ? ` · ${kmEstimado} km` : ""}` : `Rota planejada: ${stopOrder.length} paradas${stopOrder.length > 1 ? ` · ${kmEstimado} km` : ""}`, {
       tone: "ai",
       sub: confirm ? "Visitas e tarefas de confirmação criadas para você" : "Confirme quando quiser criar as visitas",
     });
+    intent.current = null;
     resetSelection();
-  };
+  });
 
-  const confirmExisting = (routeId: string, stops: number) => {
-    confirmRoute(routeId);
+  const confirmExisting = (routeId: string, stops: number) => submit(async () => {
+    await confirmRoute(routeId);
     toast(`Rota confirmada: ${stops} visitas criadas`, { tone: "ok", sub: "Cada visita ganhou uma tarefa de confirmação com o cliente" });
-  };
+  });
 
-  const removeRoute = (routeId: string) => {
+  const removeRoute = (routeId: string) => submit(async () => {
+    await deleteRoute(routeId);
     if (viewing === routeId) setViewing(null);
-    deleteRoute(routeId);
-    toast("Rota planejada excluída", { tone: "info" });
-  };
+    toast("Rota planejada cancelada", { tone: "info" });
+  });
 
   const orderedForMap = viewed ? viewed.paradas.map((p) => p.companyId) : stopOrder.length >= 2 ? stopOrder : null;
   const lastDay = agenda.stops.length ? agenda.stops[agenda.stops.length - 1].arrive : null;
@@ -528,7 +554,7 @@ export default function RotasPage() {
       {picked && picked.length > 0 && !viewed && (
         <Card className="mb-4 border-ai/40 shadow-card">
           <CardHeader
-            kicker={`Rota em montagem · ${regionFilterLabel(regiao)}${startPoint ? ` · saindo de ${startPoint.label}` : ""}`}
+            kicker={`${routeName} · Responsável ${user.name}${startPoint ? ` · saindo de ${startPoint.label}` : ""}`}
             title={`${stopOrder.length} ${stopOrder.length === 1 ? "visita" : "visitas"} · começa ${weekday(agenda.stops[0]?.arrive ?? fromDateInputValue(dataVisita))}`}
             action={
               <div className="flex items-center gap-2">
@@ -548,6 +574,9 @@ export default function RotasPage() {
               </div>
             }
           />
+          <p className="px-4 py-2 text-xs text-muted" role="status">
+            {stopOrder.length} selecionados · {stopOrder.length - invalid.length} com coordenadas válidas · {invalid.length} sem local válido · {stopOrder.filter(id => stopEligibility(companyMap.get(id)).approximate).length} aproximados
+          </p>
           {optimization && stopOrder.length >= 2 && (
             <div className="mx-4 mb-1 flex flex-wrap items-center gap-2 rounded-[6px] bg-ai-soft/70 px-3 py-2 text-[12.5px] text-ink">
               <Sparkles size={14} className="shrink-0 text-ai" />
@@ -640,7 +669,7 @@ export default function RotasPage() {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Car size={14} />
-                {driving ? `${driving.distanceText} · ${driving.durationText} de estrada` : kmEstimado > 0 ? `~${kmEstimado} km (estimativa entre cidades)` : "Marque 2 contas para medir a distância"}
+                {driving ? `${driving.distanceText} · ${driving.durationText} de estrada` : stopOrder.length > 1 && !invalid.length ? `~${kmEstimado} km (estimativa entre cidades)` : "Marque 2 contas para medir a distância"}
               </span>
               <span className="inline-flex items-center gap-1.5" title="Já somados: 20% de folga na estrada, 20 min de portaria, 10 min de espera e 1 h por visita">
                 <Clock size={14} /> horários com folga de estrada, portaria e espera
@@ -653,10 +682,10 @@ export default function RotasPage() {
               <Button size="sm" variant="ghost" onClick={() => navigateFullRoute(stopOrder)} title="Abre a rota completa no Google Maps">
                 <ExternalLink size={14} /> Navegar
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => save(false)}>
+              <Button size="sm" variant="ghost" disabled={saving || !!invalid.length || !dataVisita} onClick={() => save(false)}>
                 Só planejar
               </Button>
-              <Button size="sm" variant="primary" onClick={() => save(true)}>
+              <Button size="sm" variant="primary" disabled={saving || !!invalid.length || !dataVisita} onClick={() => save(true)}>
                 Confirmar e criar visitas
               </Button>
             </div>
@@ -733,6 +762,8 @@ export default function RotasPage() {
                   <li key={c.id} className={cn("flex items-start gap-3 border-b border-line/70 px-4 py-3 last:border-b-0", on && "bg-ai-soft/50")}>
                     <button
                       type="button"
+                      disabled={!on && !hasPos}
+                      title={stopEligibility(c).reason || undefined}
                       onClick={() => togglePick(c.id)}
                       aria-label={on ? `Tirar ${c.nome} da rota` : `Incluir ${c.nome} na rota`}
                       className={cn("mt-0.5 grid size-5 shrink-0 place-items-center rounded-[4px] border-2", on ? "border-ai bg-ai text-white" : "border-line text-transparent")}
@@ -799,7 +830,7 @@ export default function RotasPage() {
               </ol>
               <div className="flex flex-wrap justify-end gap-2 border-t border-line/70 px-4 py-3">
                 {route.status === "planejada" && (
-                  <Button size="sm" variant="ghost" onClick={() => removeRoute(route.id)} title="Excluir rota planejada">
+                  <Button size="sm" variant="ghost" disabled={saving} onClick={() => removeRoute(route.id)} title="Excluir rota planejada">
                     <Trash2 size={14} className="text-brand" />
                   </Button>
                 )}
@@ -818,7 +849,7 @@ export default function RotasPage() {
                   <ExternalLink size={14} /> Navegar
                 </Button>
                 {route.status === "planejada" && (
-                  <Button size="sm" variant="primary" onClick={() => confirmExisting(route.id, route.paradas.length)}>
+                  <Button size="sm" variant="primary" disabled={saving || !route.paradas.length || route.paradas.some(p => !stopEligibility(companyMap.get(p.companyId)).valid)} onClick={() => confirmExisting(route.id, route.paradas.length)}>
                     Confirmar e criar visitas
                   </Button>
                 )}
