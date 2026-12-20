@@ -125,6 +125,12 @@ export const reagendarTarefa: AgentTool = {
   },
   async run(args, ctx) {
     const { snapshot, visible } = await loadScope(ctx.actor);
+    const question = normalize(ctx.question);
+    const reminder = /\b(me lembr[ae]|me lembre de|me avis[ae]|lembrete|lembrar de)\b/.test(question);
+    const move = sentidoDito(ctx.question) || /\b(reagend\w*|remarc\w*|mud\w*|troc\w*|pass\w*|transfer\w*)\b/.test(question);
+    if (reminder && !move) {
+      return { data: { ok:false, erro:"Foi pedido um novo lembrete. Use criar_tarefa para ele e mantenha os agendamentos anteriores." } };
+    }
     const plan = planReagendar({ ...args, sentido: sentidoDito(ctx.question) ?? args.sentido }, snapshot, visible);
     if (!plan.ok) return { data: plan };
     const requested = requestedWeekday(ctx.question);

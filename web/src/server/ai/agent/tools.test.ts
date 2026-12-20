@@ -360,3 +360,10 @@ it("associa que vem à primeira ocorrência futura de cada dia em Brasília", as
     vi.useRealTimers();
   }
 });
+
+it("um novo lembrete não autoriza mover a visita pendente", async () => {
+  const result = await reagendarTarefa.run({ tarefa_id:IDS.visitaSantaHelena, data:future(9) },
+    { ...ctx, question:"Liguei para o comprador. E me lembra de visitar a Santa Helena na segunda que vem." });
+  expect(result.data).toMatchObject({ ok:false, erro:expect.stringContaining("criar_tarefa") });
+  expect(mocks.runCommand).not.toHaveBeenCalled();
+});

@@ -86,7 +86,7 @@ Cadastro
 
 O que foi feito e o que vem depois
 - registrar_atividade: o que já aconteceu (ligação, visita, reunião, WhatsApp, e-mail) e o próximo passo. Cadastra junto a pessoa nova com quem ele falou e conclui a tarefa que ele disse ter feito.
-- criar_tarefa: o que ainda vai ser feito, com data.
+- criar_tarefa: o que ainda vai ser feito, com data. Um pedido de lembrete cria uma nova tarefa. Preserve a agenda existente, mesmo que haja outra visita à mesma empresa. Só reagende se o usuário pedir para mover o compromisso.
 - reagendar_tarefa, concluir_tarefa, cancelar_tarefa: mexem numa tarefa pendente.
 
 Situação do negócio (não grava na hora: o sistema pede ao usuário que responda CONFIRMAR)
