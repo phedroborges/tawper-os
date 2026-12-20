@@ -144,7 +144,7 @@ export async function runCommand(cmd: Command): Promise<unknown> {
     }
     case "archiveCompany": {
       need(isUuid(cmd.companyId), "Esta empresa ainda não está no banco.");
-      return rpc("crm_archive_company", { p_company: cmd.companyId, p_reason: cmd.motivo, p_actor: await actorOf(cmd.actorId) });
+      return archiveCompany(cmd);
     }
     case "restoreCompany": {
       need(isUuid(cmd.companyId), "Esta empresa ainda não está no banco.");
@@ -303,6 +303,33 @@ async function mergeCompany(cmd: Extract<Command, { command: "mergeCompany" }>) 
       throw new Error("A união precisa da função crm_add_interaction no banco. Aplique as migrations e tente de novo.");
     }
     throw error;
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+/**
+ * Arquiva e encerra as tarefas e visitas abertas na mesma transação. Conta arquivada é só consulta
+ * (D6) e o servidor recusa concluir tarefa dela: se ficassem pendentes, apareceriam atrasadas para
+ * sempre na agenda e na gestão. Restaurar não as reabre; a conta volta sem próximo passo e o alerta avisa.
+ */
+async function archiveCompany(cmd: Extract<Command, { command: "archiveCompany" }>) {
+  const actor = await actorOf(cmd.actorId);
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL ausente para arquivar o cliente.");
+  const sql = postgres(url, { max: 1, ssl: "require" });
+  try {
+    return await sql.begin(async (tx) => {
+      await tx`select app.crm_begin(${actor}::uuid, 'user')`;
+      const archived = await tx<{ id: string }[]>`
+        select public.crm_archive_company(${cmd.companyId}::uuid, ${cmd.motivo}, ${actor}::uuid)::text as id
+      `;
+      await tx`
+        update public.activities set status = 'cancelled', outcome = 'Encerrada: cliente arquivado'
+         where company_id = ${cmd.companyId}::uuid and status in ('pending', 'in_progress')
+      `;
+      return archived[0]?.id;
+    });
   } finally {
     await sql.end({ timeout: 5 });
   }

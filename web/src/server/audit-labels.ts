@@ -15,6 +15,7 @@ export const FIELD_LABEL: Record<string, string> = {
   discount_pct: "Desconto %", sent_to_contact_id: "Enviado para", sent_at: "Enviado em", sent_by: "Enviado por", sent_via: "Enviado por meio de", decided_at: "Decidido em",
   completed_at: "Concluída em", closed_at: "Encerrada em", stage_entered_at: "Entrou na etapa em", probability: "Probabilidade", number: "Número",
   customer_since: "Cliente desde", loss_reason: "Motivo da perda", review_activity_id: "Tarefa de reavaliação", payment_terms: "Pagamento", validity_days: "Validade (dias)", review_at: "Reavaliação", ended_at: "Fim da espera", end_outcome: "Desfecho da espera",
+  archived_at: "Arquivado em", archived_from_status: "Status antes do arquivo", archived_reason: "Motivo do arquivamento", expected_close_date: "Previsão de fechamento", monthly_potential: "Potencial mensal", next_activity_id: "Próximo passo", potential: "Potencial", purchase_status: "Situação de compra", description: "Descrição", geo_checked_at: "Local conferido em", geo_precision: "Precisão do local", latitude: "Latitude", longitude: "Longitude", notes: "Observações", region_id: "Região", role: "Cargo", whatsapp_ia_learned_rules: "Regras aprendidas da IA",
 };
 
 export function formatAudit(rows: Row[], input: { stagesRows: Row[]; users: { id: string; name: string }[] }) {

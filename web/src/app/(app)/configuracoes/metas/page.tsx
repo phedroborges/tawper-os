@@ -6,6 +6,7 @@ import { Plus, Save, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { UserAvatar } from "@/components/crm/crm";
 import { Button, Card, CardHeader, Checkbox, Field, Input, PageHeader, Select } from "@/components/ui/primitives";
+import { MoneyInput } from "@/components/ui/money-input";
 import type { ActivityTarget, AwardWeightsConfig, Goals, RecordGoalConfig } from "@/lib/config";
 import { ACTIVITY_TYPES, isAdmin } from "@/lib/constants";
 import { validateGoals } from "@/lib/validate-goals";
@@ -23,7 +24,7 @@ const SUGESTAO: ActivityTarget[] = [
   { tipo: "Reunião", quantidade: 3, por: "mes" },
 ];
 
-const reais = (v: string) => Math.max(0, Math.round(Number(v.replace(/\D/g, "")) || 0));
+const reais = (v: number | null) => Math.max(0, Math.round(v ?? 0));
 
 /** Metas (só administrador): meta anual da empresa, divisão por vendedor e metas de atividade. */
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -96,7 +97,7 @@ export default function MetasConfigPage() {
             </Select>
           </Field>
           <Field label="Meta anual (R$)" hint="Ex.: 2.400.000" required>
-            <Input inputMode="numeric" value={g.anual ? g.anual.toLocaleString("pt-BR") : ""} onChange={(e) => setG({ ...g, anual: reais(e.target.value) })} placeholder="2.400.000" />
+            <MoneyInput value={g.anual} onValueChange={(v) => setG({ ...g, anual: reais(v) })} placeholder="2.400.000" />
           </Field>
         </div>
         {g.ano < now.getFullYear() && <p className="p-4 text-sm text-muted">Vigência encerrada em dezembro de {g.ano}.</p>}
@@ -172,13 +173,12 @@ export default function MetasConfigPage() {
                     {money(anual / 12)} por mês em média · ajustada  {money(periodGoal(anual, sales, "mes", now, u.id, goalStartOf(g, now)))} neste mês
                   </div>
                 </div>
-                <Input
-                  inputMode="numeric"
+                <MoneyInput
                   className="h-9 w-40 text-right text-[13px]"
-                  value={g.porVendedor[u.id] ? g.porVendedor[u.id].toLocaleString("pt-BR") : ""}
+                  value={g.porVendedor[u.id]}
                   placeholder={anual.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                  onChange={(e) => {
-                    const v = reais(e.target.value);
+                  onValueChange={(value) => {
+                    const v = reais(value);
                     const next = { ...g.porVendedor };
                     if (v > 0) next[u.id] = v;
                     else delete next[u.id];

@@ -136,6 +136,7 @@ export async function registerCompany(input: {
       address: input.company.endereco || null,
       latitude: input.company.latitude ?? null,
       longitude: input.company.longitude ?? null,
+      geo_precision: input.company.latitude != null && input.company.geoPrecisao ? GEO_TO_DB[input.company.geoPrecisao] : null,
       industry: input.company.ramo || null,
       economic_group: input.company.grupo || null,
       source: input.company.origem || "manual",

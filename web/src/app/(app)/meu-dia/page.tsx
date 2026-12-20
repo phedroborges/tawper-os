@@ -89,7 +89,8 @@ function AgendaRow({ a, late }: { a: Activity; late?: boolean }) {
       <span className={cn("grid size-9 shrink-0 place-items-center rounded-full", TYPE_TONE[a.tipo] ?? "bg-soft text-navy-3")} title={a.tipo}>
         <TypeIcon tipo={a.tipo} size={16} />
       </span>
-      <div className="min-w-0 flex-1">
+      {/* No celular o título precisa de espaço: com min-w-0 os botões o espremiam até virar "R…". Assim os botões descem para a linha de baixo. */}
+      <div className="min-w-[9rem] flex-1 sm:min-w-0">
         <div className="truncate text-[13.5px] font-medium text-ink">{a.titulo}</div>
         <div className="truncate text-[12px] text-muted">
           {a.tipo}

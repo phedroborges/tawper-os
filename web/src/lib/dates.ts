@@ -44,18 +44,27 @@ export function dueState(iso: string, now = new Date()): DueState {
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 const WEEKDAYS_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
+/**
+ * "2026-12-22" (só a data, como planned_date) vira meia-noite local, não UTC: no Brasil o UTC
+ * mostrava o dia anterior (21/12). Data com horário segue como veio.
+ */
+function asDate(iso: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(iso);
+}
+
 export function weekdayName(iso: string) {
-  return WEEKDAYS[new Date(iso).getDay()];
+  return WEEKDAYS[asDate(iso).getDay()];
 }
 
 export function fmtDate(iso?: string) {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return asDate(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 export function fmtDateShort(iso?: string) {
   if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  return asDate(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
 }
 
 export function fmtTime(iso: string) {

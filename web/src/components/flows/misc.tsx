@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DueLabel, StagePill, StatusBadge, UserAvatar } from "@/components/crm/crm";
+import { MoneyInput } from "@/components/ui/money-input";
 import { CadastroResumo } from "@/components/crm/CadastroResumo";
 import { PinPicker } from "@/components/maps/PinPicker";
 import { Modal } from "@/components/ui/overlay";
@@ -440,13 +441,11 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
           label="Potencial mensal (R$)"
           hint={classeAtual ? `${CLASSE_LABEL[classeAtual]} · ${classeRegra(s.config.carteira)}` : classeRegra(s.config.carteira)}
         >
-          <Input
-            inputMode="numeric"
+          <MoneyInput
             placeholder="Ex.: 30.000"
-            value={f.potencialMensal ? f.potencialMensal.toLocaleString("pt-BR") : ""}
-            onChange={(e) => {
-              const v = Number(e.target.value.replace(/\D/g, ""));
-              const mensal = v > 0 ? v : undefined;
+            value={f.potencialMensal}
+            onValueChange={(v) => {
+              const mensal = v && v > 0 ? v : undefined;
               const classe = classeOf(mensal, s.config.carteira);
               setF((x) => ({ ...x, potencialMensal: mensal, potencial: classe ? POTENCIAL_DA_CLASSE[classe] : x.potencial }));
             }}

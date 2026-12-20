@@ -39,6 +39,8 @@ function NovaEmpresa() {
     nome: "", razaoSocial: "", cnpj: "", cep: "", endereco: "", cidade: "", uf: "SP", regiao: "", ramo: "", origem: fromChat.whatsapp ? "WhatsApp" : "Visita de prospecção", ownerId: user.id,
     urgencia: "Média" as Urgencia, colhedoras: "", prensa: "" as Prensa | "", marcaAtual: "", observacoes: "",
     latitude: undefined as number | undefined, longitude: undefined as number | undefined,
+    // De onde veio o ponto: rota e "local ok" só tratam como exato o que não é centro da cidade.
+    geoPrecisao: undefined as Company["geoPrecisao"],
   });
   const [ct, setCt] = useState({ nome: fromChat.nome, cargo: "", papel: "Comprador" as Papel, whatsapp: fromChat.whatsapp ? formatWhatsApp(fromChat.whatsapp) : "", email: "" });
   const [next, setNext] = useState({ titulo: "Qualificar: frota, prensa e fornecedor atual", tipo: "WhatsApp" as ActivityType, due: toInputDate(rel(0)), prioridade: "Alta" as Prioridade });
@@ -168,6 +170,7 @@ function NovaEmpresa() {
         regiao: regionForUf(addr.uf),
         latitude: geo.lat,
         longitude: geo.lng,
+        geoPrecisao: geo.source === "cidade" ? "cidade" : "endereco",
       }));
       setCepStatus("ok");
       const origem = geo.source === "google" ? "Google" : geo.source === "nominatim" ? "OpenStreetMap" : "cidade";
@@ -201,6 +204,7 @@ function NovaEmpresa() {
         cep: place.cep ? formatCEP(place.cep) : x.cep,
         latitude: place.lat,
         longitude: place.lng,
+        geoPrecisao: "manual",
       }));
       setCepStatus("ok");
       setCepHint(`GPS · ${place.cidade}/${place.uf} · ${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`);
@@ -247,6 +251,7 @@ function NovaEmpresa() {
       uf: f.uf,
       latitude: f.latitude,
       longitude: f.longitude,
+      geoPrecisao: hasCoords ? f.geoPrecisao : undefined,
       regiao: regionForUf(f.uf) || undefined,
       ramo: f.ramo || undefined,
       origem: f.origem,

@@ -169,8 +169,9 @@ export function conferirLinhas(brutas: LinhaVendaBruta[], empresas: EmpresaRef[]
     if (!vendedor) problemas.push(b.vendedor ? `Vendedor "${b.vendedor}" não está na equipe.` : "Sem vendedor.");
 
     let status: StatusLinha = problemas.length ? "erro" : "ok";
+    const jaNoBanco = refsExistentes.has(ref) || refsExistentes.has(legacyRef);
     if (exemplo) status = "exemplo";
-    else if (status === "ok" && (refsExistentes.has(ref) || refsExistentes.has(legacyRef) || vistas.has(ref))) status = "duplicada";
+    else if (status === "ok" && (jaNoBanco || vistas.has(ref))) status = "duplicada";
     if (status === "ok") vistas.add(ref);
 
     return {
@@ -186,7 +187,9 @@ export function conferirLinhas(brutas: LinhaVendaBruta[], empresas: EmpresaRef[]
       valor,
       ref,
       status,
-      problemas: exemplo ? ["Linha de exemplo da planilha: fica de fora."] : status === "duplicada" ? ["Esta venda já foi importada."] : problemas,
+      problemas: exemplo ? ["Linha de exemplo da planilha: fica de fora."] : status === "duplicada"
+          ? [jaNoBanco ? "Esta venda já foi importada." : "Igual a outra linha desta planilha (empresa, data, valor e descrição): entra uma vez só."]
+          : problemas,
     };
   });
 }

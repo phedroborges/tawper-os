@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { inPeriod, periodError, presetPeriod } from "./dates";
+import { describe, expect, it } from "vitest";
+import { fmtDate, fmtDateShort, inPeriod, periodError, presetPeriod, weekdayName } from "./dates";
 
 it("conta os dias civis incluindo hoje, em São Paulo", () => {
   const now = new Date("2026-12-19T02:59:59Z");
@@ -14,4 +14,12 @@ it("respeita um dia, limites abertos e rejeita períodos inválidos", () => {
   expect(inPeriod("2026-12-19", { ...p, to: "" })).toBe(true);
   expect(periodError({ ...p, from: "2026-12-20" })).toBeTruthy();
   expect(inPeriod("2026-12-18", { ...p, from: "2026-02-29" })).toBe(false);
+});
+
+describe("data sem horário (planned_date)", () => {
+  it("mostra o próprio dia, não o anterior", () => {
+    expect(fmtDateShort("2026-12-22")).toBe("22/12");
+    expect(fmtDate("2026-12-22")).toBe("22/12/2026");
+    expect(weekdayName("2026-12-22")).toBe(weekdayName(new Date(2026, 11, 22, 12).toISOString()));
+  });
 });

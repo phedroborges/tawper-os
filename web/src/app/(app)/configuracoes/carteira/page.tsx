@@ -4,14 +4,14 @@ import { useSaveConfig } from "@/lib/use-save-config";
 
 import { useMemo, useState } from "react";
 import { Button, Card, Field, Input, PageHeader } from "@/components/ui/primitives";
+import { MoneyInput } from "@/components/ui/money-input";
 import { classeOf, classeRegra, parseCarteira, type CarteiraConfig } from "@/lib/carteira";
 import { validateConfig } from "@/lib/validate-config";
 import { isAdmin } from "@/lib/constants";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
 
-const asInput = (n: number) => (n ? n.toLocaleString("pt-BR") : "");
-const fromInput = (v: string) => Number(v.replace(/\D/g, "")) || 0;
+const dias = (v: string) => Number(v.replace(/\D/g, "")) || 0;
 
 /** Limites da classe A/B/C (potencial mensal) e prazo da conta foco. Só o administrador muda. */
 export default function CarteiraConfigPage() {
@@ -60,13 +60,13 @@ export default function CarteiraConfigPage() {
       <Card className="mb-5 p-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Classe A a partir de (R$/mês)">
-            <Input inputMode="numeric" disabled={!admin} value={asInput(f.classeA)} onChange={(e) => setF((x) => ({ ...x, classeA: fromInput(e.target.value) }))} />
+            <MoneyInput disabled={!admin} value={f.classeA} onValueChange={(v) => setF((x) => ({ ...x, classeA: Math.round(v ?? 0) }))} />
           </Field>
           <Field label="Classe B a partir de (R$/mês)" hint="abaixo disso é C">
-            <Input inputMode="numeric" disabled={!admin} value={asInput(f.classeB)} onChange={(e) => setF((x) => ({ ...x, classeB: fromInput(e.target.value) }))} />
+            <MoneyInput disabled={!admin} value={f.classeB} onValueChange={(v) => setF((x) => ({ ...x, classeB: Math.round(v ?? 0) }))} />
           </Field>
           <Field label="Conta foco: prazo sem contato (dias)">
-            <Input inputMode="numeric" disabled={!admin} value={f.focoDias || ""} onChange={(e) => setF((x) => ({ ...x, focoDias: fromInput(e.target.value) }))} />
+            <Input inputMode="numeric" disabled={!admin} value={f.focoDias || ""} onChange={(e) => setF((x) => ({ ...x, focoDias: dias(e.target.value) }))} />
           </Field>
         </div>
         <p className="mt-3 text-[12.5px] text-muted">{classeRegra(parseCarteira(f))}</p>
