@@ -31,3 +31,9 @@ it("ordena por responsável em pt-BR, desempata por ID e deixa ausentes ao fim n
   expect(ids(1)).toEqual(["3","4","2","1","0"]);
   expect(ids(-1)).toEqual(["1","3","4","2","0"]);
 });
+
+it("exige um par de coordenadas válido sem alterar o cadastro antigo", () => {
+  for (const patch of [{longitude: undefined}, {longitude: 181}, {latitude: -91}, {latitude: 0, longitude: 0}])
+    expect(cadastroOf({...c, ...patch}, true).checks.local).toBe(false);
+  expect(cadastroOf(c, true).checks.local).toBe(true);
+});

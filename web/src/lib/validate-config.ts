@@ -1,3 +1,4 @@
+import { validAmount } from "@/lib/money-input";
 import { ACTIVITY_TYPES, FUNNELS } from "./constants";
 import { baseStage, stageRuleKey, type AppConfig } from "./config";
 
@@ -13,7 +14,7 @@ export function validateConfig(key: keyof AppConfig, v: unknown): string | null 
   if (!object(v)) return "Configuração inválida.";
   if (key === "carteira") {
     const {classeA:a,classeB:b,focoDias} = v;
-    if (typeof a !== "number" || typeof b !== "number" || !Number.isFinite(a) || !Number.isFinite(b) || b <= 0 || a <= b)
+    if (typeof a !== "number" || typeof b !== "number" || !validAmount(a) || !validAmount(b) || b <= 0 || a <= b)
       return "A classe B deve ter limite positivo e menor que o da classe A.";
     if (!Number.isSafeInteger(focoDias) || Number(focoDias) < 1) return "Informe um número inteiro positivo de dias.";
   }

@@ -111,6 +111,7 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
   const [fromGps, setFromGps] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [contato, setContato] = useState({ nome: "", whatsapp: "" });
+  const [invalidAmount, setInvalidAmount] = useState(false);
   const [saving, setSaving] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const manager = isManager(me);
@@ -259,6 +260,10 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
       toast("CNPJ inválido", { sub: "Informe 14 dígitos com os dígitos verificadores corretos.", tone: "warn" });
       return;
     }
+    if ("latitude" in patch || "longitude" in patch) {
+      Object.assign(patch, { latitude: f.latitude ?? null, longitude: f.longitude ?? null });
+    }
+    if ("potencialMensal" in patch && !patch.potencialMensal) patch.potencialMensal = 0;
     if ("cnpj" in patch) patch.cnpj = storedCNPJ(patch.cnpj);
     const cpfDigits = String(f.cpf ?? "").replace(/\D/g, "");
     if (cpfDigits && cpfDigits.length !== 11) {
@@ -297,7 +302,7 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
       setSaving(false);
     }
   };
-  const busy = saving || cepStatus === "loading" || gpsLoading;
+  const busy = invalidAmount || saving || cepStatus === "loading" || gpsLoading;
   return (
     <Modal
       onClose={close}
@@ -447,6 +452,7 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
         >
           <MoneyInput
             placeholder="Ex.: 30.000"
+            onInvalidChange={setInvalidAmount}
             value={f.potencialMensal}
             onValueChange={(v) => {
               const mensal = v && v > 0 ? v : undefined;
@@ -568,6 +574,7 @@ export function CobrancaModal({ companyId, texto: initial }: { companyId: string
   const owner = s.users.find((u) => u.id === company?.ownerId);
   const next = company ? nextStepOf(s, company.id) : undefined;
   const [texto, setTexto] = useState(initial ?? "");
+  const requestId = useRef<{ key: string; id: string } | null>(null);
   const action = useAction();
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -638,7 +645,10 @@ export function CobrancaModal({ companyId, texto: initial }: { companyId: string
     `${owner.short}, se precisar de apoio técnico nessa conta, me chama que eu vou junto.`,
   ];
   const send = async () => {
-    const ok = await action.run(() => s.sendCobranca({ companyId, toUserId: owner.id, texto: texto.trim() }));
+    const key = JSON.stringify([companyId, owner.id, texto.trim()]);
+    if (requestId.current?.key !== key) requestId.current = { key, id: crypto.randomUUID() };
+    const commandId = requestId.current.id;
+    const ok = await action.run(() => s.sendCobranca({ commandId, companyId, toUserId: owner.id, texto: texto.trim() }));
     if (!ok) return;
     toast(`Cobrança enviada para ${owner.short}`, { sub: "Notificação no app e registro no histórico" });
     close();

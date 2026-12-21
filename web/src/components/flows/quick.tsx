@@ -66,7 +66,7 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
         .sort((a, b) => a.nome.localeCompare(b.nome)),
     [s.companies, user],
   );
-  const company = s.companies.find((c) => c.id === companyId);
+  const company = options.find((c) => c.id === companyId);
   const deal = company ? openDealOf(s, company.id) : undefined;
   // Etapa que a janela de mudança vai abrir (a seguinte à atual).
   const proximaEtapa = deal ? FUNNELS[deal.funnel].stages[stageIndex(deal.funnel, deal.stageId) + 1] : undefined;
@@ -327,7 +327,7 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
             Organizar com IA
           </Button>
           {save.error && <span role="alert" className="text-sm text-brand">{save.error}</span>}
-          <Button variant="primary" onClick={() => void save.run(confirm)} disabled={save.busy || !p || reading || recording || transcribing}>
+          <Button variant="primary" onClick={() => void save.run(confirm)} disabled={!company || save.busy || !p || reading || recording || transcribing}>
             <Check size={15} /> Confirmar e gravar
           </Button>
         </>

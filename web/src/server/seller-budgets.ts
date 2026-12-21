@@ -1,4 +1,5 @@
 import "server-only";
+import { validAmount } from "@/lib/money-input";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import type { OrcamentoRca } from "@/lib/indicadores";
 
@@ -46,9 +47,8 @@ export interface BudgetPatch {
 
 const money = (v: unknown, label: string) => {
   if (v === null || v === undefined) return v as null | undefined;
-  const n = Number(v);
-  if (!Number.isFinite(n) || n < 0 || n > 10_000_000) throw new Error(`${label} inválido.`);
-  return Math.round(n * 100) / 100;
+  if (!validAmount(v) || v > 10_000_000) throw new Error(`${label} inválido.`);
+  return v;
 };
 
 /** Grava uma linha do orçamento (procura a existente e atualiza; senão insere). */

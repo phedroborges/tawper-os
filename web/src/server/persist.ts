@@ -1,3 +1,5 @@
+import { isValidLatLng } from "@/lib/geo";
+import { validAmount } from "@/lib/money-input";
 import { activityTypes as ACTIVITY_TO_DB, activityOrigins } from "./activity-map";
 import "server-only";
 
@@ -112,6 +114,9 @@ export async function registerCompany(input: {
   contacts: Omit<Contact, "id" | "companyId">[];
   firstActivity: { tipo: ActivityType; titulo: string; dueAt: string; prioridade?: Prioridade; descricao?: string; ownerId?: string };
 }): Promise<{ company: Company; contacts: Contact[]; deal: Deal; activity: Activity }> {
+  if ((input.company.latitude != null || input.company.longitude != null) &&
+      !isValidLatLng({ lat: input.company.latitude, lng: input.company.longitude })) throw new Error("Confira latitude e longitude.");
+  if (input.company.potencialMensal != null && !validAmount(input.company.potencialMensal)) throw new Error("Confira o potencial mensal em reais.");
   const sb = getSupabaseAdmin();
   const actors = await ensureOperators();
   const ownerId = await resolveOwner(input.company.ownerId ?? input.actorId, actors);
@@ -292,6 +297,10 @@ export async function updateCompanyRecord(id: string, patch: Partial<Company>, a
   if (patch.uf !== undefined) row.state = patch.uf || null;
   if (patch.cep !== undefined) row.postal_code = patch.cep ? patch.cep.replace(/\D/g, "").slice(0, 8) || null : null;
   if (patch.endereco !== undefined) row.address = patch.endereco || null;
+  if (patch.latitude !== undefined || patch.longitude !== undefined) {
+    if (!(patch.latitude === null && patch.longitude === null) && !isValidLatLng({ lat: patch.latitude, lng: patch.longitude }))
+      throw new Error("Informe latitude e longitude válidas juntas.");
+  }
   if (patch.latitude !== undefined) row.latitude = patch.latitude ?? null;
   if (patch.longitude !== undefined) row.longitude = patch.longitude ?? null;
   if (patch.ramo !== undefined) row.industry = patch.ramo || null;
@@ -304,8 +313,9 @@ export async function updateCompanyRecord(id: string, patch: Partial<Company>, a
   if (patch.observacoes !== undefined) row.notes = patch.observacoes || null;
   if (patch.potencial) row.potential = LEVEL_TO_DB[patch.potencial] ?? null;
   if (patch.potencialMensal !== undefined) {
-    const v = Number(patch.potencialMensal);
-    row.monthly_potential = Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : null;
+    const v = patch.potencialMensal;
+    if (v != null && !validAmount(v)) throw new Error("Confira o potencial mensal em reais.");
+    row.monthly_potential = v || null;
   }
   if (patch.modelos !== undefined) row.machine_models = patch.modelos || null;
   if (patch.foco !== undefined) {
@@ -320,7 +330,8 @@ export async function updateCompanyRecord(id: string, patch: Partial<Company>, a
     row.cpf = digits || null;
   }
   if (patch.compra !== undefined) row.purchase_status = patch.compra === "Sim" ? "yes" : patch.compra === "Não" ? "no" : "unknown";
-  if (patch.geoPrecisao !== undefined) row.geo_precision = patch.geoPrecisao ? GEO_TO_DB[patch.geoPrecisao] : null;
+  if (patch.latitude === null) row.geo_precision = null;
+  else if (patch.geoPrecisao !== undefined) row.geo_precision = patch.geoPrecisao ? GEO_TO_DB[patch.geoPrecisao] : null;
   if (patch.latitude !== undefined || patch.cidade !== undefined || patch.uf !== undefined) row.geo_checked_at = null;
   if (Array.isArray(patch.rotaIds)) await setCompanyRoutes(id, patch.rotaIds);
   if (!Object.keys(row).length) return;

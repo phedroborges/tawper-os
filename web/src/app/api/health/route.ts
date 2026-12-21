@@ -12,7 +12,7 @@ export async function GET() {
   return NextResponse.json(
     {
       ...health,
-      revisaoCrm: "2026-12-19.1",
+      revisaoCrm: "2026-12-21.1",
       communications: communicationStatus(),
       whatsappProof: {
         enabled: proofEnabled(),

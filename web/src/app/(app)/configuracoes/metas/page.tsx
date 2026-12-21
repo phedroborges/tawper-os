@@ -24,7 +24,7 @@ const SUGESTAO: ActivityTarget[] = [
   { tipo: "Reunião", quantidade: 3, por: "mes" },
 ];
 
-const reais = (v: number | null) => Math.max(0, Math.round(v ?? 0));
+const reais = (v: number | null) => v ?? 0;
 
 /** Metas (só administrador): meta anual da empresa, divisão por vendedor e metas de atividade. */
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -58,7 +58,9 @@ export default function MetasConfigPage() {
   const sales = useMemo(() => salesOf(deals, vendas), [deals, vendas]);
   const { allocations, unallocated } = allocateGoals(g, sellers);
   const somaVendedores = g.anual - unallocated;
-  const error = validateGoals(g, users);
+  const [invalid, setInvalid] = useState<Record<string, boolean>>({});
+  const flag = (id: string) => (bad: boolean) => setInvalid(prev => ({ ...prev, [id]: bad }));
+  const error = invalid.anual || sellers.some(u => invalid[u.id]) ? "Corrija os valores em reais." : validateGoals(g, users);
   const setTarget = (i: number, patch: Partial<ActivityTarget>) => setG({ ...g, atividades: g.atividades.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
 
   const save = () =>
@@ -97,7 +99,7 @@ export default function MetasConfigPage() {
             </Select>
           </Field>
           <Field label="Meta anual (R$)" hint="Ex.: 2.400.000" required>
-            <MoneyInput value={g.anual} onValueChange={(v) => setG({ ...g, anual: reais(v) })} placeholder="2.400.000" />
+            <MoneyInput onInvalidChange={flag("anual")} value={g.anual} onValueChange={(v) => setG({ ...g, anual: reais(v) })} placeholder="2.400.000" />
           </Field>
         </div>
         {g.ano < now.getFullYear() && <p className="p-4 text-sm text-muted">Vigência encerrada em dezembro de {g.ano}.</p>}
@@ -175,6 +177,7 @@ export default function MetasConfigPage() {
                 </div>
                 <MoneyInput
                   className="h-9 w-40 text-right text-[13px]"
+                  onInvalidChange={flag(u.id)}
                   value={g.porVendedor[u.id]}
                   placeholder={anual.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
                   onValueChange={(value) => {

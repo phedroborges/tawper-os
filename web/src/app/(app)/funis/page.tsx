@@ -85,7 +85,9 @@ function Kanban() {
   const wonTotal = wonDeals.reduce((a, d) => a + (d.valorRealizado ?? d.valor ?? 0), 0);
   const riskCount = openDeals.filter((d) => risky(d)).length;
   const hasFilters = Boolean(q || owner || regiao || rota || classe || hasPeriod || onlyRisk);
+  const [resetPeriod, setResetPeriod] = useState(0);
   const clearFilters = () => {
+    setResetPeriod(n => n + 1);
     setQ("");
     setOwner("");
     setRegiao("");
@@ -311,7 +313,7 @@ function Kanban() {
         </Select>
         <RegionSelect value={regiao} onChange={setRegiao} ufs={s.companies.map((c) => c.uf)} />
         <p className="basis-full text-xs text-muted">Abertos pela entrada na etapa · Ganhos pela data de fechamento{!hasPeriod && " nos últimos 90 dias"}.</p>
-        <PeriodFilter value={period} onChange={setPeriod} />
+        <PeriodFilter key={resetPeriod} value={period} onChange={setPeriod} />
         <button
           type="button"
           onClick={() => setOnlyRisk((v) => !v)}

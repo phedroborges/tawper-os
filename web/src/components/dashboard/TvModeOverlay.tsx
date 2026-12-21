@@ -172,9 +172,7 @@ export function TvModeOverlay({
   const paceDiff = monthSold - expectedNow;
   const wonDeals = closedDeals.filter((d) => d.status === "ganha").slice(0, 6);
 
-  const avgExec = sellers.length
-    ? Math.round(sellers.reduce((sum, s) => sum + (s.noPrazo ?? 100), 0) / sellers.length)
-    : 100;
+  const execution = metrics.execucao;
 
   const leaderboard = [...sellers].sort(
     (a, b) => b.vendido - a.vendido || b.avancos - a.avancos || b.concluidas - a.concluidas,
@@ -322,10 +320,10 @@ export function TvModeOverlay({
           <TvStat label="Propostas abertas" value={metrics.propostas.value} sub={metrics.propostas.sub} icon={<FileText size={18} />} />
           <TvStat label="Ganhos (30d)" value={metrics.ganhos.value} sub={metrics.ganhos.sub} tone="good" icon={<Trophy size={18} />} />
           <TvStat
-            label="Execução no prazo"
-            value={`${avgExec}%`}
-            sub={`${metrics.feitas.value} concluídas · ${metrics.atrasadas.value} atrasadas`}
-            tone={avgExec >= 80 ? "good" : avgExec >= 60 ? "warn" : "bad"}
+            label="Execução (30d)"
+            value={execution.value === "—" ? "Sem base" : execution.value}
+            sub={execution.sub ?? ""}
+            tone={execution.tone}
             icon={<CheckCircle2 size={18} />}
           />
         </div>
@@ -343,7 +341,7 @@ export function TvModeOverlay({
               <div className="scrollbar-thin min-h-0 flex-1 divide-y divide-line/70 overflow-y-auto">
                 {leaderboard.map((r, idx) => {
                   const late = r.atrasadas.reduce((a, b) => a + b, 0);
-                  const exec = r.noPrazo ?? 100;
+                  const exec = r.execucao30d;
                   return (
                     <div key={r.user.id} className="flex items-center gap-4 px-5 py-4">
                       <span
@@ -369,18 +367,18 @@ export function TvModeOverlay({
                           </span>
                         </div>
                         <div className="mt-2 flex items-center gap-3.5">
-                          <Progress
+                          {exec !== null && <Progress
                             value={exec}
                             tone={exec >= 80 ? "green" : exec >= 60 ? "amber" : "red"}
                             className="h-3 flex-1"
-                          />
+                          />}
                           <span
                             className={cn(
                               "w-32 text-right text-[13.5px] font-semibold tabular-nums xl:w-36 xl:text-[14.5px]",
-                              exec >= 80 ? "text-ok" : exec >= 60 ? "text-warn" : "text-brand",
+                              exec === null ? "text-muted" : exec >= 80 ? "text-ok" : exec >= 60 ? "text-warn" : "text-brand",
                             )}
                           >
-                            {r.noPrazo === null ? "—" : `${exec}% no prazo`}
+                            {exec === null ? "Sem base" : `${exec}% em 30d`}
                           </span>
                         </div>
                         <div className="mt-2 flex flex-wrap gap-x-5 text-[13.5px] text-muted xl:text-[14.5px]">

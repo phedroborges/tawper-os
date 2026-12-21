@@ -71,7 +71,7 @@ export default function RotasPage() {
   const [owner, setOwner] = useState("");
   const [dataVisita, setDataVisita] = useState(() => toDateInputValue(toBusinessDay(addDays(now, 2))));
   const [picked, setPicked] = useState<string[] | null>(null);
-  const [computed, setDriving] = useState<{ key: string; summary: DrivingRouteSummary } | null>(null);
+  const [computed, setDriving] = useState<{ key: string; summary: DrivingRouteSummary | null; error?: string } | null>(null);
   const pending = useRef(false);
   const intent = useRef<{ key: string; id: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -218,7 +218,7 @@ export default function RotasPage() {
     if (!picked?.length) return 0;
     return estimateRoadKm(stopOrder.map(posOf).filter((p): p is NonNullable<typeof p> => !!p));
   }, [picked, stopOrder, posOf]);
-  const routeKey = JSON.stringify([startPoint?.pos, strategy, stopOrder.map(id => [id, posOf(id)])]);
+  const routeKey = JSON.stringify(stopOrder.map(id => [id, posOf(id)]));
   const driving = computed?.key === routeKey ? computed.summary : null;
   const kmEstimado = driving?.distanceKm ?? kmFallback;
   const invalid = stopOrder.filter(id => !stopEligibility(companyMap.get(id)).valid);
@@ -253,8 +253,8 @@ export default function RotasPage() {
   );
 
   const resetSelection = () => {
-    setPicked(null);
     setDriving(null);
+    setPicked(null);
     setManualOrder(false);
   };
 
@@ -290,7 +290,6 @@ export default function RotasPage() {
         setGpsOrigin({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         setStartKey("gps");
         setManualOrder(false);
-        setDriving(null);
         setGpsLoading(false);
         toast("Ponto de partida definido pela sua localização", { tone: "ok" });
       },
@@ -304,7 +303,6 @@ export default function RotasPage() {
 
   const togglePick = (id: string) => {
     setViewing(null);
-    setDriving(null);
     setManualOrder(false);
     const cur = picked ?? [];
     const check = stopEligibility(companyMap.get(id));
@@ -322,7 +320,6 @@ export default function RotasPage() {
     const ids = candidates.filter((x) => posOfCompany(x.c)).map((x) => x.c.id);
     if (!ids.length) return toast("Nenhum cliente desta lista tem local no mapa", { tone: "warn", sub: "Complete a localização no cadastro." });
     setViewing(null);
-    setDriving(null);
     setManualOrder(false);
     setPicked(ids.slice(0, MAX_STOPS));
     if (semLocal) toast(`${semLocal} sem localização ficaram fora da seleção`, { tone: "warn" });
@@ -335,13 +332,12 @@ export default function RotasPage() {
     if (target < 0 || target >= base.length) return;
     [base[index], base[target]] = [base[target], base[index]];
     setManualOrder(true);
-    setDriving(null);
     setPicked(base);
   };
 
-  const onRouteComputed = (summary: DrivingRouteSummary | null) => {
+  const onRouteComputed = (summary: DrivingRouteSummary | null, error?: string) => {
     if (viewing) return;
-    setDriving(summary ? { key: routeKey, summary } : null);
+    setDriving(summary || error ? { key: routeKey, summary, error } : null);
   };
 
   const submit = async (task: () => Promise<void>) => {
@@ -360,7 +356,7 @@ export default function RotasPage() {
 
   const save = (confirm: boolean) => submit(async () => {
     if (!stopOrder.length || invalid.length || !dataVisita) return;
-    const key = JSON.stringify([routeKey, dataVisita, user.id, routeName]);
+    const key = JSON.stringify([routeKey, dataVisita, user.id, routeName, startPoint?.pos, strategy]);
     if (!intent.current || intent.current.key !== key) intent.current = { key, id: crypto.randomUUID() };
     await planRoute({
       requestId: intent.current.id,
@@ -407,7 +403,7 @@ export default function RotasPage() {
       <PageHeader
         kicker={`Visitas e rotas · ${longToday(now)}`}
         title="Rotas"
-        subtitle={`Escolha a rota, marque os clientes e o trajeto é otimizado. As visitas entram das ${WORK_START}h às ${WORK_END}h, com almoço, sem fim de semana.`}
+        subtitle={`Marque os clientes e confira a ordem sugerida e a distância. As visitas entram das ${WORK_START}h às ${WORK_END}h, com almoço, sem fim de semana.`}
         actions={
           manager ? (
             <Link href="/rotas/gerenciar">
@@ -465,7 +461,7 @@ export default function RotasPage() {
           </div>
         </Field>
         {manager && (
-          <Field label="Vendedor" className="w-full sm:w-44">
+          <Field label="Filtrar carteira de" className="w-full sm:w-44">
             <Select value={owner} onChange={(e) => setOwner(e.target.value)} className="w-full">
               <option value="">Todos</option>
               {users.map((u) => (
@@ -508,7 +504,6 @@ export default function RotasPage() {
               onChange={(e) => {
                 setStartKey(e.target.value);
                 setManualOrder(false);
-                setDriving(null);
               }}
               className="min-w-0 flex-1"
             >
@@ -539,7 +534,6 @@ export default function RotasPage() {
             onChange={(e) => {
               setStrategy(e.target.value as RouteStrategy);
               setManualOrder(false);
-              setDriving(null);
             }}
             className="w-full"
           >
@@ -554,7 +548,7 @@ export default function RotasPage() {
       {picked && picked.length > 0 && !viewed && (
         <Card className="mb-4 border-ai/40 shadow-card">
           <CardHeader
-            kicker={`${routeName} · Responsável ${user.name}${startPoint ? ` · saindo de ${startPoint.label}` : ""}`}
+            kicker={`${routeName} · Visitas na agenda de ${user.name}${startPoint ? ` · saindo de ${startPoint.label}` : ""}`}
             title={`${stopOrder.length} ${stopOrder.length === 1 ? "visita" : "visitas"} · começa ${weekday(agenda.stops[0]?.arrive ?? fromDateInputValue(dataVisita))}`}
             action={
               <div className="flex items-center gap-2">
@@ -564,17 +558,18 @@ export default function RotasPage() {
                     variant="outline"
                     onClick={() => {
                       setManualOrder(false);
-                      setDriving(null);
                     }}
                   >
                     <Sparkles size={12} /> Reotimizar
                   </Button>
                 )}
-                <AIBadge label="IA + Maps" />
+                <AIBadge label={driving ? "Por estrada" : "Estimativa local"} />
               </div>
             }
           />
           <p className="px-4 py-2 text-xs text-muted" role="status">
+            {manager && <span className="mb-1 block font-semibold text-ink">O filtro de vendedor só seleciona clientes. As visitas ficam na sua agenda.</span>}
+            {computed?.key === routeKey && computed.error && <span className="mb-1 block text-amber-800">{computed.error} A agenda usa estimativas.</span>}
             {stopOrder.length} selecionados · {stopOrder.length - invalid.length} com coordenadas válidas · {invalid.length} sem local válido · {stopOrder.filter(id => stopEligibility(companyMap.get(id)).approximate).length} aproximados
           </p>
           {optimization && stopOrder.length >= 2 && (
@@ -669,7 +664,7 @@ export default function RotasPage() {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <Car size={14} />
-                {driving ? `${driving.distanceText} · ${driving.durationText} de estrada` : stopOrder.length > 1 && !invalid.length ? `~${kmEstimado} km (estimativa entre cidades)` : "Marque 2 contas para medir a distância"}
+                {driving ? `${driving.distanceText} · ${driving.durationText} de estrada` : stopOrder.length > 1 && !invalid.length ? `~${kmEstimado} km (estimativa local a 60 km/h)` : "Marque 2 contas para medir a distância"}
               </span>
               <span className="inline-flex items-center gap-1.5" title="Já somados: 20% de folga na estrada, 20 min de portaria, 10 min de espera e 1 h por visita">
                 <Clock size={14} /> horários com folga de estrada, portaria e espera

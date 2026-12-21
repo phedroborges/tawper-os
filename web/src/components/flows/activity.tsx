@@ -283,14 +283,15 @@ export function RescheduleModal({ activityId }: { activityId: string }) {
   const s = useStore();
   const { close, toast } = useUI();
   const a = s.activities.find((x) => x.id === activityId);
-  const [due, setDue] = useState(toInputDate(relUtil(2)));
+  const [previousDue] = useState(a?.dueAt);
+  const [due, setDue] = useState(() => toInputDate(a?.dueAt ?? relUtil(2)));
+  const [requestId] = useState(() => crypto.randomUUID());
   const [motivo, setMotivo] = useState("");
   const action = useAction();
-  if (!a) return null;
+  if (!a || !previousDue) return null;
   const save = () => {
     void action.run(async () => {
-      await s.rescheduleActivity(a.id, fromInputDate(due, 10));
-      if (motivo.trim()) await s.addInteraction({ companyId: a.companyId, canal: "Nota", autorId: s.currentUserId ?? "u-murilo", kind: "note", titulo: `Atividade reagendada: ${a.titulo}`, conteudo: motivo });
+      await s.rescheduleActivity(a.id, fromInputDate(due, 10), { previousDue, requestId, reason: motivo.trim() });
       toast("Atividade reagendada", { sub: fmtDue(fromInputDate(due)) });
       close();
     });
@@ -307,13 +308,15 @@ export function RescheduleModal({ activityId }: { activityId: string }) {
           <Button variant="ghost" onClick={close}>
             Cancelar
           </Button>
-          <Button variant="dark" onClick={save} disabled={action.busy}>
+          <Button variant="dark" onClick={save} disabled={action.busy || !due || due === toInputDate(previousDue)}>
             {action.busy ? "Salvando…" : "Salvar nova data"}
           </Button>
         </>
       }
     >
       <div className="space-y-3">
+        <p className="text-sm text-muted">Vencimento ao abrir · {fmtDue(previousDue)}. Os atalhos contam a partir de hoje e ajustam para o próximo dia útil.</p>
+        {due && due < toInputDate(previousDue) && <p role="status" className="text-sm text-amber-800">A nova data antecipa a tarefa.</p>}
         <div className="flex flex-wrap gap-1.5">
           {[1, 2, 3, 7].map((n) => (
             <Button key={n} size="xs" variant="outline" onClick={() => setDue(toInputDate(relUtil(n)))}>

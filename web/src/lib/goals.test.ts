@@ -242,3 +242,10 @@ describe("validação prévia de metas", () => {
     }
   });
 });
+
+it("desconta o Natal do ritmo e respeita o fim do período", () => {
+  const period = { from: new Date(2026,11,1), to: new Date(2027,0,1) };
+  expect(workdaysInRange(period.from,period.to)).toBe(22);
+  expect(recordRegressionPace(0,40,period,new Date(2026,11,20))).toMatchObject({ remainingWorkdays: 8, neededPerWorkday: 5 });
+  expect(recordRegressionPace(0,40,period,period.to)).toMatchObject({ remainingWorkdays: 0, neededPerWorkday: 0 });
+});

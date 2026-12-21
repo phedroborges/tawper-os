@@ -3,7 +3,8 @@
 import { AdvancedMarker, APIProvider, InfoWindow, Map, useMap, useMapsLibrary, type MapCameraChangedEvent } from "@vis.gl/react-google-maps";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatDuration, formatKm, googleMapsNavigateUrl, isValidLatLng, metersToKmRounded, type LatLng } from "@/lib/geo";
+import { roadRouteSummary, roadRouteError, type DrivingRouteSummary } from "@/lib/road-route";
+import { googleMapsNavigateUrl, isValidLatLng, type LatLng } from "@/lib/geo";
 import type { GeoPrecisao, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MAPS_API_KEY, MAPS_MAP_ID } from "./maps-config";
@@ -21,17 +22,7 @@ export type RouteMapStop = {
   sub?: string;
 };
 
-export type DrivingRouteSummary = {
-  distanceMeters: number;
-  durationSeconds: number;
-  distanceKm: number;
-  distanceText: string;
-  durationText: string;
-  /** Ordem otimizada dos ids (quando optimizeWaypoints=true). */
-  orderedIds: string[];
-  /** Tempo de estrada de cada trecho, na ordem final: legSeconds[i] = da parada i até a i+1. */
-  legSeconds: number[];
-};
+export type { DrivingRouteSummary } from "@/lib/road-route";
 
 type Props = {
   stops: RouteMapStop[];
@@ -41,7 +32,7 @@ type Props = {
   onToggleStop?: (id: string) => void;
   className?: string;
   height?: number;
-  onRouteComputed?: (summary: DrivingRouteSummary | null) => void;
+  onRouteComputed?: (summary: DrivingRouteSummary | null, error?: string) => void;
   optimizeWaypoints?: boolean;
   /** Com a equipe, o pino mostra a foto (ou as iniciais) do vendedor responsável. */
   users?: Pick<User, "id" | "short" | "initials" | "color" | "avatarUrl">[];
@@ -109,7 +100,7 @@ function DirectionsLayer({
   points: Point[];
   orderedIds: string[];
   optimizeWaypoints: boolean;
-  onRouteComputed?: (summary: DrivingRouteSummary | null) => void;
+  onRouteComputed?: (summary: DrivingRouteSummary | null, error?: string) => void;
 }) {
   const map = useMap();
   const routesLib = useMapsLibrary("routes");
@@ -119,72 +110,56 @@ function DirectionsLayer({
   }, [onRouteComputed]);
 
   const sequence = useMemo(() => orderedIds.map((id) => points.find((p) => p.id === id)).filter((p): p is Point => !!p), [orderedIds, points]);
-  const sequenceKey = sequence.map((s) => `${s.id}:${s.pos.lat},${s.pos.lng}`).join("|");
+  const sequenceKey = JSON.stringify([orderedIds, sequence.map(s => [s.id, s.stop.latitude, s.stop.longitude])]);
 
   useEffect(() => {
     if (!routesLib || !map) return;
-    if (sequence.length < 2) {
+    if (sequence.length < 2 || sequence.length !== orderedIds.length) {
       onComputedRef.current?.(null);
       return;
     }
-    const renderer = new routesLib.DirectionsRenderer({
-      map,
-      suppressMarkers: true,
-      preserveViewport: true,
-      polylineOptions: { strokeColor: "#123a7b", strokeOpacity: 0.9, strokeWeight: 5 },
-    });
-    let fallback: google.maps.Polyline | null = null;
+    let line: google.maps.Polyline | null = null;
     let cancelled = false;
-    const waypoints = sequence.slice(1, -1).map((s) => ({ location: s.pos, stopover: true }));
-    void new routesLib.DirectionsService()
-      .route({
-        origin: sequence[0]!.pos,
-        destination: sequence[sequence.length - 1]!.pos,
-        waypoints,
-        travelMode: google.maps.TravelMode.DRIVING,
-        optimizeWaypoints: optimizeWaypoints && waypoints.length > 0,
-        provideRouteAlternatives: false,
-      })
-      .then((result) => {
-        if (cancelled) return;
-        renderer.setDirections(result);
-        const route = result.routes[0];
-        const distanceMeters = route?.legs.reduce((sum, leg) => sum + (leg.distance?.value ?? 0), 0) ?? 0;
-        const durationSeconds = route?.legs.reduce((sum, leg) => sum + (leg.duration?.value ?? 0), 0) ?? 0;
-        if (!route || distanceMeters <= 0) {
-          onComputedRef.current?.(null);
-          return;
-        }
-        const waypointOrder = route.waypoint_order ?? [];
-        let ordered = sequence.map((s) => s.id);
-        if (optimizeWaypoints && waypoints.length > 0 && waypointOrder.length > 0) {
-          ordered = [sequence[0]!.id, ...waypointOrder.map((i) => sequence[i + 1]!.id), sequence[sequence.length - 1]!.id];
-        }
-        onComputedRef.current?.({
-          distanceMeters,
-          durationSeconds,
-          distanceKm: metersToKmRounded(distanceMeters),
-          distanceText: formatKm(distanceMeters),
-          durationText: formatDuration(durationSeconds),
-          orderedIds: ordered,
-          legSeconds: route.legs.map((leg) => leg.duration?.value ?? 0),
+    // Usar as coordenadas originais. O deslocamento dos pinos sobrepostos é apenas visual.
+    const coordinates = sequence.map(({ stop }) => ({ lat: stop.latitude!, lng: stop.longitude! }));
+    const optimize = optimizeWaypoints && sequence.length > 2;
+    const compute = async () => {
+      try {
+        const result = await routesLib.Route.computeRoutes({
+          origin: coordinates[0]!,
+          destination: coordinates[coordinates.length - 1]!,
+          intermediates: coordinates.slice(1, -1).map(location => ({ location })),
+          travelMode: "DRIVING",
+          optimizeWaypointOrder: optimize,
+          fields: ["path", "distanceMeters", "durationMillis", "legs.durationMillis", ...(optimize ? ["optimizedIntermediateWaypointIndices"] : [])],
         });
-      })
-      .catch(() => {
         if (cancelled) return;
+        const route = result.routes?.[0];
+        const summary = roadRouteSummary(route, sequence.map(point => point.id), optimize);
+        if (!summary || !route?.path) throw new Error("incomplete");
+        line = new google.maps.Polyline({
+          map, path: route.path.map(p => ({ lat: p.lat, lng: p.lng })),
+          strokeColor: "#123a7b", strokeOpacity: 0.9, strokeWeight: 5,
+        });
+        onComputedRef.current?.(summary);
+      } catch (error) {
+        if (cancelled) return;
+        onComputedRef.current?.(null, roadRouteError(error));
         // Sem trajeto do Google: linha tracejada entre as paradas.
-        fallback = new google.maps.Polyline({
+        line = new google.maps.Polyline({
           map,
-          path: sequence.map((s) => s.pos),
+          path: coordinates,
           strokeOpacity: 0,
           icons: [{ icon: { path: "M 0,-1 0,1", strokeOpacity: 0.9, strokeColor: "#123a7b", scale: 3 }, offset: "0", repeat: "14px" }],
         });
-        onComputedRef.current?.(null);
-      });
+      }
+    };
+    // Evita enviar um cálculo para cada clique durante a seleção em sequência.
+    const timer = setTimeout(compute, 350);
     return () => {
+      clearTimeout(timer);
       cancelled = true;
-      renderer.setMap(null);
-      fallback?.setMap(null);
+      line?.setMap(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- sequenceKey resume a sequência
   }, [routesLib, map, sequenceKey, optimizeWaypoints]);
@@ -369,7 +344,7 @@ export function RouteMap({ stops, orderedIds, pickedIds, onToggleStop, className
           /* No celular o Safari/Chrome mandam só a origem; alinhar com restrição de site no Cloud. */
           authReferrerPolicy="origin"
           onError={() =>
-            setAuthError("Falha ao carregar o Google Maps. No Cloud Console, libere o domínio em Restrições de site, ative Maps JavaScript + Directions e confira o faturamento.")
+            setAuthError("Falha ao carregar o Google Maps. No Cloud Console, libere o domínio em Restrições de site, ative Maps JavaScript + Routes API e confira o faturamento.")
           }
         >
           <InnerMap

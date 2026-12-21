@@ -1,5 +1,6 @@
 "use client";
 
+import { parseMoneyInput } from "@/lib/money-input";
 import { Save } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { UserAvatar } from "@/components/crm/crm";
@@ -12,13 +13,6 @@ import { useUI } from "@/lib/ui-store";
 import { money } from "@/lib/utils";
 
 const asInput = (n?: number) => (n === undefined ? "" : n.toLocaleString("pt-BR"));
-const fromInput = (v: string): number | null => {
-  const t = v.replace(/[R$\s.]/g, "").replace(",", ".");
-  if (!t) return null;
-  const n = Number(t);
-  return Number.isFinite(n) && n >= 0 ? n : null;
-};
-
 /** Orçamento dos RCAs: base geral, valor próprio de cada vendedor e o gasto real do mês. Só gestor e admin. */
 export default function OrcamentoRcaPage() {
   const user = useCurrentUser();
@@ -53,7 +47,11 @@ export default function OrcamentoRcaPage() {
     const itens: Parameters<typeof saveOrcamento>[0] = [];
     for (const [key, raw] of Object.entries(draft)) {
       const [kind, profileId, m] = key.split("|");
-      const n = fromInput(raw);
+      const n = parseMoneyInput(raw);
+      if ((raw.trim() && n === null) || (n !== null && n > 10_000_000)) {
+        toast("Confira o valor em reais", { tone: "warn", sub: "Use vírgula para centavos. Exemplo 2.500,50. Máximo de R$ 10 milhões." });
+        return;
+      }
       if (kind === "geral") {
         if (n === null) {
           toast("Informe o orçamento geral", { tone: "warn" });

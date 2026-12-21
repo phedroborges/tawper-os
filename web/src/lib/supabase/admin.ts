@@ -1,3 +1,4 @@
+import { auditHeaders } from "@/server/audit-context";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 let admin: SupabaseClient | null = null;
@@ -10,6 +11,14 @@ export function getSupabaseAdmin(): SupabaseClient {
   }
   if (!admin) {
     admin = createClient(url, key, {
+      global: {
+        fetch: (input, init) => {
+          const target = new URL(input instanceof Request ? input.url : String(input));
+          if (target.origin !== new URL(url).origin || !target.pathname.includes("/rest/v1/")) return fetch(input, init);
+          const req = input instanceof Request ? input : undefined;
+          return fetch(input, { ...init, headers: auditHeaders(init?.method ?? req?.method, init?.headers ?? req?.headers) });
+        },
+      },
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }

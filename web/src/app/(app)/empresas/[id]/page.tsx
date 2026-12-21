@@ -106,7 +106,7 @@ function EmpresaView() {
   const restaurar = () => {
     if (!company) return;
     s.restoreCompany(company.id)
-      .then(() => toast("Cliente restaurado", { sub: "Voltou para a carteira com o status que tinha antes" }))
+      .then(() => toast("Cliente restaurado", { sub: "Tarefas canceladas continuam no histórico. Confira a agenda e defina o próximo passo." }))
       .catch((e) => reportError(e, "Não foi possível restaurar o cliente"));
   };
 

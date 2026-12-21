@@ -116,3 +116,14 @@ it("reconcilia 198 + 31 feitas sem fabricar execução quando falta data", () =>
   expect(computeMetrics(d, { now }).execucao.value).toBe("73%");
   expect(computeMetrics(d, { now }).feitas.value).toBe("229");
 });
+
+it("mantém a execução da TV na base dos vencimentos, inclusive sem amostra", () => {
+  const users = [user("a"), user("b")];
+  const activities = Array.from({ length: 112 }, (_, i) =>
+    act({ id: String(i), companyId: "c", ownerId: "a", dueAt: "2026-11-10T12:00:00-03:00",
+      ...(i < 2 ? { status: "concluida" as const, completedAt: "2026-11-10T11:00:00-03:00" } : {}) }));
+  const d = base({ users, companies: [company("c", "a")], activities });
+  const rows = sellerDetail(d, users, NOV, now);
+  expect(rows.find(r => r.user.id === "a")).toMatchObject({ noPrazo: 100, execucao30d: 2 });
+  expect(rows.find(r => r.user.id === "b")).toMatchObject({ noPrazo: null, execucao30d: null });
+});

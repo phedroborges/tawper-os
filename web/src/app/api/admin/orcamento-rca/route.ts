@@ -1,3 +1,4 @@
+import { withAuditActor } from "@/server/audit-context";
 import { NextResponse } from "next/server";
 import { jsonAuthError } from "@/server/auth/http";
 import { requireManager } from "@/server/auth/manager";
@@ -21,11 +22,13 @@ export async function GET(request: Request) {
 /** Grava uma ou mais linhas: { itens: [{ profileId?, mes?, orcamento?, gasto? }] }. */
 export async function POST(request: Request) {
   try {
-    await requireManager(request, DENIED);
+    const session = await requireManager(request, DENIED);
     const body = (await request.json().catch(() => ({}))) as { itens?: BudgetPatch[] };
     const itens = Array.isArray(body.itens) ? body.itens.slice(0, 200) : [];
     if (!itens.length) return NextResponse.json({ error: "Nada para gravar." }, { status: 400 });
-    for (const item of itens) await saveSellerBudget(item);
+    await withAuditActor(session.userId, async () => {
+      for (const item of itens) await saveSellerBudget(item);
+    });
     return NextResponse.json(await loadSellerBudgets());
   } catch (error) {
     return jsonAuthError(error) ?? NextResponse.json({ error: error instanceof Error ? error.message : "Falha ao gravar o orçamento." }, { status: 500 });

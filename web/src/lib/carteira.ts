@@ -36,7 +36,7 @@ export const POTENCIAL_DA_CLASSE: Record<Classe, "Alto" | "Médio" | "Baixo"> = 
 
 export const CLASSE_LABEL: Record<Classe, string> = { A: "Classe A", B: "Classe B", C: "Classe C" };
 
-const k = (n: number) => (n >= 1000 ? `${(n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : n.toLocaleString("pt-BR"));
+const k = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
 /** "A: a partir de R$ 50 mil · B: R$ 10 mil a 50 mil · C: abaixo de R$ 10 mil" */
 export function classeRegra(cfg: CarteiraConfig = DEFAULT_CARTEIRA) {

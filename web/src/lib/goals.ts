@@ -1,5 +1,6 @@
 // Metas: da meta anual sai o que falta por mês, trimestre e semestre, o ranking e o caminho em atividades.
 
+import { isBusinessDay } from "./route-schedule";
 import { vendasConsolidadas } from "./indicadores";
 import type { ActivityTarget, AwardWeightsConfig, Goals, RecordGoalConfig } from "./config";
 import type { Activity, Deal, Interaction, User, Venda } from "./types";
@@ -212,14 +213,13 @@ export const TARGET_WINDOW: Record<ActivityTarget["por"], string> = { dia: "hoje
 
 export const DEFAULT_RECORD_GOAL: RecordGoalConfig = { meta: 40, por: "mes" };
 
-/** Conta dias úteis (segunda a sexta) em [from, to). */
+/** Conta dias úteis pelo calendário das rotas, com feriados fixos em [from, to). */
 export function workdaysInRange(from: Date, to: Date): number {
   const cur = new Date(from.getFullYear(), from.getMonth(), from.getDate());
   const end = new Date(to.getFullYear(), to.getMonth(), to.getDate());
   let count = 0;
   while (cur < end) {
-    const day = cur.getDay();
-    if (day !== 0 && day !== 6) count++;
+    if (isBusinessDay(cur)) count++;
     cur.setDate(cur.getDate() + 1);
   }
   return count;
@@ -281,7 +281,7 @@ export function recordRegressionPace(done: number, target: number, range: { from
   const elapsedEnd = todayStart < range.from ? range.from : todayStart > range.to ? range.to : new Date(todayStart.getFullYear(), todayStart.getMonth(), todayStart.getDate() + 1);
   const elapsedWorkdays = Math.min(totalWorkdays, workdaysInRange(range.from, elapsedEnd));
   const remainingStart = todayStart < range.from ? range.from : todayStart;
-  const remainingWorkdays = Math.max(1, workdaysInRange(remainingStart, range.to));
+  const remainingWorkdays = workdaysInRange(remainingStart, range.to);
 
   const safeTarget = Math.max(1, target);
   const pct = (done / safeTarget) * 100;
@@ -289,7 +289,7 @@ export function recordRegressionPace(done: number, target: number, range: { from
   const paceGap = done - expectedToday;
   const missing = Math.max(0, safeTarget - done);
   const basePerWorkday = Number((safeTarget / totalWorkdays).toFixed(1));
-  const neededPerWorkday = Number((missing / remainingWorkdays).toFixed(1));
+  const neededPerWorkday = remainingWorkdays ? Number((missing / remainingWorkdays).toFixed(1)) : 0;
   const status: RecordRegressionPace["status"] = done >= safeTarget ? "batida" : done >= expectedToday ? "no_ritmo" : "atrasado";
 
   return {

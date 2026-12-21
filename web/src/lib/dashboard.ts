@@ -1,7 +1,7 @@
 // Painel: recorte dos dados pelos filtros e os números de detalhe (quem atua, quem atrasa, quem registra).
 
 import { dayDiff, inPeriod, type Period } from "./dates";
-import { completedIn, type Data } from "./selectors";
+import { completedIn, executionRate, type Data } from "./selectors";
 import { vendasConsolidadas } from "./indicadores";
 import type { Activity, Deal, User, Venda } from "./types";
 
@@ -91,6 +91,7 @@ export interface SellerDetail {
   concluidas: number;
   /** % das concluídas que saíram até o prazo (null sem nenhuma concluída). */
   noPrazo: number | null;
+  execucao30d: number | null;
   /** Atrasadas agora, por idade do atraso: 1 a 3 dias, 4 a 7, mais de 7. */
   atrasadas: [number, number, number];
   /** Média de dias de atraso das que foram concluídas depois do prazo, no período. */
@@ -111,6 +112,7 @@ export function sellerDetail(d: Data & { vendas?: Venda[]; revenue?: Venda[] }, 
   const sales = d.revenue ?? vendasConsolidadas(d.vendas ?? [], d.deals);
   const rows = users.map((user) => {
     const mine = d.activities.filter((a) => a.ownerId === user.id);
+    const execution = executionRate(d, user.id, now);
     const done = completedIn(d, period, now, user.id);
     // No prazo = concluída até o fim do dia marcado (mesma régua do indicador de Execução).
     const late = done.filter((a) => dayDiff(a.completedAt!, a.dueAt) > 0);
@@ -121,6 +123,7 @@ export function sellerDetail(d: Data & { vendas?: Venda[]; revenue?: Venda[] }, 
     return {
       user,
       concluidas: done.length,
+      execucao30d: execution.rate === null ? null : Math.round(execution.rate * 100),
       noPrazo: done.length ? Math.round(((done.length - late.length) / done.length) * 100) : null,
       atrasadas: [overdue.filter((n) => n <= 3).length, overdue.filter((n) => n > 3 && n <= 7).length, overdue.filter((n) => n > 7).length] as [number, number, number],
       atrasoMedio: late.length ? Math.round((late.reduce((sum, a) => sum + dayDiff(a.completedAt!, a.dueAt), 0) / late.length) * 10) / 10 : 0,

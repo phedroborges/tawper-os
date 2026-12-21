@@ -1,3 +1,4 @@
+import { digitsQueryMatch } from "./br-ids";
 import { describe, expect, it } from "vitest";
 import { isValidEmail, storedWhatsApp, storedWhatsAppAssumindoNove } from "./br-ids";
 
@@ -32,4 +33,10 @@ describe("isValidEmail", () => {
     expect(isValidEmail("joao@usina")).toBe(false);
     expect(isValidEmail("joao silva@usina.com")).toBe(false);
   });
+});
+
+it("não reduz busca mista a dígitos", () => {
+  expect(digitsQueryMatch("inexistente413", "1141399999999")).toBe(false);
+  expect(digitsQueryMatch("(11) 413", "1141399999999")).toBe(true);
+  expect(digitsQueryMatch("TW-0262", "1102625555")).toBe(false);
 });

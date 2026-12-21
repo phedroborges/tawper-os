@@ -23,6 +23,10 @@ function parseArgs(raw: string): Record<string, unknown> | null {
   }
 }
 
+class QuotaExhausted extends Error {
+  constructor() { super("Cota esgotada. Bateria interrompida sem aceite."); }
+}
+
 async function callModel(messages: Message[], tools: AgentTool[], deadline: number): Promise<ModelReply | null> {
   const routes = candidates("assistant");
   if (routes.length === 1) routes.push(routes[0]);
@@ -50,6 +54,13 @@ async function callModel(messages: Message[], tools: AgentTool[], deadline: numb
       });
       if (!response.ok) {
         console.warn("[agente] modelo falhou", { model, status: response.status });
+        if (response.status === 429 && response.json) {
+          const data = await response.json().catch(() => null);
+          if ([data?.error?.type, data?.error?.code].some(v => v === "insufficient_quota" || v === "credit_balance_exhausted")) {
+            if (process.env.AGENT_BATTERY === "1") throw new QuotaExhausted();
+            return null;
+          }
+        }
         // Limite de requisições ou instabilidade da OpenAI: espera um pouco antes da próxima tentativa.
         if (response.status === 429 || response.status >= 500) await new Promise((resolve) => setTimeout(resolve, Math.min(4000, Math.max(0, deadline - Date.now() - 1000))));
         continue;
@@ -61,7 +72,8 @@ async function callModel(messages: Message[], tools: AgentTool[], deadline: numb
       const message = body.choices?.[0]?.message;
       if (message)
         return { message, model, entrada: body.usage?.prompt_tokens ?? 0, saida: body.usage?.completion_tokens ?? 0, cache: body.usage?.prompt_tokens_details?.cached_tokens ?? 0 };
-    } catch {
+    } catch (error) {
+      if (error instanceof QuotaExhausted) throw error;
       console.warn("[agente] modelo sem resposta", { model });
     }
   }
@@ -166,6 +178,7 @@ export async function runAgent(input: {
         }
         return finish("Não consegui gravar isso agora. Tente de novo em instantes e confira no sistema.");
       }
+      if (!texto && !recibos.length) result.marcas.push("modelo_sem_texto");
       return finish(texto || (recibos.length ? "" : "Não entendi o pedido. Pode repetir?"));
     }
 

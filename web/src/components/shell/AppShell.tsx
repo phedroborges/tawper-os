@@ -266,15 +266,41 @@ function Notifications() {
   const notifications = useStore((s) => s.notifications);
   const markRead = useStore((s) => s.markNotificationsRead);
   const router = useRouter();
-  const mine = notifications.filter((n) => n.userId === user.id).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12);
-  const unread = mine.filter((n) => !n.lida).length;
+  const failed = useStore(s => s.notificationsError);
+  const [pages, setPages] = useState<(typeof notifications)[]>([]);
+  const [busy, setBusy] = useState(false);
+  const toast = useUI(s => s.toast);
+  const latest = notifications.filter(n => n.userId === user.id);
+  const mine = pages.at(-1)?.filter(n => n.userId === user.id) ?? latest;
+  const unread = mine.filter(n => !n.lida).map(n => n.id);
+  const changePage = async () => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/crm/notifications?before=" + encodeURIComponent(mine[mine.length - 1]!.id));
+      if (!res.ok) throw new Error();
+      const data: typeof notifications = await res.json();
+      if (data.length) setPages(prev => [...prev, data]);
+      else toast("Não há avisos mais antigos.");
+    } catch {
+      toast("Não foi possível consultar os avisos.", { tone: "warn" });
+    } finally { setBusy(false); }
+  };
+  const confirmRead = async () => {
+    setBusy(true);
+    try {
+      await markRead(user.id, unread);
+      setPages(prev => prev.map(page => page.map(n => unread.includes(n.id) ? { ...n, lida: true } : n)));
+    } catch {
+      toast("Falha ao confirmar a leitura. Tente novamente.", { tone: "warn" });
+    } finally { setBusy(false); }
+  };
   return (
     <Popover
       className="w-[340px] max-sm:fixed max-sm:top-[60px] max-sm:right-3 max-sm:left-3 max-sm:mt-0 max-sm:w-auto"
       trigger={() => (
         <button type="button" className="relative grid size-9 place-items-center rounded-[6px] text-muted hover:bg-soft hover:text-ink" aria-label="Notificações">
           <Bell size={18} />
-          {unread > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-brand" />}
+          {latest.some(n => !n.lida) && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-brand" />}
         </button>
       )}
     >
@@ -282,14 +308,14 @@ function Notifications() {
         <div>
           <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
             <span className="text-[13px] font-medium">Notificações</span>
-            {unread > 0 && (
-              <button type="button" onClick={() => markRead(user.id)} className="text-[12px] text-muted hover:text-ink">
-                marcar como lidas
+            {unread.length > 0 && (
+              <button type="button" disabled={busy} onClick={confirmRead} className="text-[12px] text-muted hover:text-ink">
+                Marcar esta página ({unread.length})
               </button>
             )}
           </div>
           <div className="scrollbar-thin max-h-[420px] overflow-y-auto">
-            {mine.length === 0 && <div className="px-4 py-8 text-center text-[12.5px] text-muted">Nada por aqui.</div>}
+            {failed && !pages.length ? <p role="alert" className="p-3 text-sm">Falha ao carregar avisos. Atualize a página.</p> : mine.length === 0 && <div className="px-4 py-8 text-center text-[12.5px] text-muted">Nada por aqui.</div>}
             {mine.map((n) => (
               <MenuItem
                 key={n.id}
@@ -312,6 +338,10 @@ function Notifications() {
                 <span className={cn(!n.lida && "font-medium")}>{n.titulo}</span>
               </MenuItem>
             ))}
+          </div>
+          <div className="flex justify-between gap-2 px-3 text-xs">
+            {pages.length > 0 && <button type="button" disabled={busy} className="py-3" onClick={() => setPages(p => p.slice(0, -1))}>Mais recentes</button>}
+            {mine.length === 30 && <button type="button" disabled={busy} className="py-3" onClick={changePage}>Mais antigas</button>}
           </div>
         </div>
       )}

@@ -496,7 +496,7 @@ export default function CarteiraPage() {
                       </td>
                       <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end">
-                          <button
+                          {c.status === "arquivada" ? <span className="text-xs text-muted">Somente consulta</span> : (<button
                             type="button"
                             onClick={() => open({ kind: "quick", companyId: c.id })}
                             className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-navy/20 bg-navy/5 px-2.5 text-[12px] font-medium whitespace-nowrap text-navy transition hover:border-navy hover:bg-navy hover:text-white"
@@ -504,7 +504,7 @@ export default function CarteiraPage() {
                           >
                             <Sparkles size={13} />
                             <span>Registrar atividade</span>
-                          </button>
+                          </button>)}
                         </div>
                       </td>
                     </tr>
@@ -580,14 +580,14 @@ export default function CarteiraPage() {
               <div className="mt-3 flex items-center justify-between border-t border-line/70 pt-2.5 text-[12px] text-muted">
                 <span>{last ? `Contato: ${fmtAgo(last, now)}` : "Sem contato"}</span>
                 <div className="flex items-center gap-1.5" onClick={(e) => e.preventDefault()}>
-                  <button
+                  {c.status === "arquivada" ? <span className="text-xs text-muted">Somente consulta</span> : (<button
                     type="button"
                     onClick={() => open({ kind: "quick", companyId: c.id })}
                     className="inline-flex h-7 items-center gap-1.5 rounded-[5px] border border-navy/20 bg-navy/5 px-2.5 text-[11.5px] font-medium text-navy hover:border-navy hover:bg-navy hover:text-white"
                     title={`Registrar atividade com ${c.nome}`}
                   >
                     <Sparkles size={12} /> Registrar atividade
-                  </button>
+                  </button>)}
                 </div>
               </div>
             </Link>

@@ -24,8 +24,8 @@ export async function GET(request: Request) {
     // O vendedor recebe só a carteira dele (e as empresas das rotas dele); gestor e admin recebem tudo.
     const scoped = scopeBootstrapForUser(body, session);
     // O sino é de cada pessoa: as notificações vêm do banco junto com a carteira.
-    const notifications = await readNotifications(session.userId).catch(() => []);
-    const withBell = scoped.snapshot ? { ...scoped, snapshot: { ...scoped.snapshot, notifications } } : scoped;
+    const notifications = await readNotifications(session.userId).catch(() => null);
+    const withBell = scoped.snapshot ? { ...scoped, snapshot: { ...scoped.snapshot, notifications: notifications ?? [], notificationsError: notifications === null } } : scoped;
     const json = JSON.stringify({ ...withBell, sessionUserId: session.userId });
     const etag = `"${createHash("sha1").update(json).digest("base64url")}"`;
     const headers: Record<string, string> = {

@@ -83,7 +83,7 @@ interface Actions {
 
   addActivity: (a: ActivityDraft) => string;
   completeActivity: (id: string, input: { resultado: string; next?: ActivityDraft }) => Promise<string | undefined>;
-  rescheduleActivity: (id: string, dueAt: string) => Promise<void>;
+  rescheduleActivity: (id: string, dueAt: string, opts?: { reason: string; previousDue: string; requestId: string }) => Promise<void>;
 
   /** Estas ações rodam no banco e só voltam depois de gravadas; em caso de recusa, lançam o erro. */
   moveDeal: (
@@ -120,8 +120,8 @@ interface Actions {
   afterQuoteSent: (q: Quote) => void;
 
   /** Grava a cobrança no banco (histórico do cliente + sino do vendedor) e só volta depois da resposta. */
-  sendCobranca: (input: { companyId: string; toUserId: string; texto: string }) => Promise<void>;
-  markNotificationsRead: (userId: string) => void;
+  sendCobranca: (input: { commandId: string; companyId: string; toUserId: string; texto: string }) => Promise<void>;
+  markNotificationsRead: (userId: string, ids: string[]) => Promise<void>;
   /** Monta um RoutePlan (fluxo 7.8). Com `confirm: true`, já cria as visitas. */
   planRoute: (input: {
     requestId: string;
@@ -490,6 +490,7 @@ export const useStore = create<AppState>()(
             strategyHistory: snapshot.strategyHistory ?? s.strategyHistory,
             users: snapshot.users?.length ? snapshot.users : s.users,
             notifications: snapshot.notifications ?? s.notifications,
+            notificationsError: snapshot.notificationsError,
           }));
         },
         saveConfig: async (key, value, revision = get().config.revisions?.[key] ?? null) => {
@@ -688,8 +689,8 @@ export const useStore = create<AppState>()(
           return nextId;
         },
 
-        rescheduleActivity: async (id, dueAt) => {
-          await sendCommand({ command: "reschedule", activityId: id, dueAt, actorId: me() });
+        rescheduleActivity: async (id, dueAt, opts) => {
+          await sendCommand({ command: "reschedule", activityId: id, dueAt, actorId: me(), ...opts });
         },
 
         // -------------------------------------------------------------------
@@ -953,7 +954,7 @@ export const useStore = create<AppState>()(
           });
           const follow = get().activities.find((a) => a.id === followId);
           set({
-            deals: get().deals.map((d) => (d.id === q.dealId ? { ...d, valor: Math.round(total), checklist: { ...d.checklist, orcamento_enviado: true } } : d)),
+            deals: get().deals.map((d) => (d.id === q.dealId ? { ...d, valor: total, checklist: { ...d.checklist, orcamento_enviado: true } } : d)),
             interactions: [
               interaction({ companyId: q.companyId, dealId: q.dealId, canal: "WhatsApp", autorId: actor, kind: "quote", titulo: `Orçamento ${q.numero} enviado — ${money(total)}`, conteudo: `${q.itens.length} itens · ${q.condicao} · validade ${q.validadeDias} dias. Enviado ${via}.${follow ? ` Follow-up agendado para ${fmtDateShort(follow.dueAt)}.` : ""}` }),
               ...get().interactions,
@@ -964,9 +965,9 @@ export const useStore = create<AppState>()(
         },
 
         // -------------------------------------------------------------------
-        sendCobranca: async ({ companyId, toUserId, texto }) => {
+        sendCobranca: async ({ commandId, companyId, toUserId, texto }) => {
           if (USE_SUPABASE) {
-            await postMutate({ action: "sendCobranca", companyId, toUserId, texto });
+            await postMutate({ action: "sendCobranca", commandId, companyId, toUserId, texto });
             await refreshCrm().catch(() => undefined);
             return;
           }
@@ -984,11 +985,10 @@ export const useStore = create<AppState>()(
           });
         },
 
-        markNotificationsRead: (userId) => {
-          const s = get();
-          if (!s.notifications.some((n) => n.userId === userId && !n.lida)) return;
-          set({ notifications: s.notifications.map((n) => (n.userId === userId ? { ...n, lida: true } : n)) });
-          if (USE_SUPABASE) void pushMutation({ action: "markNotificationsRead" });
+        markNotificationsRead: async (userId, ids) => {
+          if (!ids.length) return;
+          if (USE_SUPABASE) await postMutate({ action: "markNotificationsRead", ids });
+          set(s => ({ notifications: s.notifications.map(n => n.userId === userId && ids.includes(n.id) ? { ...n, lida: true } : n) }));
         },
 
         planRoute: async (input) => {

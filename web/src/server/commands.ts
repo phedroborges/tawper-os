@@ -96,7 +96,7 @@ export type Command =
   | { command: "reopenCompany"; companyId: string; actorId: string }
   | { command: "archiveCompany"; companyId: string; motivo: string; actorId: string }
   | { command: "restoreCompany"; companyId: string; actorId: string }
-  | { command: "reschedule"; activityId: string; dueAt: string; actorId: string }
+  | { command: "reschedule"; activityId: string; dueAt: string; actorId: string; reason?: string; requestId?: string; previousDue?: string }
   | { command: "saveStrategy"; companyId: string; data: { objetivo: string; diagnostico?: string; barreira?: string; estrategia: string; resultadoEsperado?: string; proximaRevisao?: string }; origem?: "manual" | "ia-aprovada"; actorId: string }
   | { command: "addInteraction"; companyId: string; dealId?: string; canal: string; kind: string; titulo: string; conteudo?: string; autorId: string }
   | { command: "mergeCompany"; existingId: string; company: Partial<Company>; contacts: Omit<Contact, "id" | "companyId">[]; firstActivity: { tipo: ActivityType; titulo: string; dueAt: string; prioridade?: Prioridade; descricao?: string; ownerId?: string }; actorId: string };
@@ -124,6 +124,7 @@ export async function runCommand(cmd: Command): Promise<unknown> {
     }
     case "reschedule": {
       need(isUuid(cmd.activityId), "Esta atividade ainda não está no banco.");
+      if (cmd.requestId || cmd.reason) return rescheduleWithNote(cmd);
       return rpc("crm_reschedule_activity", { p_activity: cmd.activityId, p_due: cmd.dueAt, p_actor: await actorOf(cmd.actorId) });
     }
     case "saveStrategy": {
@@ -392,4 +393,42 @@ async function reopenCompany(cmd: Extract<Command, { command: "reopenCompany" }>
   } finally {
     await sql.end({ timeout: 5 });
   }
+}
+
+/** O motivo e a data usam a mesma transação. O formulário mantém o ID em caso de falha de rede. */
+async function rescheduleWithNote(cmd: Extract<Command, { command: "reschedule" }>) {
+  const actor = await actorOf(cmd.actorId);
+  const reason = cmd.reason?.trim() ?? "";
+  const id = cmd.requestId;
+  if (!isUuid(id) || !cmd.previousDue || !Number.isFinite(Date.parse(cmd.previousDue)) || !Number.isFinite(Date.parse(cmd.dueAt)))
+    throw new Error("Confira a atividade e a data escolhida.");
+  if (!process.env.DATABASE_URL) throw new Error("Conexão transacional indisponível.");
+  const sql = postgres(process.env.DATABASE_URL, { max: 1, ssl: "require" });
+  try {
+    return await sql.begin(async tx => {
+      const [activity] = await tx`select a.id, a.company_id, a.opportunity_id, a.title, a.due_at, a.status
+        from public.activities a join public.companies c on c.organization_id=a.organization_id and c.id=a.company_id
+        where a.organization_id=${TAWPER_ORG_ID} and a.id=${cmd.activityId} and c.status in ('active','standby')
+        for update of a,c`;
+      if (!activity) throw new Error("Atividade fora da carteira ativa.");
+      if (reason) {
+        const [prev] = await tx`select author_id,company_id,content,kind from public.interactions
+            where id=${id} and organization_id=${TAWPER_ORG_ID}`;
+        if (prev) {
+          if (prev.author_id !== actor || prev.kind !== "note" || prev.company_id !== activity.company_id ||
+              prev.content !== reason || +activity.due_at !== Date.parse(cmd.dueAt))
+            throw new Error("A atividade mudou. Confira a agenda antes de repetir.");
+          return activity.id;
+        }
+      }
+      if (!["pending", "in_progress"].includes(activity.status)) throw new Error("A atividade já foi encerrada.");
+      if (!reason && +activity.due_at === Date.parse(cmd.dueAt)) return activity.id;
+      if (+activity.due_at !== Date.parse(cmd.previousDue!)) throw new Error("O vencimento mudou. Atualize a agenda.");
+      await tx`select public.crm_reschedule_activity(${activity.id}::uuid,${cmd.dueAt}::timestamptz,${actor}::uuid)`;
+      if (reason) await tx`insert into public.interactions(id,organization_id,company_id,opportunity_id,channel,kind,author_id,actor_type,title,content)
+        values (${id},${TAWPER_ORG_ID},${activity.company_id},${activity.opportunity_id},'note','note',${actor},'user',
+          ${"Atividade reagendada: " + activity.title},${reason})`;
+      return activity.id;
+    });
+  } finally { await sql.end({ timeout: 5 }); }
 }

@@ -23,6 +23,9 @@ export default function CarteiraConfigPage() {
   const [f, setF] = useState<CarteiraConfig>(saved);
   const [saving, setSaving] = useState(false);
   const admin = isAdmin(user);
+  const [invalidA, setInvalidA] = useState(false);
+  const [invalidB, setInvalidB] = useState(false);
+  const error = validateConfig("carteira", f);
 
   const dist = useMemo(() => {
     const active = companies.filter((c) => c.status === "ativa" || c.status === "espera");
@@ -38,7 +41,6 @@ export default function CarteiraConfigPage() {
   }, [companies, f]);
 
   const save = async () => {
-    const error = validateConfig("carteira", f);
     if (error) {
       toast("Confira os limites", { tone: "warn", sub: error });
       return;
@@ -60,18 +62,18 @@ export default function CarteiraConfigPage() {
       <Card className="mb-5 p-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Classe A a partir de (R$/mês)">
-            <MoneyInput disabled={!admin} value={f.classeA} onValueChange={(v) => setF((x) => ({ ...x, classeA: Math.round(v ?? 0) }))} />
+            <MoneyInput disabled={!admin} onInvalidChange={setInvalidA} value={f.classeA} onValueChange={(v) => setF((x) => ({ ...x, classeA: v ?? 0 }))} />
           </Field>
           <Field label="Classe B a partir de (R$/mês)" hint="abaixo disso é C">
-            <MoneyInput disabled={!admin} value={f.classeB} onValueChange={(v) => setF((x) => ({ ...x, classeB: Math.round(v ?? 0) }))} />
+            <MoneyInput disabled={!admin} onInvalidChange={setInvalidB} value={f.classeB} onValueChange={(v) => setF((x) => ({ ...x, classeB: v ?? 0 }))} />
           </Field>
           <Field label="Conta foco: prazo sem contato (dias)">
             <Input inputMode="numeric" disabled={!admin} value={f.focoDias || ""} onChange={(e) => setF((x) => ({ ...x, focoDias: dias(e.target.value) }))} />
           </Field>
         </div>
-        <p className="mt-3 text-[12.5px] text-muted">{classeRegra(parseCarteira(f))}</p>
+        {error ? <p role="alert" className="mt-3 text-sm text-brand">{error}</p> : <p className="mt-3 text-[12.5px] text-muted">{classeRegra(f)}</p>}
         {admin ? (
-          <Button className="mt-3" variant="primary" size="sm" onClick={() => void save()} disabled={saving}>
+          <Button className="mt-3" variant="primary" size="sm" onClick={() => void save()} disabled={saving || invalidA || invalidB || !!error}>
             {saving ? "Salvando…" : "Salvar"}
           </Button>
         ) : (

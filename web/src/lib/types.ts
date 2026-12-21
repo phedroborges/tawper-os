@@ -474,6 +474,7 @@ export interface DemoData {
   quotes: Quote[];
   audit: AuditEntry[];
   notifications: Notification[];
+  notificationsError?: boolean;
   routes: RoutePlan[];
   salesRoutes: SalesRoute[];
   vendas: Venda[];

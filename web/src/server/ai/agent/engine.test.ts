@@ -23,6 +23,40 @@ const run = (tools: AgentTool[]) => runAgent({ system: "s", question: "faça", h
 const sentBody = (index: number) => JSON.parse(fetchMock.mock.calls[index][1].body as string) as { messages: { role: string; content: string }[] };
 
 describe("runAgent", () => {
+  it("não repete chamadas se o provedor informa cota esgotada", async () => {
+    vi.stubEnv("AGENT_BATTERY", "");
+    fetchMock.mockResolvedValue(Response.json({ error: { code: "credit_balance_exhausted" } }, { status: 429 }));
+    expect(await run([])).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("interrompe a bateria quando a credencial está sem saldo", async () => {
+    vi.stubEnv("AGENT_BATTERY", "1");
+    fetchMock.mockResolvedValue(Response.json({ error: { type: "insufficient_quota" } }, { status: 429 }));
+    await expect(run([])).rejects.toThrow("Cota esgotada");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("não confirma gravações quando o provedor excede o prazo", async () => {
+    const write = vi.fn();
+    fetchMock.mockRejectedValue(new DOMException("Tempo esgotado", "TimeoutError"));
+    expect(await run([writer(write)])).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserva o comprovante e indica falha se o saldo acaba após gravar", async () => {
+    vi.stubEnv("AGENT_BATTERY", "");
+    const write = vi.fn(async () => ({ wrote: true, data: { ok: true }, recibo: "✅ Gravado." }));
+    fetchMock.mockResolvedValueOnce(model(call("gravar", {})))
+      .mockResolvedValueOnce(Response.json({ error: { type: "insufficient_quota" } }, { status: 429 }));
+    const result = await run([writer(write)]);
+    expect(result?.texto).toContain("✅ Gravado.");
+    expect(result?.marcas).toContain("modelo_caiu");
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("devolve o resultado real da ferramenta ao modelo e responde", async () => {
     const tool = writer(vi.fn(async () => ({ wrote: true, data: { ok: true } })));
     fetchMock.mockResolvedValueOnce(model(call("gravar", { a: 1 }))).mockResolvedValueOnce(model({ content: "Pronto, criei." }));
@@ -102,6 +136,7 @@ describe("runAgent", () => {
     fetchMock.mockResolvedValue(model({ content: "" }));
     const result = await run([]);
     expect(result?.texto).toBe("Não entendi o pedido. Pode repetir?");
+    expect(result?.marcas).toContain("modelo_sem_texto");
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 

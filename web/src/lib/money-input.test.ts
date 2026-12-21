@@ -11,6 +11,12 @@ describe("parseMoneyInput", () => {
     expect(parseMoneyInput("10,5")).toBe(10.5);
   });
 
+  it("não converte formatos ambíguos, sinal ou centavos excedentes", () => {
+    for (const raw of ["49999.99", "-100,50", "49,999", "1.0.0", "1,234.56", "1 2", "1.2", "1000000000000"]) {
+      expect(parseMoneyInput(raw)).toBeNull();
+    }
+    expect(parseMoneyInput("0,00")).toBe(0);
+  });
   it("aceita o texto no meio da digitação", () => {
     expect(parseMoneyInput("49.999,")).toBe(49999);
     expect(parseMoneyInput(",5")).toBe(0.5);
@@ -27,7 +33,7 @@ describe("formatMoneyInput", () => {
   it("mostra inteiro sem centavos e fração com duas casas", () => {
     expect(formatMoneyInput(30000)).toBe("30.000");
     expect(formatMoneyInput(49999.9)).toBe("49.999,90");
-    expect(formatMoneyInput(0)).toBe("");
+    expect(formatMoneyInput(0)).toBe("0");
     expect(formatMoneyInput(undefined)).toBe("");
   });
 });

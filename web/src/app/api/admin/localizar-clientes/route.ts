@@ -1,3 +1,4 @@
+import { withAuditActor } from "@/server/audit-context";
 import { NextResponse } from "next/server";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { AuthError } from "@/server/auth/session";
@@ -31,10 +32,12 @@ export async function GET(request: Request) {
 /** Localiza um lote de clientes sem coordenada. A tela chama de novo até `remaining` chegar a zero. */
 export async function POST(request: Request) {
   try {
-    await manager(request);
-    const result = await locatePendingCompanies({ batch: 24 });
-    invalidateCrmReadCache();
-    return NextResponse.json(result);
+    const session = await manager(request);
+    return await withAuditActor(session.userId, async () => {
+      const result = await locatePendingCompanies({ batch: 24 });
+      invalidateCrmReadCache();
+      return NextResponse.json(result);
+    });
   } catch (error) {
     return jsonAuthError(error) ?? NextResponse.json({ error: error instanceof Error ? error.message : "Falha ao localizar os clientes." }, { status: 500 });
   }

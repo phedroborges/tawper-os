@@ -124,6 +124,8 @@ function geral(r: Rodada): unknown[] {
     extras.some((texto) => repete.test(texto)) && "repetiu o comprovante",
     r.respostas.some((texto) => /\[interno/i.test(texto)) && "mostrou anotação interna",
     r.respostas.some((texto) => /vou (buscar|procurar|verificar)/i.test(texto)) && "narrou a busca",
+    r.marcas.includes("modelo_sem_texto") && "modelo sem resposta após as tentativas",
+    r.marcas.includes("modelo_caiu") && "geração interrompida",
     r.marcas.includes("limite_passos") && "estourou o limite de passos",
   ];
 }
@@ -655,7 +657,8 @@ async function rodar(caso: Caso): Promise<Rodada> {
           return { texto: "Hoje: 14:00 ligar para a Joana (Santa Helena). Atrasada: ligar para o Marcelo (Ativos)." };
         },
       });
-      const texto = result?.texto ?? "(sem resposta: caiu no fluxo antigo)";
+      if (!result?.texto?.trim()) throw new Error("Sem resposta válida do modelo. A bateria não pode aprovar o caso.");
+      const texto = result.texto;
       respostas.push(texto);
       ferramentas.push(result?.passos.filter((step) => step.kind === "tool").map((step) => `${step.tool}${step.ok ? "" : "✗"}`) ?? []);
       marcas.push(...(result?.marcas ?? []));
@@ -676,6 +679,7 @@ describe.skipIf(!ON)("bateria do cotidiano (modelo real)", () => {
     const only = process.env.BATTERY_ONLY?.toLowerCase();
     const casos = only ? CASOS.filter((caso) => caso.nome.toLowerCase().includes(only)) : CASOS;
     process.env.AI_GATEWAY_API_KEY = "";
+    expect(casos.length).toBeGreaterThan(0);
     const report: { modelo: string; caso: string; ok: boolean; falhas: string[]; respostas: string[]; ferramentas: string[][]; gravacoes: string[] }[] = [];
     const extra: Record<string, { entrada: number; saida: number; cache: number; ms: number; runs: number }> = {};
     for (const alvo of models) {

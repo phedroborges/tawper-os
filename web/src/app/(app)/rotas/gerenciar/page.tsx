@@ -78,11 +78,12 @@ function LocatePanel() {
       <CardHeader kicker="Mapa" title="Localização dos clientes" />
       <div className="space-y-3 px-4 pb-4">
         {summary && (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
             {[
               { label: "Local exato", hint: "pino, GPS ou CEP", n: summary.exata, tone: "text-ok" },
               { label: "Achado pelo nome", hint: "conferir no cadastro", n: summary.nome, tone: "text-navy" },
               { label: "Aproximado", hint: "centro da cidade", n: summary.cidade, tone: "text-amber-700" },
+              { label: "Precisão desconhecida", hint: "ponto antigo a conferir", n: summary.semPrecisao, tone: "text-amber-700" },
               { label: "Sem local", hint: "sem ponto válido", n: summary.sem, tone: "text-brand" },
             ].map((x) => (
               <div key={x.label} className="rounded-[8px] border border-line px-3 py-2">

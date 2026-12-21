@@ -1,3 +1,5 @@
+import { isCountryCentroid, isValidLatLng } from "./geo";
+
 /**
  * Cadastro mínimo do cliente: os 8 itens sem os quais a carteira não funciona
  * (rota, mapa, potencial, contato). É a mesma regra na tela, no servidor e no lembrete.
@@ -27,6 +29,7 @@ export type CadastroInput = {
   cidade?: string | null;
   uf?: string | null;
   latitude?: number | null;
+  longitude?: number | null;
   geoPrecisao?: string | null;
   ramo?: string | null;
   compra?: string | null;
@@ -51,7 +54,9 @@ export function cadastroOf(c: CadastroInput, hasPhoneContact: boolean, routeName
   const digits = (v?: string | null) => String(v ?? "").replace(/\D/g, "");
   const cityOk = Boolean(norm(c.cidade).length >= 3 && c.uf && !routeKeys.has(norm(c.cidade)));
   // Sem a precisão gravada (banco antigo) a coordenada vale; "cidade" é o centro do município.
-  const localOk = typeof c.latitude === "number" && Number.isFinite(c.latitude) && c.geoPrecisao !== "cidade" && c.geoPrecisao !== "city";
+  const pos = { lat: c.latitude ?? undefined, lng: c.longitude ?? undefined };
+  const localOk = isValidLatLng(pos) && !isCountryCentroid(pos.lat, pos.lng)
+    && c.geoPrecisao !== "cidade" && c.geoPrecisao !== "city";
   const checks: Record<CadastroKey, boolean> = {
     documento: digits(c.cnpj).length === 14 || digits(c.cpf).length === 11,
     cidade: cityOk,

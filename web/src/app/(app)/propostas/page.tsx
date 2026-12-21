@@ -56,7 +56,8 @@ import {
 } from "@/lib/proposal";
 import { companiesWithPhone, cadastroOfCompany, openDealOf, visibleCompanies } from "@/lib/selectors";
 import { CadastroResumo } from "@/components/crm/CadastroResumo";
-import { useCurrentUser, useStore } from "@/lib/store";
+import { MoneyInput } from "@/components/ui/money-input";
+import { refreshCrm, useCurrentUser, useStore } from "@/lib/store";
 import { buildTawperPresentationDeck, type PresentationDeckMode } from "@/lib/tawper-presentation";
 import type { Quote } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
@@ -235,6 +236,9 @@ function PropostasInner() {
 
   const [readingErp, setReadingErp] = useState(false);
   const [busyPdf, setBusyPdf] = useState(false);
+  const manualAttempt = useRef<{ key: string; id: string } | null>(null);
+  const [newVersion, setNewVersion] = useState<string>();
+  const [invalidPrice, setInvalidPrice] = useState(false);
   const [savingQuote, setSavingQuote] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [deckMode, setDeckMode] = useState<PresentationDeckMode>("executive");
@@ -361,6 +365,8 @@ function PropostasInner() {
   };
 
   const handleChooseClient = (id: string) => {
+    setNewVersion(undefined);
+    setInvalidPrice(false);
     setCompanyId(id);
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
@@ -541,8 +547,16 @@ function PropostasInner() {
   const validateCurrent = async (action: "preflight" | "manual" = "preflight") => {
     if (!company || !cadOk) throw new Error("Revise os oito itens do cadastro.");
     if (process.env.NEXT_PUBLIC_TAWPER_USE_SUPABASE !== "true") return;
+    const manual = action === "manual" && draft ? {
+      valor: draft.orcamento.valorTotal === 0 ? null : draft.orcamento.valorTotal ?? null, validade: draft.termos.validadeDias,
+      condicao: draft.termos.condicaoPagamento ?? "", observacoes: draft.orcamento.resumoEscopo ?? "",
+    } : undefined;
+    if (manual) {
+      const key = JSON.stringify([company.id, deal?.id, activeContact?.id, manual]);
+      if (manualAttempt.current?.key !== key) manualAttempt.current = { key, id: crypto.randomUUID() };
+    }
     const res = await fetch("/api/quotes", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, companyId: company.id, dealId: deal?.id, contactId: activeContact?.id }) });
+      body: JSON.stringify({ action, companyId: company.id, dealId: deal?.id, contactId: activeContact?.id, ...manual, commandId: manual ? manualAttempt.current?.id : undefined }) });
     const result = await res.json();
     if (!res.ok || !result.ok) throw new Error(result.error ?? "Atualize a ficha e confira os requisitos.");
   };
@@ -607,7 +621,7 @@ function PropostasInner() {
     }
   };
 
-  const already = Boolean(deal && (deal.checklist.proposta_enviada || s.quotes.some(q => q.dealId === deal.id && q.status === "enviado") || s.interactions.some(i => i.dealId === deal.id && i.kind === "quote" && i.titulo === "Proposta comercial enviada manualmente")));
+  const already = Boolean(deal && newVersion !== deal.id && (deal.checklist.proposta_enviada || s.quotes.some(q => q.dealId === deal.id && q.status === "enviado") || s.interactions.some(i => i.dealId === deal.id && i.kind === "quote" && i.titulo === "Proposta comercial enviada manualmente")));
   const saveAndMarkSent = async () => {
     if (!deal || !company || !draft) {
       toast("Sem negócio aberto", { tone: "warn", sub: "Abra ou retome a oportunidade na empresa." });
@@ -640,13 +654,15 @@ function PropostasInner() {
         s.afterQuoteSent(data.quote);
       } else {
         await validateCurrent("manual");
+        if (process.env.NEXT_PUBLIC_TAWPER_USE_SUPABASE === "true") await refreshCrm().catch(() => false);
       }
 
+      setNewVersion(undefined);
       s.setChecklist(deal.id, { proposta_enviada: true });
       toast("Proposta registrada como enviada", {
         sub: attached
           ? "Orçamento ERP vinculado ao negócio."
-          : "Envio manual registrado. Nenhuma mensagem disparada.",
+          : hasValor ? "Valor registrado na oportunidade. Nenhuma mensagem disparada." : "Registro sem valor. Nenhuma mensagem disparada.",
       });
     } catch (e) {
       toast("Não foi possível salvar no funil", {
@@ -688,14 +704,14 @@ function PropostasInner() {
       <div className="grid grid-cols-3 gap-1.5 rounded-[10px] border border-line bg-white p-2 shadow-2xs sm:gap-3 sm:p-3">
         {[
           { n: 1 as const, label: "Passo 1", title: company ? company.nome : "Escolher o Cliente", enabled: true },
-          { n: 2 as const, label: "Passo 2", title: "Orçamento ERP & Condições", enabled: Boolean(company) },
-          { n: 3 as const, label: "Passo 3", title: "Apresentação & PDF Prontos", enabled: Boolean(company && draft && cadOk) },
+          { n: 2 as const, label: "Passo 2", title: "Orçamento ERP & Condições", enabled: Boolean(company && cadOk) },
+          { n: 3 as const, label: "Passo 3", title: "Apresentação & PDF Prontos", enabled: Boolean(company && draft && cadOk && !invalidPrice) },
         ].map((st) => (
           <button
             key={st.n}
             type="button"
             disabled={!st.enabled}
-            onClick={() => st.enabled && setStep(st.n)}
+            onClick={() => { if (st.n === 1) setInvalidPrice(false); setStep(st.n); }}
             className={cn(
               "flex min-w-0 flex-col items-start gap-1.5 rounded-[8px] border-t-2 px-2 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:flex-row sm:items-center sm:gap-3 sm:px-3.5 sm:py-2.5",
               step === st.n
@@ -800,7 +816,7 @@ function PropostasInner() {
       {step >= 2 && company && cad && !cadOk && (
         <Card className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-3">
-            <Button size="xs" variant="outline" onClick={() => setStep(1)}>
+            <Button size="xs" variant="outline" onClick={() => { setInvalidPrice(false); setStep(1); }}>
               <ArrowLeft size={13} /> Trocar cliente
             </Button>
             <div className="text-[15px] font-bold text-ink">{company.nome}</div>
@@ -822,7 +838,7 @@ function PropostasInner() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-line bg-white px-5 py-3.5 shadow-2xs">
             <div className="flex items-center gap-3">
-              <Button size="xs" variant="outline" onClick={() => setStep(1)}>
+              <Button size="xs" variant="outline" onClick={() => { setInvalidPrice(false); setStep(1); }}>
                 <ArrowLeft size={13} /> Trocar cliente
               </Button>
               <div>
@@ -857,7 +873,7 @@ function PropostasInner() {
                   </Button>
                 </>
               )}
-              <Button variant="primary" size="sm" onClick={() => setStep(3)}>
+              <Button variant="primary" size="sm" disabled={invalidPrice} onClick={() => setStep(3)}>
                 Ver Apresentação Pronta (9 Slides) <ArrowRight size={14} />
               </Button>
             </div>
@@ -926,16 +942,11 @@ function PropostasInner() {
                   label="Valor Total do Orçamento (R$)"
                   hint={draft.termos.mostrarValores ? "Exibido no Slide 08" : "Oculto na proposta"}
                 >
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={draft.orcamento.valorTotal ?? ""}
-                    placeholder="Ex.: 28500.00"
-                    onChange={(e) => {
-                      const raw = Number(e.target.value);
-                      patchOrcamento({ valorTotal: Number.isFinite(raw) && raw > 0 ? raw : null });
-                    }}
+                  <MoneyInput
+                    value={draft.orcamento.valorTotal}
+                    placeholder="Ex.: 28.500,00"
+                    onInvalidChange={setInvalidPrice}
+                    onValueChange={valorTotal => patchOrcamento({ valorTotal })}
                   />
                 </Field>
                 <Field label="Exibição de Valores">
@@ -1197,10 +1208,10 @@ function PropostasInner() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <Button variant="outline" onClick={() => setStep(1)}>
+            <Button variant="outline" onClick={() => { setInvalidPrice(false); setStep(1); }}>
               <ArrowLeft size={14} /> Voltar aos clientes
             </Button>
-            <Button variant="primary" size="lg" onClick={() => setStep(3)}>
+            <Button variant="primary" size="lg" disabled={invalidPrice} onClick={() => setStep(3)}>
               Avançar para Apresentação Oficial Pronta (9 Slides) <ArrowRight size={15} />
             </Button>
           </div>
@@ -1255,10 +1266,20 @@ function PropostasInner() {
                       ? `Baixar PDF executivo + ERP (${totalPdfPages} págs.)`
                       : "Baixar PDF executivo (9 slides)"}
                 </Button>
+                {already && deal && !attachedErp && (
+                  <Button variant="outline" size="sm" onClick={() => {
+                    manualAttempt.current = null;
+                    setNewVersion(deal.id);
+                    setStep(2);
+                  }}>Nova versão manual</Button>
+                )}
+                {!attachedErp && !already && !draft.orcamento.valorTotal && (
+                  <span className="text-xs text-muted">Sem valor. Só o histórico de envio será gravado.</span>
+                )}
                 <Button
                   variant={already ? "success" : "outline"}
                   size="sm"
-                  disabled={!deal || already || savingQuote || readingErp}
+                  disabled={!deal || already || invalidPrice || savingQuote || readingErp}
                   onClick={() => void saveAndMarkSent()}
                 >
                   <Check size={14} />{" "}

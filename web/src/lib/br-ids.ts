@@ -123,6 +123,7 @@ export function storedWhatsAppAssumindoNove(value?: string | null): string | und
 }
 
 export function digitsQueryMatch(query: string, ...values: (string | undefined | null)[]): boolean {
+  if (!/^[+()\d.\s/-]+$/.test(query)) return false;
   const q = onlyDigits(query);
   if (q.length < 3) return false;
   return values.some((value) => onlyDigits(value).includes(q));

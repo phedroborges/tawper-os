@@ -54,7 +54,7 @@ type SortKey = "concluidas" | "noPrazo" | "atrasadas" | "atrasoMedio" | "registr
 
 const COLUNAS: { key: SortKey; label: string; hint: string }[] = [
   { key: "concluidas", label: "Concluídas", hint: "Atividades concluídas no período" },
-  { key: "noPrazo", label: "No prazo", hint: "% das concluídas que saíram até a data marcada" },
+  { key: "noPrazo", label: "No prazo entre concluídas", hint: "% das concluídas que saíram até a data marcada" },
   { key: "atrasadas", label: "Atrasadas agora", hint: "Tarefas vencidas hoje: 1 a 3 dias, 4 a 7 e mais de 7" },
   { key: "atrasoMedio", label: "Atraso médio", hint: "Média de dias de atraso das concluídas fora do prazo" },
   { key: "registros", label: "Anotações", hint: "Interações de autoria da pessoa, inclusive cobranças. A meta tem outra regra." },

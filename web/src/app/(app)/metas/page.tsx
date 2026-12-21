@@ -448,8 +448,9 @@ export default function MetasPage() {
             ))}
           </Select>
         ) : undefined,
-      render: () =>
-        metaAnualFoco <= 0 ? (
+      render: () => (
+        <div className="space-y-3">
+          {metaAnualFoco <= 0 ? (
           <div className="py-4 text-[13px] text-muted">{foco.short} não tem meta de venda definida.</div>
         ) : (
           <div className="space-y-3">
@@ -508,7 +509,18 @@ export default function MetasPage() {
               })}
             </div>
 
-            <div className="rounded-[6px] border border-line bg-soft/40 px-3 py-2.5">
+            {faltaMes > 0 && (
+              <div className="border-t border-line/70 pt-2.5 text-[12.5px]">
+                <div className="mb-1.5 font-semibold text-ink">Caminho até a meta</div>
+                <p className="text-muted">
+                  Faltam <b className="text-ink">{money(faltaMes)}</b>: cerca de <b className="text-ink">{path.vendas} vendas</b> (ticket médio {money(path.ticketMedio)}) e{" "}
+                  <b className="text-ink">{path.orcamentos} orçamentos</b> (já fez {vendasMes}).
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+          <div className="rounded-[6px] border border-line bg-soft/40 px-3 py-2.5">
               <div className="flex items-center justify-between gap-2 text-[12px]">
                 <span className="font-semibold text-ink">Meta de registros (mês)</span>
                 <span className="tabular-nums text-ink">
@@ -520,25 +532,15 @@ export default function MetasPage() {
                 <span>Esperado até hoje: <b className="text-ink">{focoRecPace.expectedToday}</b></span>
                 {focoRecPace.missing > 0 ? (
                   <span className={cn(focoRecPace.status === "atrasado" ? "font-medium text-brand" : "text-ink")}>
-                    Exigido agora: <b>{focoRecPace.neededPerWorkday}/dia útil</b>
+                    {focoRecPace.remainingWorkdays ? <b>Exigido agora {focoRecPace.neededPerWorkday}/dia útil</b> : "Sem dias úteis restantes"}
                   </span>
                 ) : (
                   <span className="font-medium text-ok">Meta cumprida!</span>
                 )}
               </div>
             </div>
-
-            {faltaMes > 0 && (
-              <div className="border-t border-line/70 pt-2.5 text-[12.5px]">
-                <div className="mb-1.5 font-semibold text-ink">Caminho até a meta</div>
-                <p className="text-muted">
-                  Faltam <b className="text-ink">{money(faltaMes)}</b>: cerca de <b className="text-ink">{path.vendas} vendas</b> (ticket médio {money(path.ticketMedio)}) e{" "}
-                  <b className="text-ink">{path.orcamentos} orçamentos</b> (já fez {vendasMes}).
-                </p>
-              </div>
-            )}
-          </div>
-        ),
+        </div>
+      ),
     },
     {
       id: "metas-atividade",
@@ -599,7 +601,7 @@ export default function MetasPage() {
               </span>
               <span className="text-muted">
                 Esperado hoje: <b className="text-ink">{teamRegPace.expectedToday}</b> · Restam{" "}
-                <b className="text-ink">{teamRegPace.remainingWorkdays}d úteis</b> ({teamRegPace.neededPerWorkday}/dia útil)
+                <b className="text-ink">{teamRegPace.remainingWorkdays}d úteis</b> {teamRegPace.remainingWorkdays > 0 && `(${teamRegPace.neededPerWorkday}/dia útil)`}
               </span>
             </div>
             <Progress value={Math.min(100, teamRegPace.pct)} tone={teamRegPace.status === "atrasado" ? "amber" : "green"} className="mt-2 h-2" />
@@ -642,7 +644,7 @@ export default function MetasPage() {
                         <span>Ritmo base: <b className="text-ink">{pace.basePerWorkday}/dia útil</b></span>
                         {pace.missing > 0 ? (
                           <span className={cn("font-medium", overloaded ? "text-brand" : "text-ink")}>
-                            Regressão p/ fechar: <b>{pace.neededPerWorkday}/dia útil</b> ({pace.remainingWorkdays}d úteis)
+                            {pace.remainingWorkdays ? <b>{pace.neededPerWorkday}/dia útil ({pace.remainingWorkdays} dias úteis)</b> : "Sem dias úteis restantes"}
                           </span>
                         ) : (
                           <span className="font-medium text-ok">Meta de registros cumprida</span>

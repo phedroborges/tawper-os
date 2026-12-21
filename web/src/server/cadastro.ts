@@ -26,6 +26,7 @@ export async function readRegistration(companyId: string) {
   const cad = cadastroOf({
     cnpj: c.cnpj, cpf: c.cpf, cidade: c.city, uf: c.state, ramo: c.industry,
     compra: c.purchase_status, geoPrecisao: c.geo_precision,
+    longitude: c.longitude != null ? Number(c.longitude) : null,
     latitude: c.latitude != null ? Number(c.latitude) : null,
     potencialMensal: c.monthly_potential != null ? Number(c.monthly_potential) : null,
     rotaIds: members.data.map(m => m.route_id).filter(id => validRoutes.has(id)),

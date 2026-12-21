@@ -2,6 +2,7 @@ import "server-only";
 
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import type { KitComponent, Modalidade, Quote, QuoteStatus } from "@/lib/types";
+import { validAmount } from "@/lib/money-input";
 import { checkBudgetPdf } from "./proposal-check";
 import { quoteTotals } from "@/lib/utils";
 import { ensureOperators, resolveOwner } from "@/server/persist";
@@ -129,8 +130,8 @@ export async function attachQuoteRecord(input: QuoteAttachment, actorId?: string
   const numero = input.numeroExterno.trim();
   if (numero.length > 40) throw new Error("Use até 40 caracteres para o número do orçamento.");
   if (!numero) throw new Error("Informe o número do orçamento.");
-  const valor = Math.round(Number(input.valor) * 100) / 100;
-  if (!Number.isFinite(valor) || valor <= 0) throw new Error("Informe o valor total do orçamento.");
+  const valor = input.valor;
+  if (!validAmount(valor) || valor <= 0) throw new Error("Informe o valor total do orçamento.");
   const validade = Math.max(1, Math.round(Number(input.validadeDias) || 15));
   const bytes = input.file.bytes;
   if (!bytes.length) throw new Error("Anexe o PDF do orçamento.");
