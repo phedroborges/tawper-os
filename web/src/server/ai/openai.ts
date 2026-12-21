@@ -20,6 +20,10 @@ function positive(value: unknown, fallback: number, ceiling: number) {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? Math.min(Math.floor(parsed), ceiling) : fallback;
 }
+/** Tamanho máximo do pedido à IA (caracteres do JSON das mensagens); acima disso ela não é chamada. */
+export function maxInputChars() {
+  return positive(process.env.AI_MAX_INPUT_CHARS, 160_000, 500_000);
+}
 export function candidates(task: AITask) {
   const result: { provider: string; model: string; key: string; url: string }[] = [];
   if (process.env.AI_GATEWAY_API_KEY) {
@@ -44,7 +48,7 @@ export async function askJSON<T>(opts: JSONRequest): Promise<T | null> {
   const agent = AGENTS[TASK_AGENTS[task]];
   const trace = { correlationId: crypto.randomUUID(), agentKey: agent.key, promptVersion: agent.promptVersion, task };
   const messages = [{ role: "system", content: opts.system }, ...(opts.history ?? []).slice(-6), { role: "user", content: opts.user }];
-  const maxChars = positive(process.env.AI_MAX_INPUT_CHARS, 160_000, 500_000);
+  const maxChars = maxInputChars();
   if (JSON.stringify(messages).length > maxChars) {
     console.warn("[ia] fallback", { ...trace, reason: "input_limit" });
     return null;

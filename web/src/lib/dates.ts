@@ -1,3 +1,5 @@
+import { toBusinessDay } from "@/lib/route-schedule";
+
 const DAY = 86_400_000;
 
 export function startOfDay(d: Date) {
@@ -15,6 +17,16 @@ export function addDays(d: Date, n: number) {
 /** Data relativa a hoje, com hora fixa — usada pelo seed para manter a demo sempre "atual". */
 export function rel(days: number, hour = 9, minute = 0, base = new Date()) {
   const x = addDays(startOfDay(base), days);
+  x.setHours(hour, minute, 0, 0);
+  return x.toISOString();
+}
+
+/**
+ * Prazo de tarefa: soma os dias e, se cair em sábado, domingo ou feriado nacional fixo,
+ * passa para o próximo dia útil (antes a tarefa podia vencer num domingo).
+ */
+export function relUtil(days: number, hour = 9, minute = 0, base = new Date()) {
+  const x = toBusinessDay(addDays(startOfDay(base), days));
   x.setHours(hour, minute, 0, 0);
   return x.toISOString();
 }

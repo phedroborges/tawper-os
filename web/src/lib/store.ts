@@ -8,7 +8,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { FIELD_LABELS, FUNNELS, getStage, stageIndex } from "./constants";
 import { stageKeyToUi } from "./crm-map";
-import { fmtDateShort, rel } from "./dates";
+import { fmtDateShort, rel, relUtil } from "./dates";
 import { missingCriteria } from "./selectors";
 import { buildSeed, DATA_VERSION } from "./seed";
 import type {
@@ -119,7 +119,8 @@ interface Actions {
   /** Efeitos locais depois que o servidor confirmou o envio: valor do negócio, follow-up e histórico. */
   afterQuoteSent: (q: Quote) => void;
 
-  sendCobranca: (input: { companyId: string; toUserId: string; texto: string }) => void;
+  /** Grava a cobrança no banco (histórico do cliente + sino do vendedor) e só volta depois da resposta. */
+  sendCobranca: (input: { companyId: string; toUserId: string; texto: string }) => Promise<void>;
   markNotificationsRead: (userId: string) => void;
   /** Monta um RoutePlan (fluxo 7.8). Com `confirm: true`, já cria as visitas. */
   planRoute: (input: {
@@ -488,6 +489,7 @@ export const useStore = create<AppState>()(
             strategies: snapshot.strategies ?? s.strategies,
             strategyHistory: snapshot.strategyHistory ?? s.strategyHistory,
             users: snapshot.users?.length ? snapshot.users : s.users,
+            notifications: snapshot.notifications ?? s.notifications,
           }));
         },
         saveConfig: async (key, value, revision = get().config.revisions?.[key] ?? null) => {
@@ -779,12 +781,11 @@ export const useStore = create<AppState>()(
             const nextNext = stages[idx + 2];
             const nextIdx = stageIndex(deal.funnel, next.id);
             const willContinue = nextAlsoDone && Boolean(nextNext) && !nextNext.terminal && (untilIdx < 0 || nextIdx < untilIdx);
-            const t = willContinue && s.activities.some(a => a.companyId === company.id && a.status === "pendente") ? undefined : next.tarefas[0];
+            // Todas as tarefas configuradas para a etapa, como no diálogo de mudança (antes só a primeira).
+            const ts = willContinue && s.activities.some(a => a.companyId === company.id && a.status === "pendente") ? [] : next.tarefas;
             await get().moveDeal(dealId, next.id, {
               origem: opts.origem,
-              tarefas: t
-                ? [{ companyId: company.id, dealId, titulo: t.titulo, tipo: t.tipo, dueAt: rel(t.prazoDias, 10), ownerId: deal.ownerId, origem: "regra" }]
-                : [],
+              tarefas: ts.map((t) => ({ companyId: company.id, dealId, titulo: t.titulo, tipo: t.tipo, dueAt: relUtil(t.prazoDias, 10), ownerId: deal.ownerId, origem: "regra" as const })),
             });
             hops += 1;
           }
@@ -928,7 +929,7 @@ export const useStore = create<AppState>()(
             if (opts.criarAcoes) {
               const company = get().companies.find((c) => c.id === sg.companyId);
               d.acoes.forEach((a, i) =>
-                get().addActivity({ companyId: sg.companyId, tipo: a.tipo, titulo: a.titulo, dueAt: rel(a.prazoDias, 9 + i), prioridade: i === 0 ? "Alta" : "Média", origem: "ia", ownerId: company?.ownerId }),
+                get().addActivity({ companyId: sg.companyId, tipo: a.tipo, titulo: a.titulo, dueAt: relUtil(a.prazoDias, 9 + i), prioridade: i === 0 ? "Alta" : "Média", origem: "ia", ownerId: company?.ownerId }),
               );
             }
           }
@@ -948,7 +949,7 @@ export const useStore = create<AppState>()(
           const via = q.enviadoPara?.via === "manual" ? "fora do sistema" : "pelo WhatsApp";
           const followId = get().addActivity({
             companyId: q.companyId, dealId: q.dealId, ownerId: company?.ownerId, tipo: "WhatsApp", titulo: `Follow-up do orçamento ${q.numero}`,
-            dueAt: rel(3, 10), prioridade: "Média", origem: "regra",
+            dueAt: relUtil(3, 10), prioridade: "Média", origem: "regra",
           });
           const follow = get().activities.find((a) => a.id === followId);
           set({
@@ -963,7 +964,12 @@ export const useStore = create<AppState>()(
         },
 
         // -------------------------------------------------------------------
-        sendCobranca: ({ companyId, toUserId, texto }) => {
+        sendCobranca: async ({ companyId, toUserId, texto }) => {
+          if (USE_SUPABASE) {
+            await postMutate({ action: "sendCobranca", companyId, toUserId, texto });
+            await refreshCrm().catch(() => undefined);
+            return;
+          }
           const s = get();
           const actor = me();
           const company = s.companies.find((c) => c.id === companyId);
@@ -980,7 +986,9 @@ export const useStore = create<AppState>()(
 
         markNotificationsRead: (userId) => {
           const s = get();
+          if (!s.notifications.some((n) => n.userId === userId && !n.lida)) return;
           set({ notifications: s.notifications.map((n) => (n.userId === userId ? { ...n, lida: true } : n)) });
+          if (USE_SUPABASE) void pushMutation({ action: "markNotificationsRead" });
         },
 
         planRoute: async (input) => {

@@ -20,7 +20,7 @@ import {
   type Data,
 } from "./selectors";
 import type { Deal, DemoData, User } from "./types";
-import { money, quoteTotals } from "./utils";
+import { money, normalize, quoteTotals } from "./utils";
 
 type SystemData = Data & Partial<Pick<DemoData, "routes" | "strategyHistory" | "notifications" | "audit">>;
 
@@ -150,7 +150,7 @@ const clip = (s: string | undefined, n: number) => (s && s.length > n ? `${s.sli
  * Gestor vê todas as contas; vendedor vê a própria carteira, com todos os registros dela.
  * Se o texto passar do limite do modelo, encurta conteúdos longos, sem apagar cadastro, negócio ou tarefa.
  */
-export function systemContext(d: SystemData, user: User, now = new Date()) {
+export function systemContext(d: SystemData, user: User, now = new Date(), pergunta?: string) {
   const manager = isManager(user);
   const companies = visibleCompanies(d, user);
   const ids = new Set(companies.map((c) => c.id));
@@ -354,7 +354,9 @@ export function systemContext(d: SystemData, user: User, now = new Date()) {
     });
   };
 
-  const budget = 100_000;
+  // O contexto vai como texto dentro do pedido à IA, com o WhatsApp e o histórico; o pedido inteiro tem de
+  // caber em AI_MAX_INPUT_CHARS (160 mil). Acima disso a IA nem é chamada. O WhatsApp usa o que sobrar.
+  const budget = CONTEXT_BUDGET;
   const pack = (ctx: ReturnType<typeof build>, cobertura: string) => ({ ...ctx, cobertura });
   let ctx = build(1200, {});
   if (JSON.stringify(ctx).length <= budget) return pack(ctx, "Base completa: cadastro, pessoas, negócios, tarefas, histórico, orçamentos, estratégias, rotas, alertas e nomes de produtos. Nada foi omitido.");
@@ -362,5 +364,97 @@ export function systemContext(d: SystemData, user: User, now = new Date()) {
   if (JSON.stringify(ctx).length <= budget) return pack(ctx, "Todos os registros estão incluídos. Textos muito longos de histórico e mensagens foram encurtados.");
   ctx = build(180, { interacoes: 800, mensagens: 40, auditoria: 200 });
   if (JSON.stringify(ctx).length <= budget) return pack(ctx, "Cadastros, negócios, tarefas e orçamentos estão completos. O histórico e as conversas mostram só o trecho mais recente.");
-  return pack(build(120, { interacoes: 300, mensagens: 15, auditoria: 0 }), "Cadastros, negócios, tarefas e orçamentos estão completos. Histórico antigo ficou de fora desta leitura.");
+  ctx = build(120, { interacoes: 300, mensagens: 15, auditoria: 0 });
+  if (JSON.stringify(ctx).length <= budget) return pack(ctx, "Cadastros, negócios, tarefas e orçamentos estão completos. Histórico antigo ficou de fora desta leitura.");
+  return fitToBudget(ctx, budget, focusCompanies(companies, pergunta), now);
+}
+
+/** Tamanho máximo do contexto (caracteres de JSON). Ver o comentário em systemContext. */
+export const CONTEXT_BUDGET = 100_000;
+
+type Row = Record<string, unknown>;
+const GENERIC_NAME = new Set(["usina", "grupo", "agricola", "bioenergia", "agroindustrial", "fornecedora", "fornecedor", "cana", "acucar", "alcool", "energia", "fazenda", "industria", "comercio", "ltda"]);
+
+/** Contas citadas pelo nome na pergunta (todas as palavras próprias do nome aparecem). No máximo 5. */
+export function focusCompanies(companies: { id: string; nome: string }[], pergunta?: string): Set<string> {
+  const q = ` ${normalize(pergunta ?? "").replace(/[^a-z0-9]+/g, " ")} `;
+  if (!q.trim()) return new Set();
+  const hits = companies.filter((c) => {
+    const toks = normalize(c.nome).replace(/[^a-z0-9]+/g, " ").split(" ").filter((t) => t.length > 2 && !GENERIC_NAME.has(t) && !["sao", "santa", "santo", "dos", "das", "del"].includes(t));
+    return toks.length > 0 && toks.every((t) => q.includes(` ${t} `));
+  });
+  return new Set(hits.slice(0, 5).map((c) => c.id));
+}
+
+/**
+ * Última faixa: a base inteira não cabe. As contas citadas na pergunta vão completas; das demais vão
+ * cadastro resumido, negócio aberto, tarefas abertas mais próximas, alertas e histórico recente.
+ * Corta pela metade o que for das outras contas até caber; nunca devolve acima do limite.
+ */
+function fitToBudget(full: Row, budget: number, foco: Set<string>, now: Date): Row {
+  const mine = (r: Row) => foco.has(String(r.empresaId ?? r.id ?? ""));
+  const list = (k: string) => ((full[k] as Row[] | undefined) ?? []);
+  const focoNomes = new Set(list("empresas").filter(mine).map((e) => String(e.nome)));
+  const relevancia = (e: Row) => (e.parada ? 0 : 2) + (e.potencial === "Alto" ? 0 : 1);
+  const vence = (r: Row) => String(r.vence ?? "9999");
+  const hoje = now.toISOString().slice(0, 10);
+  // Tabela (colunas + linhas) ocupa bem menos que um objeto por linha: cabe a carteira inteira.
+  const table = (rows: Row[], cols: string[]) => ({
+    colunas: cols,
+    // Colunas vazias no fim da linha ficam de fora (economiza espaço em centenas de linhas).
+    linhas: rows.map((r) => {
+      const cells = cols.map((c) => r[c] ?? null);
+      while (cells.length && cells[cells.length - 1] === null) cells.pop();
+      return cells;
+    }),
+  });
+  const curta = (v: unknown) => (typeof v === "string" ? v.replace("Aquisição · ", "Aq · ").replace("Recorrência · ", "Rec · ") : v);
+
+  let outrasEmpresas = list("empresas").filter((e) => !mine(e)).sort((a, b) => relevancia(a) - relevancia(b))
+    .map((e) => ({ ...e, local: [e.cidade, e.uf].filter(Boolean).join("/") || undefined, etapaAtual: curta(e.etapaAtual), status: e.status === "ativa" ? undefined : e.status }));
+  let outrosNegocios = list("negocios").filter((n) => !mine(n) && n.status === "aberta" && n.valor);
+  let outrasAtividades = list("atividades").filter((a) => !mine(a) && a.status === "pendente")
+    .sort((a, b) => Number(Boolean(b.atrasada)) - Number(Boolean(a.atrasada)) || vence(a).localeCompare(vence(b)));
+  let outrasInteracoes = list("interacoes").filter((i) => !mine(i)).slice(0, 60)
+    .map((i) => ({ ...i, conteudo: clip(i.conteudo as string | undefined, 120) }));
+  let alertas = list("alertas");
+  const totalEmpresas = list("empresas").length;
+  const totalAtividadesAbertas = list("atividades").filter((a) => a.status === "pendente").length;
+
+  const make = (): Row => ({
+    ...full,
+    cobertura:
+      `Base resumida para caber no limite da IA. ${foco.size ? `As contas citadas na pergunta (${[...focoNomes].join(", ")}) vêm completas em "empresas", "contatos", "negocios", "atividades", "interacoes" e "estrategias".` : "Nenhuma conta foi citada pelo nome."} ` +
+      `As demais vêm em tabelas: "outrasEmpresas" (${outrasEmpresas.length} de ${totalEmpresas - foco.size} cadastros), "outrosNegociosAbertos", "outrasTarefasAbertas" (${outrasAtividades.length} de ${totalAtividadesAbertas} tarefas abertas, atrasadas e mais próximas primeiro) e "outrasInteracoes" (as mais recentes). ` +
+      "Contatos, estratégias e histórico completo só das contas citadas: para detalhes de outra conta, peça que a pessoa cite o nome dela. Hoje: " + hoje + ".",
+    empresas: list("empresas").filter(mine),
+    contatos: list("contatos").filter((c) => focoNomes.has(String(c.empresa))),
+    negocios: list("negocios").filter(mine),
+    atividades: list("atividades").filter(mine),
+    interacoes: list("interacoes").filter(mine),
+    estrategias: list("estrategias").filter(mine),
+    sugestoesDaIa: list("sugestoesDaIa").filter(mine),
+    conversasRegistradas: list("conversasRegistradas").filter(mine),
+    outrasEmpresas: table(outrasEmpresas, ["id", "nome", "responsavel", "local", "etapaAtual", "diasNaEtapa", "potencial", "parada", "status"]),
+    outrosNegociosAbertos: table(outrosNegocios, ["empresaId", "etapa", "valor", "previsao", "diasNaEtapa", "parado"]),
+    outrasTarefasAbertas: table(outrasAtividades, ["empresaId", "titulo", "tipo", "responsavel", "vence", "atrasada"]),
+    outrasInteracoes: table(outrasInteracoes, ["empresaId", "data", "canal", "autor", "titulo", "conteudo"]),
+    alertas,
+    auditoria: undefined,
+  });
+
+  let ctx = make();
+  // Corta pela metade o que é das outras contas, do menos ao mais importante, até caber.
+  for (let i = 0; i < 40 && JSON.stringify(ctx).length > budget; i++) {
+    if (outrasInteracoes.length > 10) outrasInteracoes = outrasInteracoes.slice(0, Math.floor(outrasInteracoes.length / 2));
+    else if (outrasAtividades.length > 40) outrasAtividades = outrasAtividades.slice(0, Math.floor(outrasAtividades.length / 2));
+    else if (alertas.length > 30) alertas = alertas.slice(0, Math.floor(alertas.length / 2));
+    else if (outrosNegocios.length > 40) outrosNegocios = outrosNegocios.slice(0, Math.floor(outrosNegocios.length / 2));
+    else if (outrasEmpresas.length > 20) outrasEmpresas = outrasEmpresas.slice(0, Math.floor(outrasEmpresas.length / 2));
+    else { outrasInteracoes = []; outrasAtividades = outrasAtividades.slice(0, 10); alertas = alertas.slice(0, 10); outrosNegocios = []; outrasEmpresas = outrasEmpresas.slice(0, 10); }
+    ctx = make();
+  }
+  // Conta citada com histórico enorme: resume essa também.
+  if (foco.size && JSON.stringify(ctx).length > budget) return fitToBudget(full, budget, new Set(), now);
+  return ctx;
 }

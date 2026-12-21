@@ -6,7 +6,7 @@ import postgres from "postgres";
 import { verifyStep, createStepTasks } from "./stage-policy";
 import { stageKeyToDb } from "@/lib/crm-map";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
-import { storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
+import { isValidEmail, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import { operatorAccounts } from "@/server/auth/operators";
 import { setCompanyRoutes } from "@/server/sales-routes";
 import type { Activity, ActivityType, Company, Contact, Deal, Papel, Prensa, Prioridade, Urgencia } from "@/lib/types";
@@ -167,7 +167,7 @@ export async function registerCompany(input: {
         role: ROLE_TO_DB[c.papel] ?? "other",
         influence: c.influencia ?? 2,
         whatsapp_e164: whatsapp(c.whatsapp),
-        email: c.email || null,
+        email: contactEmail(c.email),
         preferred_channel: CHANNEL_TO_DB[c.canal] ?? "whatsapp",
         contact_allowed: c.autorizaContato,
         is_active: c.ativo,
@@ -364,6 +364,14 @@ async function relocateIfNeeded(id: string, patch: Partial<Company>) {
 
 const GEO_TO_DB: Record<NonNullable<Company["geoPrecisao"]>, string> = { manual: "manual", endereco: "address", nome: "place", cidade: "city" };
 
+/** E-mail do contato: vazio vira null; formato inválido é recusado antes de gravar. */
+function contactEmail(raw?: string | null): string | null {
+  const email = raw?.trim();
+  if (!email) return null;
+  if (!isValidEmail(email)) throw new Error("E-mail do contato inválido. Use o formato nome@empresa.com.br.");
+  return email;
+}
+
 export async function addContactRecord(contact: Omit<Contact, "id">, actorId?: string) {
   if (!isUuid(contact.companyId)) return null;
   const sb = getSupabaseAdmin();
@@ -378,7 +386,7 @@ export async function addContactRecord(contact: Omit<Contact, "id">, actorId?: s
       role: ROLE_TO_DB[contact.papel as Papel] ?? "other",
       influence: contact.influencia ?? 2,
       whatsapp_e164: whatsapp(contact.whatsapp),
-      email: contact.email || null,
+      email: contactEmail(contact.email),
       preferred_channel: CHANNEL_TO_DB[contact.canal] ?? "whatsapp",
       contact_allowed: contact.autorizaContato,
       relationship_owner_id: actorId ? await resolveOwner(actorId, actors) : null,
@@ -523,6 +531,7 @@ export async function deleteCompanyRecord(id: string, actorId: string, reason: s
     await sql.begin(async (tx) => {
       await tx`select set_config('app.admin_correction', 'on', true)`;
       await tx`select set_config('app.actor_type', 'user', true)`;
+      await tx`select set_config('app.actor_id', ${profileId}, true)`;
       const deleted = await tx`
         delete from public.companies
         where id = ${id} and organization_id = ${TAWPER_ORG_ID}

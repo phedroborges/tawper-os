@@ -10,7 +10,7 @@ import { Badge, Button, Field, Input, Select, Textarea } from "@/components/ui/p
 import { inferStage, parseQuickNote } from "@/lib/ai";
 import { companyContext } from "@/lib/ai-context";
 import { ACTIVITY_TYPES, getStage, stageIndex } from "@/lib/constants";
-import { addDays, fmtDue, fromInputDate, rel, toInputDate } from "@/lib/dates";
+import { fmtDue, fromInputDate, relUtil, toInputDate } from "@/lib/dates";
 import { openDealOf, stageOf } from "@/lib/selectors";
 import { useStore, type ActivityDraft } from "@/lib/store";
 import { useAction } from "@/lib/use-action";
@@ -19,6 +19,13 @@ import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import { aiNextStep } from "@/server/ai/actions";
 
+const TITULO_POR_TIPO: Partial<Record<ActivityType, string>> = {
+  Ligação: "Ligar para o cliente",
+  WhatsApp: "Falar com o cliente pelo WhatsApp",
+  "E-mail": "Enviar e-mail ao cliente",
+  Visita: "Visitar o cliente",
+  Reunião: "Reunião com o cliente",
+};
 const RESULT_CHIPS = ["Contato realizado", "Sem resposta — tentar novamente", "Cliente pediu retorno", "Material enviado", "Visita realizada"];
 
 type After = "next" | "none" | "standby" | "win" | "lose";
@@ -37,9 +44,11 @@ export function CompleteActivityModal({ activityId }: { activityId: string }) {
   const action = useAction();
   const [resultado, setResultado] = useState("");
   const [after, setAfter] = useState<After>("next");
-  const [titulo, setTitulo] = useState(suggested?.titulo ?? "Follow-up com o cliente");
-  const [tipo, setTipo] = useState<ActivityType>(rule.proximoTipo ?? suggested?.tipo ?? "WhatsApp");
-  const [due, setDue] = useState(toInputDate(rel(rule.proximoPrazoDias ?? suggested?.prazoDias ?? 3)));
+  const tipoInicial: ActivityType = rule.proximoTipo ?? suggested?.tipo ?? "WhatsApp";
+  // O título da etapa só vale se o tipo bater; senão o título acompanha o tipo pedido pela regra da atividade.
+  const [titulo, setTitulo] = useState(suggested && suggested.tipo === tipoInicial ? suggested.titulo : (TITULO_POR_TIPO[tipoInicial] ?? "Follow-up com o cliente"));
+  const [tipo, setTipo] = useState<ActivityType>(tipoInicial);
+  const [due, setDue] = useState(toInputDate(relUtil(rule.proximoPrazoDias ?? suggested?.prazoDias ?? 3)));
   const [prio, setPrio] = useState<Prioridade>("Média");
   const [fromAI, setFromAI] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
@@ -198,7 +207,7 @@ export function NewActivityModal({ companyId, preset }: { companyId: string; pre
   const sug = deal ? stageOf(deal).tarefas[0] : undefined;
   const [titulo, setTitulo] = useState(preset?.titulo ?? sug?.titulo ?? "");
   const [tipo, setTipo] = useState<ActivityType>(preset?.tipo ?? sug?.tipo ?? "Ligação");
-  const [due, setDue] = useState(toInputDate(preset?.dueAt ?? rel(sug?.prazoDias ?? 2)));
+  const [due, setDue] = useState(toInputDate(preset?.dueAt ?? relUtil(sug?.prazoDias ?? 2)));
   const [prio, setPrio] = useState<Prioridade>(preset?.prioridade ?? "Média");
   const [owner, setOwner] = useState(company?.ownerId ?? "");
   const [descricao, setDescricao] = useState(preset?.descricao ?? "");
@@ -274,7 +283,7 @@ export function RescheduleModal({ activityId }: { activityId: string }) {
   const s = useStore();
   const { close, toast } = useUI();
   const a = s.activities.find((x) => x.id === activityId);
-  const [due, setDue] = useState(toInputDate(addDays(new Date(), 2).toISOString()));
+  const [due, setDue] = useState(toInputDate(relUtil(2)));
   const [motivo, setMotivo] = useState("");
   const action = useAction();
   if (!a) return null;
@@ -307,7 +316,7 @@ export function RescheduleModal({ activityId }: { activityId: string }) {
       <div className="space-y-3">
         <div className="flex flex-wrap gap-1.5">
           {[1, 2, 3, 7].map((n) => (
-            <Button key={n} size="xs" variant="outline" onClick={() => setDue(toInputDate(addDays(new Date(), n).toISOString()))}>
+            <Button key={n} size="xs" variant="outline" onClick={() => setDue(toInputDate(relUtil(n)))}>
               +{n} {n === 1 ? "dia" : "dias"}
             </Button>
           ))}

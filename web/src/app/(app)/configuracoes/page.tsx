@@ -31,6 +31,9 @@ export default function MinhaContaPage() {
     cor: user.color,
   });
   const [p, setP] = useState({ atual: "", nova: "", repete: "" });
+  // Foto, cor ou dados mudados e ainda não gravados: avisa antes que a pessoa saia achando que salvou.
+  const mudou =
+    f.nome !== user.name || f.curto !== user.short || f.cargo !== user.title || f.whatsapp !== formatWhatsApp(user.phone) || (f.avatarUrl ?? null) !== (user.avatarUrl ?? null) || f.cor !== user.color;
   const senhaOk = p.atual.length > 0 && p.nova.length >= 8 && p.nova === p.repete && p.nova !== p.atual;
 
   const savePerfil = () =>
@@ -107,7 +110,11 @@ export default function MinhaContaPage() {
         </div>
 
         <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-3">
-          {perfil.error && <span className="mr-auto text-[12.5px] font-medium text-brand">{perfil.error}</span>}
+          {perfil.error ? (
+            <span className="mr-auto text-[12.5px] font-medium text-brand">{perfil.error}</span>
+          ) : (
+            mudou && <span className="mr-auto text-[12.5px] text-muted">Alterações ainda não salvas.</span>
+          )}
           <Button variant="primary" size="sm" onClick={savePerfil} disabled={!f.nome.trim() || perfil.busy}>
             <Save size={14} /> {perfil.busy ? "Salvando…" : "Salvar perfil"}
           </Button>
@@ -129,7 +136,7 @@ export default function MinhaContaPage() {
         </div>
         <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-3">
           <span className="mr-auto text-[12.5px] font-medium text-brand">
-            {senha.error ?? (p.repete && p.nova !== p.repete ? "As duas senhas novas estão diferentes." : p.nova && p.nova === p.atual ? "A senha nova precisa ser diferente da atual." : "")}
+            {senha.error || (p.repete && p.nova !== p.repete ? "As duas senhas novas estão diferentes." : p.nova && p.nova === p.atual ? "A senha nova precisa ser diferente da atual." : "")}
           </span>
           <Button variant="primary" size="sm" onClick={saveSenha} disabled={!senhaOk || senha.busy}>
             {senha.busy ? "Trocando…" : "Trocar senha"}

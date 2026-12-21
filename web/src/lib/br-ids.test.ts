@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { storedWhatsApp, storedWhatsAppAssumindoNove } from "./br-ids";
+import { isValidEmail, storedWhatsApp, storedWhatsAppAssumindoNove } from "./br-ids";
 
 describe("storedWhatsAppAssumindoNove", () => {
   it("completa o 9 do celular antigo ditado sem ele (caso real: Alagoas)", () => {
@@ -19,5 +19,17 @@ describe("storedWhatsAppAssumindoNove", () => {
   });
   it("a versão estrita não muda: segue recusando o número sem o 9", () => {
     expect(storedWhatsApp("82 9111-2222")).toBeUndefined();
+  });
+});
+
+describe("isValidEmail", () => {
+  it("aceita o e-mail comum do contato", () => {
+    expect(isValidEmail("compras@usina.com.br")).toBe(true);
+    expect(isValidEmail("  joao.silva@grupo-rio.com  ")).toBe(true);
+  });
+  it("recusa texto sem @, sem domínio ou com espaço", () => {
+    expect(isValidEmail("rogerio-sem-arroba")).toBe(false);
+    expect(isValidEmail("joao@usina")).toBe(false);
+    expect(isValidEmail("joao silva@usina.com")).toBe(false);
   });
 });

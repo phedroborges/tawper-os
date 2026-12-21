@@ -7,7 +7,7 @@ import { TypeIcon, userName } from "@/components/crm/crm";
 import { Badge, Button, Card, CardHeader, Checkbox, Field, Input, Textarea } from "@/components/ui/primitives";
 import { copilotFor } from "@/lib/ai";
 import { companyContext } from "@/lib/ai-context";
-import { fmtDate, fmtDue, fromInputDate, rel, toInputDate } from "@/lib/dates";
+import { fmtDate, fmtDue, fromInputDate, rel, relUtil, toInputDate } from "@/lib/dates";
 import { useStore } from "@/lib/store";
 import { useAction } from "@/lib/use-action";
 import type { AISuggestion, Company } from "@/lib/types";
@@ -110,7 +110,7 @@ export function CopilotCard({ company, compact }: { company: Company; compact?: 
                   <li key={a.titulo} className="flex items-center gap-2 rounded-[4px] bg-soft/60 px-2 py-1.5 text-ink">
                     <TypeIcon tipo={a.tipo} size={13} className="text-navy-3" />
                     <span className="flex-1">{a.titulo}</span>
-                    <span className="text-[11px] text-muted">{fmtDue(rel(a.prazoDias))}</span>
+                    <span className="text-[11px] text-muted">{fmtDue(relUtil(a.prazoDias))}</span>
                   </li>
                 ))}
               </ul>

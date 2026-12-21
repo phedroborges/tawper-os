@@ -39,6 +39,8 @@ interface TvModeOverlayProps {
   now: Date;
   monthSold: number;
   monthGoal: number;
+  /** Meta definida que ainda não começou (ex.: "janeiro de 2027"). */
+  goalStartsIn?: string | null;
   monthElapsedPct: number;
   metrics: Record<string, Metric>;
   sellers: (SellerDetail & { whatsapp: number })[];
@@ -106,6 +108,7 @@ export function TvModeOverlay({
   now,
   monthSold,
   monthGoal,
+  goalStartsIn,
   monthElapsedPct,
   metrics,
   sellers,
@@ -311,7 +314,7 @@ export function TvModeOverlay({
                 </div>
               </div>
             ) : (
-              <div className="mt-3 text-[14px] text-muted">Meta mensal não configurada.</div>
+              <div className="mt-3 text-[14px] text-muted">{goalStartsIn ? `A meta começa em ${goalStartsIn}.` : "Meta mensal não configurada."}</div>
             )}
           </Card>
 

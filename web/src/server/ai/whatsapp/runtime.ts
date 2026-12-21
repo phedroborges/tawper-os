@@ -155,7 +155,7 @@ async function answerJob(job: WhatsAppAgentJob) {
       question: pergunta,
       history: history.slice(-6),
       actorId: resolved.user.id,
-      sistema: systemContext(data, resolved.user),
+      sistema: systemContext(data, resolved.user, undefined, pergunta),
       fallback: pergunta === question ? fallback : assistantAnswer(data, resolved.user, pergunta),
       allowedCompanyIds,
       escopo,

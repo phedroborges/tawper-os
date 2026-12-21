@@ -23,3 +23,14 @@ describe("data sem horário (planned_date)", () => {
     expect(weekdayName("2026-12-22")).toBe(weekdayName(new Date(2026, 11, 22, 12).toISOString()));
   });
 });
+
+describe("prazo de tarefa em dia útil", () => {
+  it("passa sábado, domingo e feriado fixo para o próximo dia útil", async () => {
+    const { relUtil } = await import("./dates");
+    const domingo = new Date(2026, 11, 20, 15); // domingo 20/12/2026
+    expect(new Date(relUtil(7, 9, 0, domingo)).getDate()).toBe(28); // 27/12 é domingo → segunda 28
+    expect(new Date(relUtil(1, 9, 0, domingo)).getDate()).toBe(21); // segunda já é útil
+    expect(new Date(relUtil(5, 9, 0, domingo)).getDate()).toBe(28); // 25/12 feriado, 26 sábado → 28
+    expect(new Date(relUtil(0, 9, 0, domingo)).getDay()).toBe(1); // hoje domingo → segunda
+  });
+});

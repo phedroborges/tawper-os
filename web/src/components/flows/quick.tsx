@@ -68,6 +68,8 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
   );
   const company = s.companies.find((c) => c.id === companyId);
   const deal = company ? openDealOf(s, company.id) : undefined;
+  // Etapa que a janela de mudança vai abrir (a seguinte à atual).
+  const proximaEtapa = deal ? FUNNELS[deal.funnel].stages[stageIndex(deal.funnel, deal.stageId) + 1] : undefined;
 
   const seq = useRef(0);
   const invalidatePreview = () => {
@@ -454,11 +456,16 @@ export function QuickRegisterModal({ companyId: initialCompany, text: initialTex
                         "Registrar a venda como ganha"
                       ) : (
                         <span className="inline-flex items-center gap-1.5">
-                          Avançar para <span className="font-medium">{p.etapaSugerida.nome}</span> <ArrowRight size={12} className="text-muted" />
+                          Avançar para <span className="font-medium">{proximaEtapa?.nome ?? p.etapaSugerida.nome}</span> <ArrowRight size={12} className="text-muted" />
                         </span>
                       )
                     }
-                    sub={p.etapaSugerida.motivo}
+                    sub={
+                      // O funil anda uma etapa por vez: se a IA indicou uma etapa mais à frente, diz qual abre agora.
+                      proximaEtapa && proximaEtapa.id !== p.etapaSugerida.stageId && !p.sugereGanho
+                        ? `${p.etapaSugerida.motivo} A IA indicou ${p.etapaSugerida.nome}; o funil anda uma etapa por vez.`
+                        : p.etapaSugerida.motivo
+                    }
                   />
                 )}
                 {Object.keys(p.dadosExtraidos).length > 0 && (

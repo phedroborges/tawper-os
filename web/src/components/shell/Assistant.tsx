@@ -59,7 +59,7 @@ export function AssistantPanel() {
           question: q,
           history,
           actorId: user.id,
-          sistema: systemContext(state, user),
+          sistema: systemContext(state, user, undefined, q),
           fallback,
           allowedCompanyIds,
           escopo: {

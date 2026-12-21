@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { readCrmBootstrap } from "@/server/crm";
 import { scopeBootstrapForUser } from "@/server/crm-scope";
+import { readNotifications } from "@/server/nudges";
 import { ensureLiveWebhook, getStevoStatusCached } from "@/server/integrations/stevo-proof/client";
 import { proofEnabled, stevoConfigured } from "@/server/integrations/stevo-proof/config";
 
@@ -22,7 +23,10 @@ export async function GET(request: Request) {
     // Quem está logado vem do cookie: a tela adota este usuário ao recarregar (o estado da tela fica só na memória).
     // O vendedor recebe só a carteira dele (e as empresas das rotas dele); gestor e admin recebem tudo.
     const scoped = scopeBootstrapForUser(body, session);
-    const json = JSON.stringify({ ...scoped, sessionUserId: session.userId });
+    // O sino é de cada pessoa: as notificações vêm do banco junto com a carteira.
+    const notifications = await readNotifications(session.userId).catch(() => []);
+    const withBell = scoped.snapshot ? { ...scoped, snapshot: { ...scoped.snapshot, notifications } } : scoped;
+    const json = JSON.stringify({ ...withBell, sessionUserId: session.userId });
     const etag = `"${createHash("sha1").update(json).digest("base64url")}"`;
     const headers: Record<string, string> = {
       "Content-Type": "application/json; charset=utf-8",

@@ -24,6 +24,9 @@ it("valida o tipo e o prazo de tarefas, requisitos adicionais e etapas reais", (
   for (const v of [{limiteDias:0},{removidos:["sem-id"]},{extras:[{}]},{tarefas:[{...task,titulo:" "}]}]) {
     expect(validateConfig("stageRules",{[id]:v})).toBeTruthy();
   }
+  // A mensagem diz a etapa e a tarefa com problema.
+  expect(validateConfig("stageRules",{[id]:{tarefas:[task,{...task,titulo:" "}]}})).toBe(`${stage.nome}, tarefa 2: dê um título à tarefa.`);
+  expect(validateConfig("stageRules",{[id]:{tarefas:[{...task,prazoDias:91}]}})).toBe(`${stage.nome}, tarefa 1 ("Visitar"): o prazo vai de 0 a 90 dias.`);
   const rule = { exigeResultado:false,exigeProximo:true,proximoPrazoDias:90 };
   expect(validateConfig("activityRules",{Visita:rule})).toBeNull();
   expect(validateConfig("activityRules",{Visita:{...rule,proximoPrazoDias:91}})).toBeTruthy();

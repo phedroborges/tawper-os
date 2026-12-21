@@ -6,6 +6,7 @@ import { jsonAuthError, withSession } from "@/server/auth/http";
 import { invalidateCrmReadCache } from "@/server/crm";
 import { addActivityRecord, addContactRecord, deleteCompanyRecord, moveDealRecord, registerCompany, updateCompanyRecord } from "@/server/persist";
 import { syncRegistrationTask } from "@/server/cadastro";
+import { markNotificationsRead, sendNudge } from "@/server/nudges";
 import { previousRouteCompanies, deleteSalesRoute, saveSalesRoute } from "@/server/sales-routes";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +36,17 @@ export async function POST(request: Request) {
         if (body.contact?.companyId) await syncRegistrationTask(body.contact.companyId);
         response = NextResponse.json({ id });
         break;
+      }
+      case "sendCobranca": {
+        // Cobrança é do gestor (ou admin) para o vendedor responsável pela conta.
+        if (!session.isAdmin && session.role !== "gestor") return NextResponse.json({ error: "Só gestor ou administrador envia cobrança." }, { status: 403 });
+        const id = await sendNudge(session.userId, { companyId: body.companyId, toUserId: body.toUserId, texto: body.texto });
+        response = NextResponse.json({ id });
+        break;
+      }
+      case "markNotificationsRead": {
+        await markNotificationsRead(session.userId);
+        return NextResponse.json({ ok: true });
       }
       case "addActivity": {
         await checkCompanyWrite(session, body.action, { companyId: body.activity?.companyId, dealId: body.activity?.dealId });

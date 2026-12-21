@@ -11,7 +11,7 @@ import { PinPicker } from "@/components/maps/PinPicker";
 import { Modal } from "@/components/ui/overlay";
 import { Button, Checkbox, Field, Input, Select, Textarea } from "@/components/ui/primitives";
 import { getCurrentPosition } from "@/lib/browser-geo";
-import { formatCNPJ, formatCPF, formatWhatsApp, isValidCNPJ, isValidWhatsApp, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
+import { formatCNPJ, formatCPF, formatWhatsApp, isValidCNPJ, isValidEmail, isValidWhatsApp, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import { formatCEP, isValidCEP, lookupViaCep, normalizeCEP } from "@/lib/cep";
 import { CARGOS_SUGERIDOS, geoLabel, influenciaDoPapel, isManager, isMuriloLouis, JA_COMPRA, MARCAS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS, placeOf } from "@/lib/constants";
 import { cadastroOfCompany, currentDealOf, nextStepOf, qualityOf } from "@/lib/selectors";
@@ -38,7 +38,11 @@ export function ContactModal({ companyId, preset }: { companyId: string; preset?
       toast("WhatsApp inválido", { sub: "Use um celular brasileiro com DDD, no formato (64) 99999-9999.", tone: "warn" });
       return;
     }
-    s.addContact({ companyId, nome: f.nome, cargo: f.cargo, papel: f.papel, influencia: influenciaDoPapel(f.papel), whatsapp: storedWhatsApp(f.whatsapp), email: f.email || undefined, canal: f.whatsapp ? "WhatsApp" : "E-mail", autorizaContato: true, ativo: true });
+    if (f.email.trim() && !isValidEmail(f.email)) {
+      toast("E-mail inválido", { sub: "Use o formato nome@empresa.com.br.", tone: "warn" });
+      return;
+    }
+    s.addContact({ companyId, nome: f.nome, cargo: f.cargo, papel: f.papel, influencia: influenciaDoPapel(f.papel), whatsapp: storedWhatsApp(f.whatsapp), email: f.email.trim() || undefined, canal: f.whatsapp ? "WhatsApp" : "E-mail", autorizaContato: true, ativo: true });
     toast("Contato adicionado", { sub: `${f.nome} · ${papelRotulo(f.papel)}` });
     close();
   };
@@ -564,6 +568,7 @@ export function CobrancaModal({ companyId, texto: initial }: { companyId: string
   const owner = s.users.find((u) => u.id === company?.ownerId);
   const next = company ? nextStepOf(s, company.id) : undefined;
   const [texto, setTexto] = useState(initial ?? "");
+  const action = useAction();
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const tape = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[] } | null>(null);
@@ -609,7 +614,8 @@ export function CobrancaModal({ companyId, texto: initial }: { companyId: string
         fd.append("file", blob, "cobranca.webm");
         void aiTranscribe(fd)
           .then((res) => {
-            if (!alive.current || !res?.trim()) return;
+            if (!alive.current) return;
+            if (!res?.trim()) return void toast("Não consegui transcrever o áudio", { sub: "Escreva a cobrança ou tente gravar de novo.", tone: "warn" });
             setTexto((prev) => [prev.trim(), res.trim()].filter(Boolean).join(" "));
           })
           .catch(() => {
@@ -631,8 +637,9 @@ export function CobrancaModal({ companyId, texto: initial }: { companyId: string
     `${owner.short}, vamos rever a estratégia dessa conta na reunião de sexta.`,
     `${owner.short}, se precisar de apoio técnico nessa conta, me chama que eu vou junto.`,
   ];
-  const send = () => {
-    s.sendCobranca({ companyId, toUserId: owner.id, texto });
+  const send = async () => {
+    const ok = await action.run(() => s.sendCobranca({ companyId, toUserId: owner.id, texto: texto.trim() }));
+    if (!ok) return;
     toast(`Cobrança enviada para ${owner.short}`, { sub: "Notificação no app e registro no histórico" });
     close();
   };
@@ -656,8 +663,9 @@ export function CobrancaModal({ companyId, texto: initial }: { companyId: string
           <Button variant="ghost" onClick={close}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={send} disabled={!texto.trim() || recording || transcribing}>
-            Enviar cobrança
+          {action.error && <span className="text-[12.5px] font-medium text-brand">{action.error}</span>}
+          <Button variant="primary" onClick={() => void send()} disabled={!texto.trim() || recording || transcribing || action.busy}>
+            {action.busy ? "Enviando…" : "Enviar cobrança"}
           </Button>
         </>
       }

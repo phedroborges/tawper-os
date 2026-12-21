@@ -88,6 +88,11 @@ export function formatWhatsApp(value?: string | null): string {
   return `(${ddd}) ${rest.slice(0, 5)}-${rest.slice(5)}`;
 }
 
+/** E-mail no formato nome@dominio.ext (sem espaço). Vazio não é validado aqui. */
+export function isValidEmail(value?: string | null): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((value ?? "").trim());
+}
+
 export function isValidWhatsApp(value?: string | null): boolean {
   const stored = normalizeWhatsApp(value);
   if (stored.length !== 13 || !stored.startsWith("55")) return false;

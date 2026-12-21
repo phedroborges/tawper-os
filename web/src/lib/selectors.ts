@@ -6,7 +6,7 @@ import { businessDate, dayDiff, daysSince, dueState, fmtDateShort, inPeriod, pre
 import { cadastroOf, hasRegistrationPhone } from "./cadastro";
 import { DEFAULT_CARTEIRA, type CarteiraConfig } from "./carteira";
 import type { Activity, Company, Deal, DemoData, Interaction, Quote, SalesRoute, User } from "./types";
-import { money, quoteTotals } from "./utils";
+import { money, moneyShort, quoteTotals } from "./utils";
 
 export type Data = Pick<
   DemoData,
@@ -402,9 +402,9 @@ export function computeMetrics(d: Data, opts: { ownerId?: string; now?: Date } =
     semProximo: { key: "semProximo", label: "Sem próximo passo", value: String(idsOf("sem_proximo_passo").length), sub: "sem ação definida", companyIds: idsOf("sem_proximo_passo"), tone: idsOf("sem_proximo_passo").length ? "bad" : "good" },
     atrasadas: { key: "atrasadas", label: "Tarefas atrasadas", value: String(overdue.length), sub: `${uniq(overdue.map((a) => a.companyId)).length} contas`, companyIds: uniq(overdue.map((a) => a.companyId)), tone: overdue.length ? "bad" : "good" },
     estagnadas: { key: "estagnadas", label: "Contas estagnadas", value: String(idsOf("estagnacao").length), sub: "acima do limite", companyIds: idsOf("estagnacao"), tone: idsOf("estagnacao").length ? "warn" : "good" },
-    propostas: { key: "propostas", label: "Propostas abertas", value: String(openQuotes.length), sub: `R$ ${Math.round(openQuotes.reduce((acc, q) => acc + quoteTotals(q.itens, q.desconto).total, 0) / 1000)} mil`, companyIds: uniq(openQuotes.map((q) => q.companyId)) },
-    negociacao: { key: "negociacao", label: "Em orçamento/negociação", value: `R$ ${Math.round(sum(negotiating) / 1000)} mil`, sub: `${negotiating.length} oportunidades`, companyIds: uniq(negotiating.map((x) => x.companyId)) },
-    ganhos: { key: "ganhos", label: "Ganhos (30d)", value: String(won30.length), sub: `R$ ${Math.round(sum(won30) / 1000)} mil`, companyIds: uniq(won30.map((x) => x.companyId)), tone: "good" },
+    propostas: { key: "propostas", label: "Propostas abertas", value: String(openQuotes.length), sub: moneyShort(openQuotes.reduce((acc, q) => acc + quoteTotals(q.itens, q.desconto).total, 0)), companyIds: uniq(openQuotes.map((q) => q.companyId)) },
+    negociacao: { key: "negociacao", label: "Em orçamento/negociação", value: moneyShort(sum(negotiating)), sub: `${negotiating.length} oportunidades`, companyIds: uniq(negotiating.map((x) => x.companyId)) },
+    ganhos: { key: "ganhos", label: "Ganhos (30d)", value: String(won30.length), sub: moneyShort(sum(won30)), companyIds: uniq(won30.map((x) => x.companyId)), tone: "good" },
     perdas: { key: "perdas", label: "Perdas (30d)", value: String(lost30.length), sub: lost30[0]?.motivo?.split(" — ")[0] ?? "—", companyIds: uniq(lost30.map((x) => x.companyId)) },
     conversao: { key: "conversao", label: "Conversão 90d", value: `${won90.length + lost90.length ? Math.round((won90.length / (won90.length + lost90.length)) * 100) : 0}%`, sub: `${won90.length} ganhas / ${won90.length + lost90.length} encerradas`, companyIds: uniq([...won90, ...lost90].map((x) => x.companyId)) },
     execucao: { key: "execucao", label: "Execução (30d)", value: exec.rate === null ? "—" : `${Math.round(exec.rate * 100)}%`, sub: exec.total ? `${exec.onTime} de ${exec.total} no prazo` : "Sem tarefas vencidas", companyIds: uniq(exec.due.map(a => a.companyId)), tone: exec.rate === null ? "neutral" : exec.rate >= 0.8 ? "good" : exec.rate >= 0.6 ? "warn" : "bad" },

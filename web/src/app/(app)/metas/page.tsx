@@ -204,8 +204,11 @@ export default function MetasPage() {
   const teamRegPace = recordRegressionPace(teamRegDone, Math.max(1, teamRegGoal), range, now);
 
   const focoRecGoal = recordGoalForSeller(goals, foco.id, "mes", now);
-  const focoRecDone = sellerRecordsDone(activities, interactions, foco.id, mes);
-  const focoRecPace = recordRegressionPace(focoRecDone, focoRecGoal.meta, mes, now);
+  // Registros valem no mês corrente (como a lista de regressão), não na janela da meta de vendas:
+  // com a meta de vendas começando depois (ex.: janeiro), essa janela fica vazia e cobrava tudo num dia.
+  const mesCalendario = periodRange("mes", now);
+  const focoRecDone = sellerRecordsDone(activities, interactions, foco.id, mesCalendario);
+  const focoRecPace = recordRegressionPace(focoRecDone, focoRecGoal.meta, mesCalendario, now);
 
   const widgets: DashboardWidgetDef[] = [
     {

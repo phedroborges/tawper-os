@@ -7,7 +7,7 @@ import { canonicalWhatsApp } from "@/lib/br-ids";
 import { ACTIVITY_TYPES } from "@/lib/constants";
 import type { ActivityType, ConversationSummary } from "@/lib/types";
 import { listLiveCorpus } from "@/server/integrations/stevo-proof/live-store";
-import { aiConfigured, askJSON, type ChatTurn } from "./openai";
+import { aiConfigured, askJSON, maxInputChars, type ChatTurn } from "./openai";
 import { reconcileCopilotWithKnownContacts } from "./guards";
 import { AGENTS, planConversationAgent, planForQuestion } from "./agent-platform";
 import { executeAssistantAction as executePlannedAction, planAssistantAction } from "./action-engine";
@@ -158,7 +158,8 @@ function asAssistantBlocks(raw: unknown, fallback: AssistantBlock[] | undefined,
   return blocks.length ? blocks : fallback;
 }
 
-async function whatsappDaBase(escopo?: { gestor: boolean; telefones: string[] }) {
+async function whatsappDaBase(escopo?: { gestor: boolean; telefones: string[] }, maxChars = 45_000) {
+  if (maxChars < 2_000) return { aviso: "As mensagens de WhatsApp ficaram fora desta leitura por limite de tamanho." };
   try {
     const rows = await listLiveCorpus(4000);
     if (!rows) return { aviso: "O WhatsApp ao vivo não está disponível nesta leitura." };
@@ -172,7 +173,7 @@ async function whatsappDaBase(escopo?: { gestor: boolean; telefones: string[] })
         quem: row.direction === "in" ? row.name || "cliente" : row.author || "Tawper",
         texto: row.body.length > 500 ? `${row.body.slice(0, 500)}…` : row.body,
       });
-      if (JSON.stringify(mensagens).length > 45_000) {
+      if (JSON.stringify(mensagens).length > maxChars) {
         mensagens.pop();
         return { cobertura: `WhatsApp: as ${mensagens.length} mensagens mais recentes de ${filtradas.length}. As mais antigas ficaram de fora.`, mensagens };
       }
@@ -200,7 +201,10 @@ export async function aiAssistant(input: {
   const allowed = new Set(input.allowedCompanyIds);
   const plan = planForQuestion(input.question);
   const task = plan.agent === "strategic_copilot" ? "strategy" : "assistant";
-  const whatsapp = await whatsappDaBase(input.escopo);
+  // O pedido inteiro (instruções + base + WhatsApp + conversa) tem de caber no limite da IA:
+  // o WhatsApp usa só o espaço que sobra (o texto vai escapado dentro do JSON, daí a folga de 15%).
+  const ocupado = Math.ceil(JSON.stringify(input.sistema).length * 1.15) + JSON.stringify(input.history ?? []).length + input.question.length + 8_000;
+  const whatsapp = await whatsappDaBase(input.escopo, Math.min(45_000, Math.floor((maxInputChars() - ocupado) / 1.15)));
   const raw = await askJSON<{ texto?: unknown; itens?: unknown; blocos?: unknown }>({
     system: `${TAWPER}
 Você responde qualquer pergunta sobre a Tawper e sobre a operação comercial, usando a base completa enviada.

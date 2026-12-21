@@ -11,8 +11,8 @@ import { extractLead } from "@/lib/ai";
 import { getCurrentPosition } from "@/lib/browser-geo";
 import { aiExtractLead } from "@/server/ai/actions";
 import { ACTIVITY_TYPES, CARGOS_SUGERIDOS, influenciaDoPapel, MARCAS, ORIGENS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS } from "@/lib/constants";
-import { fmtDate, fromInputDate, rel, toInputDate } from "@/lib/dates";
-import { formatCNPJ, formatWhatsApp, isValidCNPJ, isValidWhatsApp, onlyDigits, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
+import { fmtDate, fromInputDate, relUtil, toInputDate } from "@/lib/dates";
+import { formatCNPJ, formatWhatsApp, isValidCNPJ, isValidEmail, isValidWhatsApp, onlyDigits, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import { formatCEP, isValidCEP, lookupViaCep, normalizeCEP } from "@/lib/cep";
 import { currentDealOf } from "@/lib/selectors";
 import { useCurrentUser, useStore } from "@/lib/store";
@@ -43,7 +43,7 @@ function NovaEmpresa() {
     geoPrecisao: undefined as Company["geoPrecisao"],
   });
   const [ct, setCt] = useState({ nome: fromChat.nome, cargo: "", papel: "Comprador" as Papel, whatsapp: fromChat.whatsapp ? formatWhatsApp(fromChat.whatsapp) : "", email: "" });
-  const [next, setNext] = useState({ titulo: "Qualificar: frota, prensa e fornecedor atual", tipo: "WhatsApp" as ActivityType, due: toInputDate(rel(0)), prioridade: "Alta" as Prioridade });
+  const [next, setNext] = useState({ titulo: "Qualificar: frota, prensa e fornecedor atual", tipo: "WhatsApp" as ActivityType, due: toInputDate(relUtil(0)), prioridade: "Alta" as Prioridade });
   const [decision, setDecision] = useState<{ kind: "merge"; id: string } | { kind: "new" } | null>(null);
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -123,6 +123,40 @@ function NovaEmpresa() {
   const hasCoords = typeof f.latitude === "number" && typeof f.longitude === "number";
   const hasLocation = hasCoords && f.cidade.trim() && (fromGps || isValidCEP(f.cep));
   const valid = f.nome.trim() && hasLocation && ct.nome.trim() && next.titulo.trim();
+  // Diz exatamente o que falta (antes a mensagem não citava o CEP, que também é obrigatório).
+  const faltando = [
+    !f.nome.trim() && "nome fantasia",
+    !hasLocation && (f.cidade.trim() ? "CEP válido (ou Preencher com localização atual)" : "CEP e cidade (ou Preencher com localização atual)"),
+    !ct.nome.trim() && "nome do contato",
+    !next.titulo.trim() && "próximo passo",
+  ].filter(Boolean);
+
+  // CEP geral da cidade (ex.: 15400-000, comum em usina e fazenda) não está no ViaCEP:
+  // com cidade e UF digitadas, o ponto no mapa vai pela cidade (precisão "cidade").
+  const locateByCity = async (digits: string, cidade: string, uf: string) => {
+    if (digits.length !== 8 || !cidade.trim() || uf.length !== 2) return false;
+    setCepStatus("loading");
+    setCepHint("Localizando pela cidade…");
+    try {
+      const geo = await geocodeCepOrAddress({ cep: digits, cidade: cidade.trim(), uf });
+      if (!geo.ok) {
+        setCepStatus("error");
+        setCepHint(geo.reason);
+        return false;
+      }
+      setF((x) => ({ ...x, cep: formatCEP(digits), regiao: regionForUf(uf), latitude: geo.lat, longitude: geo.lng, geoPrecisao: "cidade" }));
+      setCepStatus("ok");
+      setCepHint(`${cidade.trim()}/${uf} · CEP geral: mapa pela cidade`);
+      return true;
+    } catch {
+      setCepStatus("error");
+      setCepHint("Não foi possível localizar a cidade agora.");
+      return false;
+    }
+  };
+  const retryByCity = () => {
+    if (cepStatus === "error" && !fromGps && !hasCoords) void locateByCity(normalizeCEP(f.cep), f.cidade, f.uf);
+  };
 
   const resolveCep = async (raw: string) => {
     const digits = normalizeCEP(raw);
@@ -138,9 +172,10 @@ function NovaEmpresa() {
     try {
       const addr = await lookupViaCep(digits);
       if (!addr) {
-        setCepStatus("error");
-        setCepHint("CEP não encontrado. Confira os 8 dígitos.");
         setF((x) => ({ ...x, latitude: undefined, longitude: undefined }));
+        if (await locateByCity(digits, f.cidade, f.uf)) return;
+        setCepStatus("error");
+        setCepHint("CEP não está nos Correios. Se for o CEP geral da cidade, digite a cidade e a UF.");
         return;
       }
       const geo = await geocodeCepOrAddress({
@@ -239,6 +274,10 @@ function NovaEmpresa() {
     }
     if (ct.whatsapp.trim() && !isValidWhatsApp(ct.whatsapp)) {
       toast("WhatsApp inválido", { sub: "Use um celular brasileiro com DDD, no formato (64) 99999-9999.", tone: "warn" });
+      return;
+    }
+    if (ct.email.trim() && !isValidEmail(ct.email)) {
+      toast("E-mail inválido", { sub: "Use o formato nome@empresa.com.br.", tone: "warn" });
       return;
     }
     const company: Partial<Company> & { nome: string } = {
@@ -408,7 +447,7 @@ function NovaEmpresa() {
                 </Button>
               </div>
               <Field label="Cidade" required hint="preenchida pelo CEP" className="lg:col-span-3">
-                <Input value={f.cidade} onChange={(e) => setF({ ...f, cidade: e.target.value })} className={cn(req(f.cidade) && "border-brand")} placeholder="Ex.: Rio Verde" />
+                <Input value={f.cidade} onChange={(e) => setF({ ...f, cidade: e.target.value })} onBlur={retryByCity} className={cn(req(f.cidade) && "border-brand")} placeholder="Ex.: Rio Verde" />
               </Field>
               <Field label="UF" hint="preenchida pelo CEP" className="lg:col-span-1">
                 <Input
@@ -416,6 +455,7 @@ function NovaEmpresa() {
                   maxLength={2}
                   placeholder="SP"
                   onChange={(e) => setF({ ...f, uf: e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2) })}
+                  onBlur={retryByCity}
                 />
               </Field>
               <Field label="Região" hint="automática pela UF" className="lg:col-span-2">
@@ -595,7 +635,7 @@ function NovaEmpresa() {
               <Check size={16} /> {saving ? "Salvando no banco…" : decision?.kind === "merge" ? "Unir e salvar" : "Cadastrar empresa"}
             </Button>
             {touched && needsDecision && <p className="mt-2 text-[12px] font-semibold text-warn">Decida sobre a possível duplicidade antes de salvar.</p>}
-            {touched && !valid && <p className="mt-2 text-[12px] font-semibold text-brand">Preencha nome, cidade, contato e próximo passo.</p>}
+            {touched && !valid && <p className="mt-2 text-[12px] font-semibold text-brand">Falta preencher: {faltando.join(", ")}.</p>}
           </Card>
         </aside>
       </div>

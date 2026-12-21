@@ -1,7 +1,15 @@
 import "server-only";
 
 import { cadastroOf, hasRegistrationPhone, CADASTRO_TASK_TITLE } from "@/lib/cadastro";
+import { toBusinessDay } from "@/lib/route-schedule";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
+
+/** Daqui a `dias` dias úteis, às 10h de Brasília (o servidor roda em UTC; Brasília é UTC−3, sem horário de verão). */
+export function prazoUtilBrasilia(dias: number, agora = Date.now()) {
+  const sp = new Date(agora - 3 * 3_600_000);
+  const dia = toBusinessDay(new Date(sp.getUTCFullYear(), sp.getUTCMonth(), sp.getUTCDate() + dias));
+  return new Date(Date.UTC(dia.getFullYear(), dia.getMonth(), dia.getDate(), 13, 0)).toISOString();
+}
 
 /** Uma falha de leitura não equivale a um requisito ausente. */
 export async function readRegistration(companyId: string) {
@@ -49,7 +57,7 @@ export async function syncRegistrationTask(companyId: string, opts: { createIfMi
 
     const description = `Falta no cadastro: ${cad.missing.map((m) => m.label).join("; ")}.`;
     if (!tasks.length) {
-      // Cliente novo com cadastro incompleto: uma tarefa só, para daqui a 2 dias.
+      // Cliente novo com cadastro incompleto: uma tarefa só, para o 2º dia útil, às 10h.
       if (cad.complete || !c.owner_id) return;
       await sb.from("activities").insert({
         organization_id: TAWPER_ORG_ID,
@@ -58,7 +66,7 @@ export async function syncRegistrationTask(companyId: string, opts: { createIfMi
         title: CADASTRO_TASK_TITLE,
         description,
         owner_id: c.owner_id,
-        due_at: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+        due_at: prazoUtilBrasilia(2),
         priority: "medium",
         origin: "rule",
       }).throwOnError();

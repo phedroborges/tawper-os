@@ -6,6 +6,7 @@ const text = (v: unknown): v is string => typeof v === "string" && v.trim().leng
 const integer = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
 const types = new Set<string>(ACTIVITY_TYPES);
 const stages = new Map(Object.values(FUNNELS).flatMap(f => f.stages.map(s => [stageRuleKey(s.funnel,s.id), baseStage(s.funnel,s.id)] as const)));
+const stageNames = new Map(Object.values(FUNNELS).flatMap(f => f.stages.map(s => [stageRuleKey(s.funnel,s.id), s.nome] as const)));
 
 export function validateConfig(key: keyof AppConfig, v: unknown): string | null {
   if (key === "remindersEnabled") return typeof v === "boolean" ? null : "Opção inválida.";
@@ -46,8 +47,18 @@ export function validateConfig(key: keyof AppConfig, v: unknown): string | null 
           known.add(e.id);
         }
       }
-      if (r.tarefas !== undefined && (!Array.isArray(r.tarefas) || r.tarefas.some(t => !object(t) || !text(t.titulo) ||
-          !text(t.tipo) || !types.has(t.tipo) || !integer(t.prazoDias,0,90)))) return "Revise o título, tipo e prazo (0 a 90 dias) de cada tarefa.";
+      if (r.tarefas !== undefined) {
+        if (!Array.isArray(r.tarefas)) return "Revise as tarefas da etapa.";
+        // Diz qual etapa e qual tarefa está incompleta (antes a mensagem não dizia onde estava o erro).
+        const i = r.tarefas.findIndex(t => !object(t) || !text(t.titulo) || !text(t.tipo) || !types.has(t.tipo) || !integer(t.prazoDias,0,90));
+        if (i >= 0) {
+          const t = r.tarefas[i] as Record<string, unknown>;
+          const onde = `${stageNames.get(id) ?? "Etapa"}, tarefa ${i + 1}${object(t) && text(t.titulo) ? ` ("${String(t.titulo).trim()}")` : ""}`;
+          if (!object(t) || !text(t.titulo)) return `${onde}: dê um título à tarefa.`;
+          if (!integer(t.prazoDias,0,90)) return `${onde}: o prazo vai de 0 a 90 dias.`;
+          return `${onde}: escolha o tipo da tarefa.`;
+        }
+      }
     }
   }
   return null;

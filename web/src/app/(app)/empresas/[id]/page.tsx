@@ -165,7 +165,8 @@ function EmpresaView() {
         fd.append("file", blob, "nota.webm");
         void aiTranscribe(fd)
           .then((res) => {
-            if (!alive.current || !res?.trim()) return;
+            if (!alive.current) return;
+            if (!res?.trim()) return void toast("Não consegui transcrever o áudio", { sub: "Escreva a nota ou tente gravar de novo.", tone: "warn" });
             setNote((prev) => [prev.trim(), res.trim()].filter(Boolean).join(" "));
           })
           .catch(() => {

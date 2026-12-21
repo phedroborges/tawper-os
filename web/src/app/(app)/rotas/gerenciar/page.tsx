@@ -191,7 +191,7 @@ function RouteEditor({ route, onClose }: { route: SalesRoute | null; onClose: ()
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nome da rota" required hint="ex.: Sudoeste Goiano">
-          <Input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome da rota" autoFocus={!route} />
+          <Input value={nome} onChange={(e) => { setNome(e.target.value); setError(null); }} placeholder="Nome da rota" autoFocus={!route} />
         </Field>
         <Field label="Vendedor responsável" hint="um vendedor pode ter várias rotas">
           <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>

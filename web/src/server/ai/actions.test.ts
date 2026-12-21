@@ -3,7 +3,7 @@ import type { QuickProposal } from "@/lib/ai";
 import type { ConversationSummary } from "@/lib/types";
 
 const { askJSON, transcribe } = vi.hoisted(() => ({ askJSON: vi.fn(), transcribe: vi.fn() }));
-vi.mock("./openai", () => ({ askJSON, aiConfigured: () => true }));
+vi.mock("./openai", () => ({ askJSON, aiConfigured: () => true, maxInputChars: () => 160_000 }));
 vi.mock("ai", () => ({ experimental_transcribe: transcribe }));
 vi.mock("@ai-sdk/gateway", () => ({ gateway: { transcriptionModel: (model: string) => model } }));
 vi.mock("@/server/integrations/stevo-proof/live-store", () => ({ listLiveCorpus: vi.fn().mockResolvedValue([]) }));

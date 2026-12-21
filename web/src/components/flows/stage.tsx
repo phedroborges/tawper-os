@@ -7,7 +7,7 @@ import { AIBadge } from "@/components/ai/ai";
 import { Modal } from "@/components/ui/overlay";
 import { Badge, Button, Checkbox, Field, Input, Select, Textarea } from "@/components/ui/primitives";
 import { FUNNELS, getStage, saleLabel, MARCAS, MOTIVOS_ESPERA, MOTIVOS_PERDA, PAPEIS, PAPEL_GUIA, influenciaDoPapel, PRENSAS, RAMOS, stageIndex, type Criterion } from "@/lib/constants";
-import { addDays, fmtDateShort, fmtDue, fromInputDate, rel, toInputDate } from "@/lib/dates";
+import { addDays, fmtDateShort, fmtDue, fromInputDate, rel, relUtil, toInputDate } from "@/lib/dates";
 import { criterionMet, daysInStage, pendingOf } from "@/lib/selectors";
 import { runWithoutAutoAdvance, saveCompanyCadastro, useStore, warnNoBack, type ActivityDraft } from "@/lib/store";
 import type { Company, Contact, Papel, Potencial, Prensa } from "@/lib/types";
@@ -75,7 +75,7 @@ export function MoveStageModal({ dealId, toStageId, preChecks, nota: initialNota
       return;
     }
     const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined && v !== ""));
-    const tarefas: ActivityDraft[] = selectedTasks.map((t, i) => ({ companyId: company.id, dealId: deal.id, titulo: t.titulo, tipo: t.tipo, dueAt: rel(t.prazoDias, 9 + i), ownerId: deal.ownerId, origem: "regra" }));
+    const tarefas: ActivityDraft[] = selectedTasks.map((t, i) => ({ companyId: company.id, dealId: deal.id, titulo: t.titulo, tipo: t.tipo, dueAt: relUtil(t.prazoDias, 9 + i), ownerId: deal.ownerId, origem: "regra" }));
     const contact = newContact.nome.trim() ? { companyId: company.id, nome: newContact.nome, cargo: newContact.cargo, papel: newContact.papel, influencia: influenciaDoPapel(newContact.papel), whatsapp: storedWhatsApp(newContact.whatsapp), canal: "WhatsApp" as const, autorizaContato: true, ativo: true } : undefined;
     if (contact || Object.keys(patch).length) {
       if (process.env.NEXT_PUBLIC_TAWPER_USE_SUPABASE === "true") {
@@ -303,7 +303,7 @@ export function MoveStageModal({ dealId, toStageId, preChecks, nota: initialNota
                       checked={Boolean(tasksSel[i])}
                       onChange={(v) => setTasksSel((x) => ({ ...x, [i]: v }))}
                       label={t.titulo}
-                      sub={`${t.tipo} · vence ${fmtDue(rel(t.prazoDias))} · criada pela regra da etapa`}
+                      sub={`${t.tipo} · vence ${fmtDue(relUtil(t.prazoDias))} · criada pela regra da etapa`}
                     />
                   ))}
                   {needsNext && (

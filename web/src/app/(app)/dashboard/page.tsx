@@ -817,6 +817,7 @@ export default function DashboardPage() {
         now={now}
         monthSold={pace.monthSold}
         monthGoal={pace.monthGoal}
+        goalStartsIn={goals ? goalStartsIn(goals, now) : null}
         monthElapsedPct={pace.elapsedPct}
         metrics={m}
         sellers={detail}
