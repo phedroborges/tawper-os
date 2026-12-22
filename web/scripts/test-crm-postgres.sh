@@ -19,4 +19,5 @@ initdb -D "$dir/db" -U qa --auth-local=trust --auth-host=reject --encoding=UTF8 
 pg_ctl -D "$dir/db" -l "$dir/server.log" -o "-c listen_addresses='' -k $dir -p 55538" -w start
 TAWPER_QA_SOCKET="$dir" ./node_modules/.bin/vitest run \
   src/server/activity-command.test.ts src/server/stage-policy.test.ts \
-  src/server/route-command.test.ts src/server/audit-query.test.ts
+  src/server/route-command.test.ts src/server/audit-query.test.ts \
+  src/server/auth/audit-actor-sql.test.ts

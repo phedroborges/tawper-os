@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { WidgetGridPrefs, WidgetRows, WidgetSize } from "@/lib/types";
+import { withAuditActor } from "@/server/auth/actor-context";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { supabaseOn } from "@/server/auth/team";
 import { invalidateCrmReadCache } from "@/server/crm";
@@ -50,18 +51,20 @@ export async function POST(request: Request) {
     }
 
     const prefs = sanitizePrefs(body.prefs);
-    const sb = getSupabaseAdmin();
-    const { data: current } = await sb.from("profiles").select("dashboard_layout").eq("id", session.userId).maybeSingle();
-    const prevLayout =
-      current?.dashboard_layout && typeof current.dashboard_layout === "object"
-        ? (current.dashboard_layout as Record<string, WidgetGridPrefs>)
-        : {};
+    return await withAuditActor(session, async () => {
+      const sb = getSupabaseAdmin();
+      const { data: current } = await sb.from("profiles").select("dashboard_layout").eq("id", session.userId).maybeSingle();
+      const prevLayout =
+        current?.dashboard_layout && typeof current.dashboard_layout === "object"
+          ? (current.dashboard_layout as Record<string, WidgetGridPrefs>)
+          : {};
 
-    const nextLayout = { ...prevLayout, [board]: prefs };
-    const { error } = await sb.from("profiles").update({ dashboard_layout: nextLayout }).eq("id", session.userId);
-    if (error) throw new Error(error.message);
-    invalidateCrmReadCache();
-    return NextResponse.json({ ok: true, dashboardLayout: nextLayout });
+      const nextLayout = { ...prevLayout, [board]: prefs };
+      const { error } = await sb.from("profiles").update({ dashboard_layout: nextLayout }).eq("id", session.userId);
+      if (error) throw new Error(error.message);
+      invalidateCrmReadCache();
+      return NextResponse.json({ ok: true, dashboardLayout: nextLayout });
+    });
   } catch (error) {
     return jsonAuthError(error) ?? NextResponse.json({ error: error instanceof Error ? error.message : "Erro ao salvar layout." }, { status: 400 });
   }

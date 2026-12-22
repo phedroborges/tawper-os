@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withAuditActor } from "@/server/auth/actor-context";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { invalidateCrmReadCache } from "@/server/crm";
 import { checkCommand } from "@/server/company-access";
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
         : { ...body, actorId: session.userId }
     ) as Command;
     await checkCommand(session,withActor);
-    const result = await runCommand(withActor);
+    const result = await withAuditActor(session, () => runCommand(withActor));
     invalidateCrmReadCache();
     return NextResponse.json({ ok: true, result: result ?? null });
   } catch (e) {

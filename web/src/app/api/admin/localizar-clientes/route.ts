@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withAuditActor } from "@/server/auth/actor-context";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { AuthError } from "@/server/auth/session";
 import { invalidateCrmReadCache } from "@/server/crm";
@@ -31,8 +32,8 @@ export async function GET(request: Request) {
 /** Localiza um lote de clientes sem coordenada. A tela chama de novo até `remaining` chegar a zero. */
 export async function POST(request: Request) {
   try {
-    await manager(request);
-    const result = await locatePendingCompanies({ batch: 24 });
+    const session = await manager(request);
+    const result = await withAuditActor(session, () => locatePendingCompanies({ batch: 24 }));
     invalidateCrmReadCache();
     return NextResponse.json(result);
   } catch (error) {

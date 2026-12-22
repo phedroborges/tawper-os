@@ -24,6 +24,7 @@ import {
   loadLearnedRules,
   saveLearnedRules,
 } from "@/server/ai/whatsapp/learned-rules";
+import { withAuditActor } from "@/server/auth/actor-context";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { getStevoStatusCached } from "@/server/integrations/stevo-proof/client";
 
@@ -856,7 +857,9 @@ export async function POST(req: Request) {
   cachedResponseData = null;
   cachedResponseAt = 0;
   try {
-    const body = (await req.json().catch(() => ({}))) as {
+    const session = await withSession(req);
+    return await withAuditActor(session, async () => {
+      const body = (await req.json().catch(() => ({}))) as {
       sessionId?: string;
       action?:
         | "resolve"
@@ -1014,7 +1017,8 @@ export async function POST(req: Request) {
       }
     }
 
-    return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true });
+    });
   } catch (error) {
     const denied = jsonAuthError(error);
     if (denied) return denied;
