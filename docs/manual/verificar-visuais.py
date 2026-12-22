@@ -21,7 +21,7 @@ def verify():
   assert page.locator('#help-home').is_visible()
   assert page.locator('.help-article:visible').count()==0
   assert page.locator('img').count()==1 and page.locator('[data-brand]').evaluate('(e)=>e.naturalWidth')>0
-  assert page.locator('.category-card').count()==10
+  assert page.locator('.category-card').count()==11
   assert page.locator('code,pre,iframe,canvas').count()==0
   assert page.locator('body').evaluate('(e)=>e.scrollWidth<=innerWidth')
   page.screenshot(path=str(output/'inicio.png'),full_page=True)
@@ -30,6 +30,9 @@ def verify():
   for query,key in [('como cadastrar um cliente','cadastrar-cliente'),('confirmacao visita','confirmar-visita'),('cliente nao aparece','cliente-nao-aparece'),('regressao','metas-resultados')]:
    page.locator('#help-search').fill(query)
    assert page.locator('#result-list a[href="#'+key+'"]').count()==1,(query,key)
+  for query,key in [('cálculo do CAC','cac'), ('como é calculado o LTV?', 'ltv'), ('negócios em risco', 'negocios-em-risco'), ('negócio que precisa de atenção','atencao-etapas'), ('ROI comercial','custo-retorno')]:
+   page.locator('#help-search').fill(query)
+   assert page.locator('#result-list a').first.get_attribute('href')=='#'+key,query
   page.locator('#help-search').fill('busca-inexistente-xyz')
   assert page.locator('.empty-result').is_visible()
   page.locator('#clear-search').click()
@@ -97,7 +100,7 @@ def verify():
   assert not errors,errors
   assert not external,external
   browser.close()
- print('OK: 44 artigos, busca, categorias, links, casos, checklist, FAQ e impressao; desktop/celular sem overflow; sem acesso externo.')
+ print('OK: 66 artigos, busca, categorias, links, casos, checklist, FAQ e impressao; desktop/celular sem overflow; sem acesso externo.')
  print('Conferencia visual privada:',output)
 
 if __name__=='__main__':verify()

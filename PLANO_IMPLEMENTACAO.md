@@ -1423,6 +1423,7 @@ Atualizar esta tabela sempre que uma fase mudar de estado.
 
 | 19/12/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Codex | [SM-2026-12-19-001](docs/changes/SM-2026-12-19-001-correcao-crm.md) · Manutenção isolada da revisão 1.0. [Evidências locais](docs/evidencias/2026-12-19-correcao-crm.md) e [ADR-007 proposta](docs/adr/ADR-007-comandos-crm-e-auditoria.md). Sem publicação ou aprovação de gate. |
 | 21/12/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Codex | [SM-2026-12-21-001](docs/changes/SM-2026-12-21-001-revisao-crm.md) · Revisão R01 a R16 da aplicação existente. [Evidências e checklist](docs/evidencias/2026-12-21-revisao-crm.md) e [ADR-008 proposta](docs/adr/ADR-008-autoria-do-crm.md). 318 testes aprovados. Pendentes bateria real de IA, homologação de rotas, autoria e jornadas completas. Sem deploy ou aprovação de gate. |
+| 21/12/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Codex | [SM-2026-12-21-002](docs/changes/SM-2026-12-21-002-ajuda-metricas.md) · Ajuda com 22 novos artigos de métricas, regras e exemplos. [Conferências e fontes](docs/evidencias/2026-12-21-ajuda-metricas.md). Sem mudança dos cálculos comerciais ou do estado de implantação. |
 
 ---
 

@@ -4,13 +4,15 @@ O arquivo principal é **central-de-ajuda.html**. A cópia **manual-tawper.html*
 
 ## Conteúdo
 
-44 artigos em dez categorias. Cada artigo explica a finalidade, os passos e como conferir o resultado. Quando necessário, inclui pré-requisitos, exemplos anônimos, fluxos, comparações, checklist e dúvidas frequentes.
+66 artigos em onze categorias. A categoria Métricas e regras reúne 22 artigos de referência. Cada artigo explica a finalidade, os passos e como conferir o resultado. Quando necessário, inclui pré-requisitos, exemplos anônimos, fluxos, comparações, checklist e dúvidas frequentes.
 
 A apresentação é feita com texto, elementos e diagramas em HTML. Não há capturas de tela, painéis simulados ou dados de clientes e membros da equipe. O único arquivo de imagem incorporado é o logotipo. A fonte Poppins e as cores seguem o projeto.
 
 ## Atualizar
 
 O conteúdo editorial fica em **conteudo-ajuda.json**. Cada artigo reúne título, resumo, passos, resultado e assuntos relacionados. Edite a informação no artigo correspondente e mantenha o identificador para preservar os links.
+
+Ao alterar critérios de risco, calendário, indicadores ou metas, confira as fórmulas e exemplos da categoria Métricas e regras. Os prazos e pesos indicados como padrão podem ser ajustados pela administração.
 
 Para um novo artigo, use um identificador único, escolha uma categoria existente e complete a explicação e o resultado esperado. Confira se os assuntos relacionados existem.
 

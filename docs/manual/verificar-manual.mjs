@@ -8,9 +8,14 @@ const html=readFileSync(resolve(here,'central-de-ajuda.html'),'utf8');
 const compatibility=readFileSync(resolve(here,'manual-tawper.html'),'utf8');
 assert.equal(html,compatibility,'O endereco anterior precisa conter a mesma central');
 const content=JSON.parse(readFileSync(resolve(here,'conteudo-ajuda.json'),'utf8'));
-assert.equal(content.length,44);
-assert.equal((html.match(/<article class="help-article"/g)||[]).length,44);
-assert.equal(new Set(content.map(a=>a.category)).size,10);
+assert.equal(content.length,66);
+assert.equal(content.filter(a=>a.category==='metricas').length,22);
+assert.ok(html.includes('href="#categoria/metricas"'));
+for (const id of ['cac','ltv','negocios-em-risco','atencao-etapas','ranking-premiacao']) {
+ assert.ok(content.some(article=>article.id===id && article.category==='metricas'));
+}
+assert.equal((html.match(/<article class="help-article"/g)||[]).length,content.length);
+assert.equal(new Set(content.map(a=>a.category)).size,11);
 for(const article of content){
  assert.ok(article.summary && article.outcome && article.steps.length>=3);
  for(const id of article.related||[])assert.ok(content.some(a=>a.id===id));
@@ -35,4 +40,4 @@ for(const [,hash] of visible.matchAll(/href="#([^"]+)"/g)){
  if(hash.startsWith('categoria/')){assert.ok(content.some(a=>a.category===hash.slice(10)));continue;}
  assert.ok(ids.includes(hash),'Destino inexistente: '+hash);
 }
-console.log('OK: 44 artigos, 10 categorias, links e resultados completos; sem prints, dados pessoais, credenciais, blocos de codigo ou chamadas externas.');
+console.log('OK: 66 artigos, 11 categorias, links e resultados completos; sem prints, dados pessoais, credenciais, blocos de codigo ou chamadas externas.');

@@ -78,6 +78,8 @@
       }
     ],
     "related": [
+      "alertas-gestao",
+      "execucao-prazos",
       "registrar-atividade",
       "gerenciar-tarefa",
       "cliente-nao-aparece"
@@ -278,6 +280,8 @@
       "result": "O histórico permanece reunido e o novo contato não cria outra conta desnecessariamente."
     },
     "related": [
+      "duplicidade-fichas",
+      "clientes-compradores",
       "cadastrar-cliente",
       "ficha-cliente"
     ],
@@ -417,6 +421,7 @@
       ]
     },
     "related": [
+      "carteira-cadastro",
       "registrar-atividade",
       "estrategia-cliente",
       "auditoria"
@@ -776,6 +781,8 @@
       }
     ],
     "related": [
+      "negocios-em-risco",
+      "atencao-etapas",
       "avancar-etapa",
       "requisitos-etapas",
       "registrar-venda"
@@ -1144,6 +1151,7 @@
       }
     ],
     "related": [
+      "orcamentos-abertos",
       "preparar-proposta",
       "criar-tarefa",
       "resultado-envio"
@@ -1194,6 +1202,7 @@
       "text": "O roteiro pode gerar visitas e tarefas de contato, mas isso não aciona automaticamente o acompanhamento de confirmação por IA para todos os clientes."
     },
     "related": [
+      "rotas-tempo",
       "agenda-rota",
       "planejar-visita",
       "confirmar-visita"
@@ -1315,6 +1324,10 @@
       }
     ],
     "related": [
+      "metas-financeiras",
+      "caminho-meta",
+      "ritmo-registros",
+      "ranking-premiacao",
       "painel-resultados",
       "configurar-metas",
       "registrar-venda"
@@ -1367,6 +1380,10 @@
       }
     ],
     "related": [
+      "cac",
+      "ltv",
+      "previsao-ciclo",
+      "execucao-prazos",
       "metas-resultados",
       "gestao-equipe",
       "cliente-nao-aparece"
@@ -1446,6 +1463,8 @@
       "text": "Cobrar serve ao acompanhamento de andamento. O comentário pode não permanecer após recarregar; use também tarefa ou atividade quando a orientação exigir acompanhamento. Não presuma envio automático por WhatsApp."
     },
     "related": [
+      "alertas-gestao",
+      "desempenho-equipe",
       "registrar-atividade",
       "criar-tarefa",
       "espera-perda"
@@ -1746,6 +1765,7 @@
       "Correção quando necessária"
     ],
     "related": [
+      "metricas-atendimento",
       "treinamento-ia",
       "acesso-ia",
       "corrigir-ia"
@@ -2017,6 +2037,7 @@
       }
     ],
     "related": [
+      "ranking-premiacao",
       "metas-resultados",
       "painel-resultados",
       "configuracoes"
@@ -2209,5 +2230,1002 @@
       "corrigir-ia"
     ],
     "outcome": "O suporte recebe uma descrição útil, limitada aos dados necessários para investigar."
+  },
+  {
+    "id": "negocios-em-risco",
+    "category": "metricas",
+    "title": "O que é um negócio em risco?",
+    "summary": "Em Funis, um negócio aberto entra em “Só com risco” quando tem pelo menos um motivo de risco. O número conta oportunidades, mesmo que uma delas tenha dois motivos.",
+    "steps": [
+      {
+        "title": "Tarefa atrasada",
+        "text": "O sistema procura a tarefa pendente mais antiga da empresa pelo vencimento. Se a data já passou, há risco. Uma tarefa de hoje ainda está em dia, mesmo depois da hora marcada. Uma tarefa futura não apaga uma atrasada."
+      },
+      {
+        "title": "Sem próximo passo",
+        "text": "Para uma conta ativa, basta haver negócio aberto e nenhuma tarefa pendente na empresa. Uma tarefa concluída ou cancelada não serve como próximo passo. Uma nota na ficha também não agenda retorno."
+      },
+      {
+        "title": "Etapa acima do prazo",
+        "text": "A conta está ativa e o negócio ultrapassou o limite da etapa. Se há uma empresa influenciadora vinculada e encontrada, essa dependência suspende somente este motivo. Os outros dois continuam valendo."
+      },
+      {
+        "title": "Observe a situação do cliente",
+        "text": "Em espera, apenas a tarefa vencida gera risco no funil. Negócios encerrados e fichas perdidas ou arquivadas ficam fora. Os filtros de funil, carteira e data também limitam o conjunto contado."
+      }
+    ],
+    "outcome": "Com prazo de 10 dias, uma conta ativa no 11º dia e sem tarefa possui dois motivos, mas soma um negócio em risco. Agendar uma tarefa resolve a falta de próximo passo. Confira também por que a etapa não avançou.",
+    "related": [
+      "atencao-etapas",
+      "alertas-gestao",
+      "pipeline-funis",
+      "avancar-etapa"
+    ],
+    "callout": {
+      "title": "O que o contador mede",
+      "text": "O risco indica uma pendência operacional. O valor da venda, a probabilidade de fechamento e um cadastro incompleto, sozinhos, não colocam o negócio nesse filtro."
+    }
+  },
+  {
+    "id": "atencao-etapas",
+    "category": "metricas",
+    "title": "Quando um negócio precisa de atenção ou fica estagnado?",
+    "summary": "O tempo na etapa fica em atenção ao atingir 75% do limite. O atraso da etapa só começa depois de exceder o limite. A cor do prazo e o filtro de risco respondem a perguntas diferentes.",
+    "steps": [
+      {
+        "title": "Conte os dias completos",
+        "text": "O relógio começa na entrada na etapa atual. Cada bloco de 24 horas vale um dia, inclusive fins de semana e feriados. Uma ligação ou uma nota não reinicia o relógio."
+      },
+      {
+        "title": "Calcule o primeiro dia de atenção",
+        "text": "Multiplique o limite por 0,75 e arredonde para cima. A partir desse número de dias completos, o tempo aparece em amarelo até o limite, inclusive."
+      },
+      {
+        "title": "Confira o primeiro dia de estagnação",
+        "text": "Ao completar mais dias que o limite, o tempo aparece em vermelho. Etapas finais e etapas sem limite não recebem essa sinalização. Mesmo com uma dependência, o tempo continua correndo."
+      },
+      {
+        "title": "Confira a configuração atual",
+        "text": "A tabela mostra os prazos padrão em dias. Se o administrador ajustou um prazo em Configurações, use o limite exibido na etapa do funil e refaça a conta."
+      }
+    ],
+    "outcome": "Em Orçamento com limite de 10 dias, 7 dias ainda estão na faixa normal, 8 a 10 pedem atenção e 11 já indicam estagnação. Uma tarefa vencida pode gerar risco antes do 8º dia.",
+    "related": [
+      "negocios-em-risco",
+      "alertas-gestao",
+      "configurar-etapas"
+    ],
+    "table": {
+      "headers": [
+        "Funil e etapa",
+        "Limite",
+        "Atenção a partir de",
+        "Estagnação a partir de"
+      ],
+      "rows": [
+        [
+          "Aquisição · Lead desconhecido",
+          "14",
+          "11",
+          "15"
+        ],
+        [
+          "Aquisição · Qualificação",
+          "21",
+          "16",
+          "22"
+        ],
+        [
+          "Aquisição · Apresentação",
+          "21",
+          "16",
+          "22"
+        ],
+        [
+          "Aquisição · Cadastro",
+          "20",
+          "15",
+          "21"
+        ],
+        [
+          "Aquisição · Homologação",
+          "45",
+          "34",
+          "46"
+        ],
+        [
+          "Aquisição · Produto aprovado",
+          "30",
+          "23",
+          "31"
+        ],
+        [
+          "Aquisição · Orçamento",
+          "10",
+          "8",
+          "11"
+        ],
+        [
+          "Aquisição · Negociação",
+          "15",
+          "12",
+          "16"
+        ],
+        [
+          "Recorrência · Pós-venda",
+          "10",
+          "8",
+          "11"
+        ],
+        [
+          "Recorrência · Relacionamento",
+          "45",
+          "34",
+          "46"
+        ],
+        [
+          "Recorrência · Previsão de compra",
+          "60",
+          "45",
+          "61"
+        ],
+        [
+          "Recorrência · Novo orçamento",
+          "10",
+          "8",
+          "11"
+        ],
+        [
+          "Recorrência · Negociação",
+          "15",
+          "12",
+          "16"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "alertas-gestao",
+    "category": "metricas",
+    "title": "Quais alertas aparecem em Meu dia, Gestão e Painel?",
+    "summary": "Atenção na carteira agrupa os avisos da sua carteira por motivo. Gestão permite filtrar a gravidade. Onde agir agora reúne atrasos, estagnação, contas sem próximo passo e dados pendentes.",
+    "steps": [
+      {
+        "title": "Escolha a tela",
+        "text": "Meu dia mostra os atrasos na agenda, fora de Atenção na carteira. Gestão reúne alertas de contas ativas e em espera. O filtro de alta prioridade conserva apenas os alertas de gravidade alta."
+      },
+      {
+        "title": "Confira a unidade",
+        "text": "Cada tarefa atrasada gera um alerta. Uma mesma conta pode aparecer em vários motivos. No Painel, cadastro, estagnação, falta de próximo passo e recompra contam empresas distintas em cada categoria."
+      },
+      {
+        "title": "Verifique a oportunidade de referência",
+        "text": "Nos alertas por empresa, se houver vários negócios abertos, o mais recente pela data de criação orienta a análise de etapa e recompra. Em Funis, cada oportunidade aberta é avaliada individualmente."
+      }
+    ],
+    "outcome": "Uma empresa com duas tarefas vencidas e cadastro incompleto gera três avisos. O Painel mostra duas tarefas em atraso e uma empresa com dados pendentes.",
+    "related": [
+      "negocios-em-risco",
+      "atencao-etapas",
+      "carteira-cadastro",
+      "orcamentos-abertos",
+      "gestao-equipe"
+    ],
+    "table": {
+      "headers": [
+        "Motivo",
+        "Quando aparece",
+        "Gravidade"
+      ],
+      "rows": [
+        [
+          "Atraso",
+          "Tarefa pendente vencida antes de hoje.",
+          "Alta a partir de 3 dias ou com prioridade Alta. Média nos demais casos."
+        ],
+        [
+          "Sem próximo passo",
+          "Conta ativa com negócio aberto e nenhuma tarefa pendente.",
+          "Alta"
+        ],
+        [
+          "Estagnação",
+          "Conta ativa acima do prazo, sem dependência identificada.",
+          "Alta quando supera 1,5 × o limite. Média até esse ponto."
+        ],
+        [
+          "Dependência",
+          "Há estagnação, mas a conta depende de outra empresa identificada.",
+          "Baixa, no lugar do alerta de estagnação."
+        ],
+        [
+          "Conta foco sem contato",
+          "Conta ativa marcada como foco sem contato ou acima do prazo de contato.",
+          "Alta"
+        ],
+        [
+          "Cadastro incompleto",
+          "Um ou mais dos oito itens estão pendentes.",
+          "Baixa"
+        ],
+        [
+          "Espera vencida",
+          "A data de reavaliação ficou antes de hoje.",
+          "Média"
+        ],
+        [
+          "Sem recompra",
+          "Em Recorrência, na etapa Previsão de compra, a previsão de fechamento já passou.",
+          "Alta"
+        ],
+        [
+          "Orçamento",
+          "Enviado, com negócio aberto, vencido ou faltando até 5 dias para vencer.",
+          "Média"
+        ],
+        [
+          "Sugestão da IA",
+          "A sugestão estratégica aguarda aprovação.",
+          "Média"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "cac",
+    "category": "metricas",
+    "title": "Como calcular o CAC e o custo dos RCAs?",
+    "summary": "CAC é o custo de aquisição por cliente novo. No Painel, divida o custo elegível dos RCAs pelo número de clientes que fizeram a primeira compra no período.",
+    "steps": [
+      {
+        "title": "Defina período e vendedor",
+        "text": "Em Indicadores comerciais, escolha o período. Para uma pessoa, entram o custo dela e as primeiras compras atribuídas a ela. O total da equipe divide os totais, sem tirar a média dos CAC individuais."
+      },
+      {
+        "title": "Some o custo elegível",
+        "text": "Para cada vendedor e mês, use o gasto lançado, inclusive zero. Se faltar, use o orçamento daquele mês para a pessoa, depois o orçamento individual padrão e, por último, o geral. Cada combinação de mês e pessoa entra uma única vez."
+      },
+      {
+        "title": "Aplique o corte de meses",
+        "text": "Conte desde o mês da primeira venda da base ou o início do período, o que vier depois, até o último mês selecionado já iniciado. O mês corrente entra inteiro. Vendedores e representantes entram no cálculo. Outros perfis entram com orçamento próprio ou lançamento mensal."
+      },
+      {
+        "title": "Divida pelos novos compradores",
+        "text": "Cada ficha conta uma vez na primeira compra registrada em todo o histórico. Uma segunda compra ou mudança de vendedor não cria um cliente novo."
+      }
+    ],
+    "outcome": "Com R$ 4.000 de gasto lançado e R$ 2.000 de orçamento usado por falta de lançamento, o custo é R$ 6.000. Se 12 clientes compraram pela primeira vez, o CAC é R$ 500.",
+    "related": [
+      "custo-retorno",
+      "clientes-compradores",
+      "ltv",
+      "receita-ticket"
+    ],
+    "callout": {
+      "title": "Por que aparece um traço?",
+      "text": "Sem clientes novos ou sem custo positivo, o CAC fica indisponível. Confira os dois números antes de interpretar o resultado."
+    }
+  },
+  {
+    "id": "ltv",
+    "category": "metricas",
+    "title": "Como calcular o LTV de 12 meses e a relação LTV/CAC?",
+    "summary": "O LTV do Tawper estima a receita de 12 meses por cliente comprador. A fórmula é receita histórica ÷ clientes compradores distintos ÷ meses de histórico × 12.",
+    "steps": [
+      {
+        "title": "Encontre a data de corte",
+        "text": "Use o fim do período selecionado ou o momento atual, o que chegar primeiro. Considere as vendas anteriores a esse corte, inclusive as anteriores ao início do período."
+      },
+      {
+        "title": "Conte o histórico em meses",
+        "text": "Comece no mês da primeira venda de toda a base e conte até o último mês considerado, inclusive meses sem venda. O mês atual, mesmo parcial, conta como um mês. A seleção de vendedor mantém esse mesmo início."
+      },
+      {
+        "title": "Calcule a receita anualizada",
+        "text": "Some as vendas históricas e conte cada ficha compradora uma vez. Com vendedor selecionado, use a receita e os compradores dele. O indicador só aparece a partir de 3 meses de histórico da base e com pelo menos um comprador no recorte."
+      },
+      {
+        "title": "Compare com o CAC",
+        "text": "Divida o LTV pelo CAC do período selecionado. Os dois precisam estar disponíveis. A relação expressa quantas vezes a receita anual estimada representa o custo para conquistar um cliente."
+      }
+    ],
+    "outcome": "Com R$ 90.000 de receita histórica, 30 compradores e 6 meses, a média mensal é R$ 500 por comprador. O LTV é R$ 6.000. Se o CAC for R$ 1.500, a relação é 4 vezes.",
+    "related": [
+      "cac",
+      "clientes-compradores",
+      "receita-ticket",
+      "custo-retorno"
+    ],
+    "callout": {
+      "title": "Limite da estimativa",
+      "text": "O cálculo usa os valores de venda registrados. Não desconta custos de produto ou impostos e não estima quantos anos o cliente permanecerá comprando. Um mês parcial pode mudar bastante a projeção."
+    }
+  },
+  {
+    "id": "custo-retorno",
+    "category": "metricas",
+    "title": "Como calcular o ROI comercial, o orçamento e o gasto informado?",
+    "summary": "O ROI comercial mede o retorno da receita sobre o custo elegível dos RCAs. A conta em porcentagem é (receita − custo elegível) ÷ custo elegível × 100.",
+    "steps": [
+      {
+        "title": "Orçamento previsto",
+        "text": "Some os valores previstos por pessoa em cada mês selecionado já iniciado. Priorize orçamento do mês, depois o valor individual e depois a base geral. O previsto inclui os meses anteriores à primeira venda."
+      },
+      {
+        "title": "Gasto informado",
+        "text": "Some apenas os gastos efetivamente preenchidos. Um zero informado entra como zero. Se ninguém lançou gasto, o cartão mostra um traço."
+      },
+      {
+        "title": "Custo elegível",
+        "text": "Use o gasto real ou, se estiver vazio, o orçamento de cada pessoa naquele mês. Aqui só entram competências a partir do primeiro mês de vendas da base. Esse valor alimenta o CAC e o ROI."
+      },
+      {
+        "title": "Interprete o retorno",
+        "text": "Receita igual ao custo gera 0%. Receita menor que o custo gera percentual negativo. Sem custo positivo, a divisão fica indisponível."
+      }
+    ],
+    "outcome": "Se a receita foi R$ 30.000 e o custo elegível R$ 10.000, o ROI é (30.000 − 10.000) ÷ 10.000 × 100 = 200%. O cálculo compara receita com custo comercial. Para conhecer o lucro, ainda é preciso apurar os demais gastos.",
+    "related": [
+      "cac",
+      "ltv",
+      "receita-ticket"
+    ]
+  },
+  {
+    "id": "clientes-compradores",
+    "category": "metricas",
+    "title": "Quem conta como cliente novo, ativo ou perdido?",
+    "summary": "Nos indicadores comerciais, a data de compra define a situação do comprador. Na Carteira, a situação depende do estado comercial da ficha.",
+    "steps": [
+      {
+        "title": "Cliente novo",
+        "text": "Localize a primeira venda válida de cada ficha em toda a série. Conte a ficha uma vez se essa venda cair no período. O crédito fica com o vendedor da primeira compra. Uma recompra com outra pessoa não vale como aquisição."
+      },
+      {
+        "title": "Cliente ativo",
+        "text": "Use o fim do período ou agora, o que vier antes. Considere a última compra anterior ao corte. Se ocorreu há 180 dias ou menos, o comprador é ativo. Com filtro de vendedor, use a última venda atribuída a ele."
+      },
+      {
+        "title": "Cliente perdido",
+        "text": "Quem já comprou, mas tem última compra há mais de 180 dias, entra como perdido. Sem compra anterior ao corte, a ficha fica fora dos dois grupos. Uma venda recente pode reativar o comprador sem torná-lo novo."
+      },
+      {
+        "title": "Contas ativas no Painel",
+        "text": "Esse cartão conta fichas ativas e em espera, mesmo sem venda. A situação comercial perdida ou arquivada não apaga a receita do histórico. Uma oportunidade perdida também não equivale automaticamente a um cliente sem compras há 180 dias."
+      }
+    ],
+    "outcome": "Uma empresa pode ser nova neste mês e também ativa. Não some as duas quantidades. Se ela comprou pela última vez há 181 dias, entra como perdida no indicador de compras, ainda que continue ativa na Carteira.",
+    "related": [
+      "duplicidade-fichas",
+      "cac",
+      "ltv",
+      "receita-ticket",
+      "evitar-duplicidade"
+    ],
+    "callout": {
+      "title": "Duas fichas para o mesmo cliente",
+      "text": "O sistema conta cadastros distintos pelo identificador interno. Se houver vendas em duas fichas da mesma pessoa, os totais de compradores, CAC e LTV podem mudar. Confirme a identidade e o histórico com a gestão antes de unificar."
+    }
+  },
+  {
+    "id": "receita-ticket",
+    "category": "metricas",
+    "title": "Como calcular receita, vendas, ticket médio e acumulado?",
+    "summary": "Receita é a soma dos valores das vendas válidas no recorte. Ticket médio é a receita dividida pela quantidade de vendas, inclusive recompras.",
+    "steps": [
+      {
+        "title": "Confira a origem",
+        "text": "O total consolidado soma vendas registradas ou importadas e negócios ganhos com fechamento que ainda não estejam vinculados a uma venda. Para esses negócios, prioriza o valor realizado e depois o estimado. Só entram valores positivos com data válida."
+      },
+      {
+        "title": "Confira o período",
+        "text": "Indicadores comerciais tem um seletor próprio. Últimos 3 meses inclui o mês atual e os dois anteriores. Este ano começa em janeiro. O quadro Ticket e Ciclo segue o período geral do Painel. Selecione as mesmas datas e o mesmo vendedor antes de comparar."
+      },
+      {
+        "title": "Conte as operações",
+        "text": "Duas compras da mesma empresa contam como duas vendas para o ticket. Um orçamento aberto, uma previsão e um cadastro novo não acrescentam receita. Sem vendas, o ticket fica indisponível."
+      },
+      {
+        "title": "Leia as séries",
+        "text": "Vendas por mês agrupa os valores pela data da venda nos últimos seis meses, incluindo o atual até hoje. O acumulado soma os meses desde janeiro até cada ponto. Os meses futuros ficam em branco."
+      }
+    ],
+    "outcome": "Com duas vendas de R$ 1.000 para uma ficha e uma de R$ 4.000 para outra, a receita é R$ 6.000, com 3 vendas e 2 compradores. O ticket é R$ 2.000.",
+    "related": [
+      "clientes-compradores",
+      "pipeline-funis",
+      "previsao-ciclo",
+      "custo-retorno"
+    ],
+    "callout": {
+      "title": "Filtros e acesso",
+      "text": "Os indicadores comerciais de custos e retorno são restritos à gestão. Limpe os filtros de empresa e faixa de valor para voltar a exibir esse bloco. Vendas sem vendedor podem compor o total geral sem aparecer na linha individual."
+    }
+  },
+  {
+    "id": "pipeline-funis",
+    "category": "metricas",
+    "title": "Como ler pipeline, ganhos, perdas e conversão?",
+    "summary": "O pipeline soma valores estimados de oportunidades abertas. A conversão de 90 dias mede quantas oportunidades encerradas terminaram em venda.",
+    "steps": [
+      {
+        "title": "Negócios em aberto",
+        "text": "No funil e nos filtros escolhidos, conte negócios abertos de contas ativas ou em espera. Some o valor estimado de cada um. Negócios sem valor contam na quantidade e acrescentam zero à soma. A distribuição por etapa agrupa as oportunidades abertas nas etapas ainda em andamento."
+      },
+      {
+        "title": "Qual data vale no funil?",
+        "text": "Para negócios abertos, o filtro considera a entrada na etapa atual. Para ganhos, usa o fechamento. Sem período escolhido, as vendas exibidas no funil cobrem os últimos 90 dias. O total ganho usa o valor realizado ou, se faltar, o estimado."
+      },
+      {
+        "title": "Ganhos e perdas",
+        "text": "Os cartões de 30 dias contam negócios pelo fechamento em cada resultado. Últimos fechamentos usa o período escolhido no Painel. Motivos de perda agrupa pela parte do motivo anterior ao travessão e separa os registros sem motivo."
+      },
+      {
+        "title": "Conversão em 90 dias",
+        "text": "Divida negócios ganhos por ganhos mais perdidos nos últimos 90 dias e multiplique por 100. O Painel arredonda para um percentual inteiro. Abertos e importações sem negócio encerrado ficam fora. Sem encerramentos, aparece um traço."
+      }
+    ],
+    "outcome": "Com 8 ganhos, 12 perdas e 30 abertos, há 20 encerrados e conversão de 40%. O filtro Só com risco restringe os cartões visíveis no quadro. Os totais do cabeçalho continuam mostrando o conjunto anterior a esse filtro.",
+    "related": [
+      "negocios-em-risco",
+      "previsao-ciclo",
+      "orcamentos-abertos",
+      "receita-ticket"
+    ]
+  },
+  {
+    "id": "previsao-ciclo",
+    "category": "metricas",
+    "title": "Como calcular previsão ponderada, ciclo médio e gargalo?",
+    "summary": "A previsão ponderada combina valor e probabilidade. O ciclo mede a duração dos negócios ganhos. O gargalo destaca onde está concentrado o maior valor em aberto.",
+    "steps": [
+      {
+        "title": "Previsão ponderada ou forecast",
+        "text": "Nos negócios abertos de contas ativas ou em espera com valor estimado informado, multiplique o valor pela probabilidade dividida por 100 e some os resultados. Se houver valor realizado, ele tem preferência. A previsão mostra a posição atual."
+      },
+      {
+        "title": "Probabilidade ausente",
+        "text": "Use ganhos ÷ (ganhos + perdas) de todo o histórico filtrado. Sem nenhum encerramento, use 25%. Uma probabilidade informada de 0% permanece zero. Confira quantos negócios têm valor disponível."
+      },
+      {
+        "title": "Ciclo médio",
+        "text": "Para cada ganho fechado no período escolhido, calcule o tempo da criação do negócio ao fechamento em dias. Descarte intervalos inválidos ou negativos. Tire a média e arredonde para dias inteiros. Vendas importadas sem negócio não geram duração."
+      },
+      {
+        "title": "Tempo médio por etapa",
+        "text": "Some a duração de cada passagem que já tenha entrada e saída. Divida pelo número dessas passagens e arredonde em dias. Uma segunda passagem conta novamente. Uma etapa ainda aberta não aumenta a média. Sem amostras, o zero não indica rapidez."
+      },
+      {
+        "title": "Maior gargalo",
+        "text": "O título prioriza a etapa com maior soma estimada em aberto e, no empate, mais oportunidades. O aviso de tempo destaca a etapa cuja média mais excede o limite em dias. Podem ser etapas diferentes."
+      }
+    ],
+    "outcome": "Uma oportunidade de R$ 10.000 com probabilidade de 60% e outra de R$ 4.000 com probabilidade de 25% resultam em pipeline de R$ 14.000 e previsão ponderada de R$ 7.000. A receita só entra quando houver venda registrada.",
+    "related": [
+      "pipeline-funis",
+      "atencao-etapas",
+      "metas-financeiras",
+      "receita-ticket"
+    ]
+  },
+  {
+    "id": "orcamentos-abertos",
+    "category": "metricas",
+    "title": "Como são calculados propostas abertas, negociação e validade?",
+    "summary": "O Painel separa a quantidade de orçamentos enviados do valor das oportunidades em orçamento ou negociação. Uma oportunidade pode ter mais de uma proposta.",
+    "steps": [
+      {
+        "title": "Propostas abertas",
+        "text": "Conte orçamentos com estado enviado, vinculados a negócios abertos em contas ativas ou em espera. Cada versão ainda enviada conta separadamente. Marcar um envio sem gravar um orçamento não cria valor para esse total."
+      },
+      {
+        "title": "Total de venda",
+        "text": "Para cada orçamento, some quantidade × preço dos itens de venda. Calcule o desconto percentual sobre o bruto, arredonde o desconto em centavos e subtraia. Some os totais líquidos. Locação e cortesia são apuradas separadamente."
+      },
+      {
+        "title": "Em orçamento ou negociação",
+        "text": "Some o valor dos negócios abertos nas etapas Orçamento, Negociação de aquisição e Novo orçamento de recorrência. O cartão usa o valor realizado se houver, depois a estimativa. A etapa Negociação própria da recorrência não integra essa soma nesta versão."
+      },
+      {
+        "title": "Validade e alerta",
+        "text": "Some os dias de validade à data do envio ou, sem ela, à criação. Faltando de zero a cinco dias, há alerta de vencimento próximo. A partir do dia seguinte ao limite, o alerta muda para vencido. A regra exige proposta enviada e negócio aberto."
+      }
+    ],
+    "outcome": "Dois itens de R$ 500 com desconto de 10% somam R$ 900. Se a oportunidade permanecer estimada em R$ 1.200, o total das propostas e o total em negociação serão diferentes.",
+    "related": [
+      "pipeline-funis",
+      "enviar-proposta",
+      "alertas-gestao"
+    ]
+  },
+  {
+    "id": "execucao-prazos",
+    "category": "metricas",
+    "title": "Como calcular execução, pontualidade e tarefas atrasadas?",
+    "summary": "Execução pergunta quantas tarefas com prazo já encerrado foram feitas em dia. Pontualidade entre concluídas pergunta quantas das tarefas entregues respeitaram o prazo.",
+    "steps": [
+      {
+        "title": "Execução de 30 dias",
+        "text": "A janela inclui hoje e as 29 datas anteriores no horário de Brasília. Para a divisão, só entram vencimentos de dias encerrados, de 29 dias atrás até ontem. Retire as canceladas. As vencidas que continuam pendentes permanecem no denominador."
+      },
+      {
+        "title": "Conte as entregas no prazo",
+        "text": "Divida as tarefas dessa base concluídas até o dia do vencimento pelas tarefas da base e multiplique por 100. Sem vencimentos elegíveis, aparece “Sem base” ou um traço. A faixa é favorável a partir de 80%, intermediária de 60% até antes de 80% e crítica abaixo de 60%."
+      },
+      {
+        "title": "No prazo entre concluídas",
+        "text": "Na tabela por vendedor, divida as concluídas até o dia do prazo por todas as concluídas no período de conclusão selecionado. Uma tarefa feita à noite no dia previsto conta em dia nesse quadro. A nota de premiação compara também a hora."
+      },
+      {
+        "title": "Feitas e atrasadas",
+        "text": "Feitas usa a data da conclusão. Tarefas atrasadas conta pendências com vencimento antes de hoje nas contas ativas ou em espera. Tarefas por tipo agrupa as conclusões por modalidade, como ligação ou visita."
+      },
+      {
+        "title": "Agenda de Meu dia",
+        "text": "Pendentes de hoje usam a data de vencimento. Feitas hoje usa a data de conclusão, mesmo se a tarefa era de outro dia. O total diário soma esses dois grupos. Visitas próximas inclui as pendentes de hoje até sete dias à frente, inclusive."
+      }
+    ],
+    "outcome": "Das 10 tarefas que venceram, 6 foram feitas em dia, 2 depois do prazo e 2 seguem pendentes. A execução é 6 ÷ 10 = 60%. Se as 8 entregas foram as únicas concluídas no período selecionado, a pontualidade é 6 ÷ 8 = 75%.",
+    "related": [
+      "desempenho-equipe",
+      "alertas-gestao",
+      "ranking-premiacao",
+      "gerenciar-tarefa"
+    ]
+  },
+  {
+    "id": "desempenho-equipe",
+    "category": "metricas",
+    "title": "Como comparar desempenho, participação e constância da equipe?",
+    "summary": "No Painel, “Quem está fazendo o quê” detalha o período escolhido. Em Gestão, o Pulso da equipe usa execução e pendências para indicar quem precisa de acompanhamento.",
+    "steps": [
+      {
+        "title": "Participação e avanços",
+        "text": "Participação = conclusões da pessoa ÷ conclusões de toda a equipe exibida × 100. Avanços contam entradas no histórico de etapas depois da primeira, pela data da mudança. Uma oportunidade pode mudar várias vezes e uma volta de etapa também conta."
+      },
+      {
+        "title": "Atraso médio e faixas",
+        "text": "A média usa apenas tarefas concluídas depois do dia combinado. Some os dias de atraso e divida pelas entregas tardias. As faixas de pendências usam blocos completos de 24 horas desde o vencimento, de 1 a 3 dias, de 4 a 7 e 8 ou mais. Por isso, uma tarefa de ontem pode ainda não entrar na primeira faixa."
+      },
+      {
+        "title": "Registros e última ação",
+        "text": "A coluna Registros conta interações do autor no período. Sem agir há conta dias completos desde a última conclusão ou interação do autor em todo o histórico. Sem histórico, o tempo fica indisponível. A meta de registros tem outra composição."
+      },
+      {
+        "title": "Constância diária",
+        "text": "Cada ponto soma as atividades concluídas da pessoa e as interações de sua autoria naquele dia, exceto cobranças. O Painel usa 14 dias e Metas usa 21, incluindo hoje."
+      },
+      {
+        "title": "Pulso da equipe",
+        "text": "A liderança e a menor execução usam as taxas com base disponível. O destaque de acompanhamento prioriza quem tem mais alertas de atraso e desempata pelo total de alertas. A tabela de gestão usa os últimos 30 dias para feitas, avanços e ganhos."
+      },
+      {
+        "title": "Vendas, canal e registros",
+        "text": "Vendido soma a receita consolidada atribuída à pessoa, e vendas conta suas operações. No acompanhamento do agente, uma mensagem com gravação bem-sucedida conta uma vez, mesmo com várias ações. Consultas e erros são separados. Áudio descreve o formato da mensagem e pode coincidir com qualquer resultado."
+      }
+    ],
+    "outcome": "Se foram concluídas 50 tarefas na equipe e 10 são suas, sua participação é 20%. Se duas das suas entregas atrasaram 1 e 5 dias, seu atraso médio é 3 dias, sem incluir as oito pontuais.",
+    "related": [
+      "execucao-prazos",
+      "ritmo-registros",
+      "ranking-premiacao",
+      "gestao-equipe"
+    ]
+  },
+  {
+    "id": "carteira-cadastro",
+    "category": "metricas",
+    "title": "Como calcular classes A, B e C, foco e cadastro completo?",
+    "summary": "A classe usa o potencial mensal informado. Foco é uma marcação comercial independente. O cadastro mínimo soma oito verificações, com um ponto por requisito.",
+    "steps": [
+      {
+        "title": "Classifique pelo potencial mensal",
+        "text": "No padrão, A começa em R$ 50.000. B vai de R$ 10.000 até antes de R$ 50.000. C exige valor positivo abaixo de R$ 10.000. Sem potencial positivo, a ficha fica sem classe. Os limites configurados em Carteira têm prioridade."
+      },
+      {
+        "title": "Verifique o contato da conta foco",
+        "text": "Uma conta ativa marcada como foco gera alerta se nunca teve contato registrado ou se o tempo desde o último contato superar o prazo configurado. O padrão é 15 dias completos. Vale a data mais recente entre uma interação que não seja de IA e uma atividade concluída."
+      },
+      {
+        "title": "Confira os oito itens",
+        "text": "Cada linha da tabela vale um ponto. Para liberar uma proposta são necessários os oito. A leitura de um dado antigo não garante que uma nova edição passe em todas as validações de formato."
+      },
+      {
+        "title": "Leia o percentual da equipe",
+        "text": "Divida contas com 8/8 pelo total de contas ativas ou em espera do responsável e multiplique por 100. Arredonde para o percentual inteiro. Sem contas, a Gestão mostra ausência de base."
+      },
+      {
+        "title": "Qualidade ampliada",
+        "text": "Some um ponto por item presente entre CNPJ, cidade com UF, região, ramo, número de colhedoras, tipo de prensa, marca atual, potencial, contato decisor ou comprador, técnico ou mecânico e contato com WhatsApp. Considere contatos ativos. Divida por 11, multiplique por 100 e arredonde. Oito de onze dão 73%. Esse percentual é independente do cadastro mínimo de oito itens."
+      }
+    ],
+    "outcome": "Uma ficha com potencial de R$ 10.000 entra em B pelos limites padrão. Se faltar só o telefone, o cadastro fica em 7/8. A marca de foco não muda a classe nem substitui um requisito.",
+    "related": [
+      "alertas-gestao",
+      "ficha-cliente",
+      "preparar-proposta",
+      "evitar-duplicidade"
+    ],
+    "table": {
+      "headers": [
+        "Requisito",
+        "O que conta na conferência"
+      ],
+      "rows": [
+        [
+          "Documento",
+          "CNPJ com 14 dígitos ou CPF com 11."
+        ],
+        [
+          "Cidade e UF",
+          "Cidade com pelo menos três caracteres e UF. Nome de rota usado como cidade não atende."
+        ],
+        [
+          "Local no mapa",
+          "Latitude e longitude válidas e diferentes do ponto zero e do centro do país. Ponto marcado como centro municipal não atende. Pares legados válidos sem precisão declarada continuam elegíveis."
+        ],
+        [
+          "Ramo",
+          "Ramo preenchido."
+        ],
+        [
+          "Já compra",
+          "Resposta Sim ou Não. “Não sei” fica pendente."
+        ],
+        [
+          "Potencial mensal",
+          "Valor maior que zero."
+        ],
+        [
+          "Contato",
+          "Pelo menos um contato ativo com telefone no campo WhatsApp contendo dez ou mais dígitos."
+        ],
+        [
+          "Rota",
+          "Vínculo com pelo menos uma rota existente."
+        ]
+      ]
+    }
+  },
+  {
+    "id": "metas-financeiras",
+    "category": "metricas",
+    "title": "Como calcular meta de vendas, atingimento, recuperação e projeção?",
+    "summary": "A meta base usa os meses de vigência. A meta de recuperação redistribui o saldo que ficou dos períodos anteriores. O atingimento e a nota de vendas usam a base.",
+    "steps": [
+      {
+        "title": "Distribua o valor anual",
+        "text": "Entram vendedores, representantes e demais participantes definidos nas metas. Separe os valores individuais positivos e divida o saldo positivo entre os participantes sem valor próprio. Os centavos restantes seguem a ordem dos identificadores. Sem saldo, essas pessoas podem ficar com meta zero."
+      },
+      {
+        "title": "Calcule a base vigente",
+        "text": "Divida o objetivo anual por 12 e multiplique pelos meses vigentes do período. Mês, trimestre, semestre e ano seguem o calendário. Se a meta começa em julho, só julho a dezembro pesam no ano. As vendas anteriores ao início não entram no realizado da meta."
+      },
+      {
+        "title": "Atingimento e falta",
+        "text": "Atingimento = vendido desde o início vigente do período até agora ÷ meta base × 100. Falta = meta base menos vendido, com mínimo zero. Para o saldo do ano, use a base anual vigente e as vendas acumuladas na vigência. Sem meta positiva, não há percentual de atingimento."
+      },
+      {
+        "title": "Meta de recuperação",
+        "text": "Subtraia da base anual vigente o vendido antes do período, dentro da vigência. Divida o saldo positivo pelos meses desde o início vigente do período até dezembro. Multiplique pelos meses vigentes do período escolhido. Para o ano, vale a base anual vigente."
+      },
+      {
+        "title": "Ritmo e projeção",
+        "text": "Multiplique a meta pela fração de tempo do período que já passou. Se o realizado atingir esse valor, está no ritmo. No Painel, a projeção mensal divide o vendido pela fração transcorrida do mês, com piso de 3% nessa fração. É uma extrapolação do ritmo atual."
+      },
+      {
+        "title": "Ranking financeiro",
+        "text": "Ordena pelo valor vendido e, em empate, pelo percentual atingido. A lista distingue quem vendeu sem meta positiva. A classificação da premiação combina quatro critérios."
+      }
+    ],
+    "outcome": "Uma meta anual de R$ 120.000 com início em julho vale R$ 60.000 no ano e R$ 10.000 por mês. Se julho fechou em R$ 5.000, a recuperação de agosto é (60.000 − 5.000) ÷ 5 = R$ 11.000. Vender R$ 8.000 em agosto representa 80% da base.",
+    "related": [
+      "caminho-meta",
+      "ritmo-registros",
+      "ranking-premiacao",
+      "configurar-metas"
+    ]
+  },
+  {
+    "id": "caminho-meta",
+    "category": "metricas",
+    "title": "Quantas vendas e orçamentos faltam para atingir a meta?",
+    "summary": "O caminho da meta estima o volume necessário para cobrir o que falta no mês. Ele usa o histórico de negócios encerrados e pode diferir da conversão de 90 dias.",
+    "steps": [
+      {
+        "title": "Escolha a base",
+        "text": "Subtraia o vendido da meta mensal base. Use zero se a meta já foi atingida. O histórico para estimar o esforço é o do vendedor. Com menos de três negócios ganhos pela pessoa, o sistema usa o histórico da equipe."
+      },
+      {
+        "title": "Estime o ticket",
+        "text": "Tire a média dos negócios ganhos com valor positivo, usando primeiro o realizado e depois o estimado. Com menos de três valores positivos, o sistema adota R$ 25.000 como referência."
+      },
+      {
+        "title": "Estime a conversão",
+        "text": "Com pelo menos cinco negócios encerrados e uma ou mais perdas, divida ganhos pelo total de ganhos e perdas. Caso contrário, use 40%. Para dimensionar o esforço, a taxa usada como divisor tem piso de 5%."
+      },
+      {
+        "title": "Arredonde cada etapa para cima",
+        "text": "Vendas necessárias = falta mensal ÷ ticket médio. Orçamentos necessários = vendas necessárias já arredondadas ÷ conversão. O pipeline do vendedor soma as estimativas dos seus negócios abertos e não é abatido do que falta vender."
+      }
+    ],
+    "outcome": "Faltam R$ 60.000. Com ticket de R$ 25.000, a conta dá 2,4 e o sistema indica 3 vendas. Com conversão de 40%, são 3 ÷ 0,40 = 7,5, ou 8 orçamentos.",
+    "related": [
+      "metas-financeiras",
+      "pipeline-funis",
+      "receita-ticket"
+    ]
+  },
+  {
+    "id": "ritmo-registros",
+    "category": "metricas",
+    "title": "Como calcular a meta de registros, os dias úteis e o ritmo necessário?",
+    "summary": "Um registro para a meta é uma atividade concluída ou uma interação de autoria da pessoa, exceto cobrança de gestor. A contagem soma eventos e pode incluir mais de uma ação na mesma empresa.",
+    "steps": [
+      {
+        "title": "Conte os eventos",
+        "text": "Atividades usam a data da conclusão ou, se ausente, o vencimento. Interações usam a data do registro. O sistema soma as duas fontes no período. Uma conclusão e uma nota separada podem somar dois registros."
+      },
+      {
+        "title": "Converta a meta para o período",
+        "text": "Use o valor individual positivo, se definido, ou o geral. A referência padrão é 40 por mês. Meta diária × dias úteis, semanal × dias úteis ÷ 5 ou mensal × meses do período. Arredonde a meta para um inteiro, com mínimo de um."
+      },
+      {
+        "title": "Calcule o esperado até hoje",
+        "text": "Multiplique a meta pelos dias úteis decorridos, incluindo hoje quando for útil, e divida pelos dias úteis do período. Arredonde ao inteiro. O saldo de ritmo é realizado menos esperado. Ao atingir a meta, o resultado é meta batida. Abaixo dela, atingir o esperado significa estar no ritmo."
+      },
+      {
+        "title": "Calcule o esforço restante",
+        "text": "Divida o que falta pelos dias úteis restantes, incluindo hoje se útil. A média base divide a meta pelos dias úteis totais. Ambas aparecem com uma casa decimal. Sem dias restantes, a necessidade diária fica em zero e o saldo ainda mostra a falta."
+      },
+      {
+        "title": "Confira o calendário",
+        "text": "A conta exclui sábados, domingos e os feriados fixos de 1º de janeiro, 21 de abril, 1º de maio, 7 de setembro, 12 de outubro, 2, 15 e 20 de novembro e 25 de dezembro. Não inclui feriados locais ou móveis."
+      },
+      {
+        "title": "Separe metas por tipo",
+        "text": "Uma meta específica de ligação, visita ou outra atividade conta apenas conclusões da pessoa daquele tipo a partir do início da janela diária, semanal ou mensal. A semana começa na segunda-feira."
+      }
+    ],
+    "outcome": "Para 40 registros em 20 dias úteis, a média base é 2 por dia. No 11º dia útil são esperados 22. Com 15 feitos, faltam 25. Restando 10 dias úteis com hoje, são necessários 2,5 por dia.",
+    "related": [
+      "desempenho-equipe",
+      "metas-financeiras",
+      "ranking-premiacao",
+      "rotas-tempo"
+    ]
+  },
+  {
+    "id": "ranking-premiacao",
+    "category": "metricas",
+    "title": "Como calcular a nota geral, o ranking e a elegibilidade ao prêmio?",
+    "summary": "A nota geral é a média ponderada das notas de vendas, atividades, registros e qualidade com IA. O sistema usa os pesos configurados, arredonda a nota e depois confere os mínimos.",
+    "steps": [
+      {
+        "title": "Calcule as quatro notas",
+        "text": "Use as regras da tabela. As notas de cada componente são arredondadas ao inteiro e limitadas entre 0 e 100. Os pesos padrão são 40, 20, 20 e 20. A configuração da equipe prevalece."
+      },
+      {
+        "title": "Faça a média ponderada",
+        "text": "Multiplique cada nota pelo peso correspondente, some os produtos e divida pela soma dos pesos, com divisor mínimo de um. Arredonde para o inteiro mais próximo. A maior nota vem primeiro. Em empate, vale o maior valor vendido."
+      },
+      {
+        "title": "Confira os requisitos cumulativos",
+        "text": "A nota final deve atingir 70. Havendo atividades, a pontualidade deve alcançar 80% da meta de pontualidade configurada. Havendo pedidos avaliados, a clareza deve alcançar 80% da meta de qualidade configurada. Uma meta de 80% exige 64%. Sem amostra, o respectivo mínimo não bloqueia a simulação."
+      },
+      {
+        "title": "Confira o horário de entrega",
+        "text": "Nesta nota, a pontualidade compara o instante da conclusão com o instante do prazo. Uma entrega posterior no mesmo dia pode perder pontos aqui. Uma tarefa concluída sem data de conclusão usa o vencimento e entra como pontual."
+      }
+    ],
+    "outcome": "Com notas de 80, 90, 70 e 60 nos pesos padrão, a média é (80 × 40 + 90 × 20 + 70 × 20 + 60 × 20) ÷ 100 = 76. Se a clareza medida for 60% e o mínimo for 64%, a pessoa não fica elegível. A simulação não autoriza pagamento.",
+    "related": [
+      "metas-financeiras",
+      "ritmo-registros",
+      "execucao-prazos",
+      "configurar-metas",
+      "metricas-atendimento"
+    ],
+    "table": {
+      "headers": [
+        "Componente",
+        "Como chega à nota"
+      ],
+      "rows": [
+        [
+          "Vendas",
+          "Vendido ÷ meta base × 100. Sem meta positiva, uma venda positiva dá 100 e a ausência de venda dá zero."
+        ],
+        [
+          "Volume de atividades",
+          "Concluídas ÷ volume esperado × 100. Para cada mês, some metas diárias × 20, semanais × 4 e mensais × 1. Sem volume configurado, use 20 por mês."
+        ],
+        [
+          "Atividades",
+          "60% da nota de volume + 40% da pontualidade entre concluídas. Sem conclusões, a pontualidade vale zero na composição."
+        ],
+        [
+          "Registros",
+          "Realizado ÷ meta de registros convertida para o período × 100."
+        ],
+        [
+          "Clareza da IA",
+          "Pedidos sem erro ÷ total de pedidos da pessoa no período × 100. Falha, erro reportado, confirmação indevida ou limite de etapas contam como erro. Consultas sem erro entram como válidas."
+        ],
+        [
+          "Volume do canal",
+          "Mensagens classificadas como gravadas ÷ meta de conversas do período × 100. A meta padrão é 15 por mês. Cada mensagem bem-sucedida conta uma vez."
+        ],
+        [
+          "Qualidade com IA",
+          "65% da clareza + 35% da nota de volume do canal. Sem amostra de clareza, usa apenas a nota de volume."
+        ]
+      ]
+    }
+  },
+  {
+    "id": "rotas-tempo",
+    "category": "metricas",
+    "title": "Como o sistema estima quilômetros, deslocamento e horário das visitas?",
+    "summary": "Rotas usa a distância e a duração por estrada quando há dados completos. A estimativa local usa a posição dos pontos. A agenda inclui folgas e respeita a jornada.",
+    "steps": [
+      {
+        "title": "Confira a origem dos quilômetros",
+        "text": "O cálculo por estrada usa o caminho entre paradas, na ordem exibida. Na estimativa local, some os trechos em linha reta, multiplique por 1,35 e arredonde para quilômetros inteiros. Com menos de dois pontos não há trecho."
+      },
+      {
+        "title": "Converta tempo de estrada",
+        "text": "Sem tempo do provedor, o sistema estima cada trecho a 60 km/h. A agenda acrescenta 20% ao tempo de direção e arredonda para minutos. A primeira parada não inclui deslocamento de casa ou da sede."
+      },
+      {
+        "title": "Reserve o atendimento",
+        "text": "Cada parada acrescenta 20 minutos de portaria e 10 de espera. A visita padrão dura 60 minutos. A jornada vai das 8h às 18h em dias úteis, com almoço das 12h às 13h. Se a visita não couber antes das 18h, passa para o próximo dia útil."
+      },
+      {
+        "title": "Confira quem executa",
+        "text": "Filtrar a carteira de um vendedor muda as empresas disponíveis. A agenda é da pessoa conectada. O prazo da tarefa de confirmação é às 9h do dia útil anterior à visita ou agora, se esse horário já passou."
+      }
+    ],
+    "outcome": "Sem estrada antes da primeira parada, o primeiro atendimento pode começar às 8h30. Um trecho de 50 minutos reserva 60 minutos para dirigir e mais 30 para portaria e espera. Confira pontos aproximados antes de confirmar a rota.",
+    "related": [
+      "prioridade-visitas",
+      "planejar-rota",
+      "agenda-rota",
+      "ritmo-registros"
+    ]
+  },
+  {
+    "id": "duplicidade-fichas",
+    "category": "metricas",
+    "title": "Como a tela de Nova empresa identifica possíveis clientes duplicados?",
+    "summary": "A tela combina sinais de nome, cidade, CNPJ e telefone. Uma sugestão é um pedido de conferência. A ausência de alerta também não garante que a ficha seja inédita.",
+    "steps": [
+      {
+        "title": "Quando a comparação começa",
+        "text": "Basta digitar um nome com quatro caracteres, oito dígitos de CNPJ ou oito dígitos no telefone do contato. A lista mostra até três sugestões com pontuação de pelo menos 0,60, da maior para a menor."
+      },
+      {
+        "title": "Nome e cidade",
+        "text": "O cálculo ignora acentos, pontuação, palavras repetidas e termos genéricos como Usina, Grupo e Ltda. Divida o número de palavras significativas em comum pela quantidade de palavras significativas do nome menor. Sem palavras úteis, o resultado é zero. Com semelhança de pelo menos 0,50 e cidade igual, some 0,20."
+      },
+      {
+        "title": "CNPJ e telefone",
+        "text": "Quando todos os dígitos de CNPJ informados coincidem com os da ficha e há pelo menos oito dígitos, a nota passa a 1,50. Se os oito últimos dígitos do telefone coincidirem com os de um contato, a nota sobe para pelo menos 1,20. A nota indica ordem de revisão, não probabilidade."
+      },
+      {
+        "title": "Confira antes de juntar",
+        "text": "O cálculo de sugestões desse formulário não compara CPF ou e-mail. Confira também esses dados, razão social, município, contatos e histórico. Pessoas distintas podem compartilhar um telefone e filiais podem ter CNPJs diferentes. Em dúvida, peça confirmação à equipe."
+      }
+    ],
+    "outcome": "Se os nomes têm duas palavras úteis cada e uma coincide, a semelhança é 0,50. Na mesma cidade, 0,50 + 0,20 = 0,70. O cadastro passa a aparecer entre os candidatos, sem unir nenhuma ficha automaticamente.",
+    "related": [
+      "evitar-duplicidade",
+      "clientes-compradores",
+      "carteira-cadastro"
+    ]
+  },
+  {
+    "id": "prioridade-visitas",
+    "category": "metricas",
+    "title": "Como se calcula a prioridade de visita em Rotas?",
+    "summary": "A lista ordena as contas ativas e em espera pela soma dos pontos. Em empate, aparece primeiro quem está há mais tempo sem contato.",
+    "steps": [
+      {
+        "title": "Some as condições da tabela",
+        "text": "Aplique cada motivo uma vez por empresa. Três tarefas vencidas continuam valendo três pontos no total pelo atraso. Para classe e foco, aplique somente a alternativa correspondente de cada grupo."
+      },
+      {
+        "title": "Confira a data de contato",
+        "text": "O cálculo usa a interação mais recente que não seja de IA ou a última atividade concluída. O adicional de tempo só começa depois de 20 dias. A marca de foco e o tempo sem contato podem pontuar juntos."
+      },
+      {
+        "title": "Separe prioridade e ordem de viagem",
+        "text": "A pontuação orienta a seleção. O percurso pode mudar conforme a partida, as distâncias e a estratégia escolhida. Alta urgência ou tarefa atrasada qualificam uma parada como urgente. O limite é de 25 paradas por rota."
+      },
+      {
+        "title": "Confira a precisão",
+        "text": "Uma localização no centro da cidade pode entrar no planejamento como aproximada, embora fique pendente no requisito de localização do cadastro. Confirme o destino antes de viajar."
+      }
+    ],
+    "outcome": "Uma empresa de classe A, com tarefa atrasada, alerta de foco e 35 dias sem contato soma 3 + 3 + 4 + 2 = 12 pontos se as demais condições estiverem ausentes.",
+    "related": [
+      "rotas-tempo",
+      "carteira-cadastro",
+      "alertas-gestao"
+    ],
+    "table": {
+      "headers": [
+        "Condição",
+        "Pontos"
+      ],
+      "rows": [
+        [
+          "Uma ou mais tarefas atrasadas",
+          "+3"
+        ],
+        [
+          "Urgência alta",
+          "+3"
+        ],
+        [
+          "Classe ou potencial",
+          "A soma 3, B soma 1. Sem classe e com potencial antigo alto, soma 2."
+        ],
+        [
+          "Foco",
+          "+4 com alerta de falta de contato ou +1 pela marca de foco sem esse alerta."
+        ],
+        [
+          "Etapa do negócio aberto mais recente",
+          "+2 em Homologação, Pós-venda, Relacionamento ou Negociação da aquisição."
+        ],
+        [
+          "Alerta de estagnação",
+          "+1"
+        ],
+        [
+          "Tempo sem contato",
+          "21 a 29 dias somam 1, 30 a 44 somam 2, 45 a 59 somam 3, 60 ou mais somam 4. Sem histórico, soma 4."
+        ]
+      ]
+    }
+  },
+  {
+    "id": "metricas-atendimento",
+    "category": "metricas",
+    "title": "Como interpretar clareza, fluidez, erros e pendências no atendimento com IA?",
+    "summary": "Na supervisão do atendimento, cada conversa reúne mensagens e tentativas de processamento. A clareza avalia o conteúdo dos pedidos. A nota de Metas usa outra regra, baseada na proporção de pedidos sem erro.",
+    "steps": [
+      {
+        "title": "Clareza do pedido",
+        "text": "A nota começa em 100. Sem identificação de cliente, perde 45 pontos. Sem relato do resultado, perde 30. Sem próximo passo, perde 25. Se houver recusa e a nota superar 65, cai para 60. Se o assistente pedir informação faltante e a nota ainda superar 75, cai para 70. O mínimo é 15. Comandos simples reconhecidos recebem 100 e consultas reconhecidas sem recusa recebem 95."
+      },
+      {
+        "title": "Faixas e média de clareza",
+        "text": "De 85 a 100 é completo, de 55 a 84 é parcial e abaixo de 55 é vago. A conversa usa a média arredondada das avaliações. A equipe usa a média entre conversas. O cálculo é uma estimativa baseada nos sinais detectados no texto e nas ações."
+      },
+      {
+        "title": "Taxa de acerto e fluidez",
+        "text": "A taxa de acerto usa tentativas sem erro de IA ÷ tentativas × 100. Pedidos incompletos da equipe e erros corrigidos automaticamente ficam fora dos erros de IA. A fluidez começa em 100, perde 18 por erro, 10 por uso de contingência e 8 se houver ação pendente. O mínimo é 25. O resumo usa a média das conversas."
+      },
+      {
+        "title": "Tempo e ações",
+        "text": "O tempo médio de uma conversa considera apenas durações positivas. O resumo tira a média dos tempos positivos das conversas. Uma mensagem pode gerar várias ações. Uma correção automática conta pelo menos uma gravação e também entra no total de autocorreções."
+      },
+      {
+        "title": "Quem precisa agir",
+        "text": "Erro não resolvido e sem revisão, ou última mensagem recebida sem resposta há mais de dois minutos, pede intervenção da IA. Sem esses motivos, pergunta final ao vendedor ou ação a confirmar indica pendência da equipe. O uso de contingência também pode pedir atenção."
+      },
+      {
+        "title": "Conversas em aberto e fechadas",
+        "text": "Em aberto inclui pendência de um dos lados ou sinalização de intervenção ou atenção. Fechadas com registro incluem encerramentos com gravação e autocorreções. Uma consulta respondida sem gravação é um resultado próprio."
+      }
+    ],
+    "outcome": "Com um erro, uma contingência e uma ação pendente, a fluidez da conversa é 100 − 18 − 10 − 8 = 64. Confira as mensagens da conversa antes de concluir a causa.",
+    "related": [
+      "ranking-premiacao",
+      "atendimento-ia",
+      "desempenho-equipe"
+    ]
   }
 ]

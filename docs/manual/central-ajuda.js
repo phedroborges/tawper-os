@@ -17,7 +17,7 @@ export function initializeHelpCenter(root = document, {embedded = false} = {}) {
   const categorySection = getById('category-section');
   const popularSection = getById('popular-section');
   const printButton = getById('print-article');
-  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const stopWords = new Set(['como','para','uma','com','que','qual','quais','por','dos','das','sobre','meu','minha','nao','posso','fazer','quero','preciso','de','do','da','no','na','os','as','em','um']);
   const index = articles.map(article => ({
     article,
@@ -25,7 +25,9 @@ export function initializeHelpCenter(root = document, {embedded = false} = {}) {
     category: article.dataset.category,
     categoryName: article.dataset.categoryName,
     summary: article.querySelector('.article-summary').textContent,
-    text: normalize(article.textContent + ' ' + article.id.replace(/-/g, ' ')),
+    text: normalize([article.textContent, article.id, article.dataset.categoryName,
+      article.dataset.category === 'metricas' ? 'cálculo calculado calculada fórmula indicadores métricas' : '',
+    ].join(' ')),
   }));
   let currentCategory = '';
   let activeArticle = null;
@@ -49,7 +51,7 @@ export function initializeHelpCenter(root = document, {embedded = false} = {}) {
     if (resultSection.hidden) { getById('search-status').textContent = ''; return; }
     const matches = index.filter(item => !currentCategory || item.category === currentCategory)
       .filter(item => !hasQuery || (tokens.length ? tokens.every(token => item.text.includes(token)) : normalize(item.title).includes(normalize(raw))))
-      .map(item => ({item, score: tokens.reduce((total, token) => total + (normalize(item.title).includes(token) ? 10 : 0) + (normalize(item.summary).includes(token) ? 3 : 0), 0)}))
+      .map(item => ({item, score: tokens.reduce((total, token) => total + (item.article.id === token ? 20 : 0) + (normalize(item.title).split(' ').includes(token) ? 10 : 0) + (normalize(item.summary).includes(token) ? 3 : 0), 0)}))
       .sort((a,b) => b.score - a.score);
     const name = root.querySelector('[data-category-id="' + currentCategory + '"]')?.dataset.categoryName || '';
     getById('result-title').textContent = hasQuery ? 'Resultados para “' + raw + '”' : name;

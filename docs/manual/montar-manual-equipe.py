@@ -7,6 +7,7 @@ HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent.parent
 CATEGORIES={
  'primeiros-passos':('Primeiros passos','Entenda a rotina, sua conta e os perfis de acesso.','<path d="M3 10 12 3l9 7v10H3Z"/><path d="M9 20v-7h6v7"/>'),
+ 'metricas':('Métricas e regras','Confira o que gera risco, os prazos e as fórmulas de cada indicador.','<path d="M3 3v18h18M7 15l4-5 4 3 6-8M16 5h5v5"/>'),
  'clientes':('Clientes e contatos','Cadastre, encontre e entenda cada relacionamento.','<path d="M4 21V4h11v17M15 9h5v12M8 8h3M8 12h3M8 16h3M2 21h20"/>'),
  'agenda':('Atividades e visitas','Organize compromissos, resultados e próximos passos.','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18m-12 5 2 2 4-4"/>'),
  'funis-vendas':('Funis e vendas','Avance com critérios e registre decisões comerciais.','<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16M5 8h2m4 4h2m4 4h2"/>'),
@@ -59,7 +60,7 @@ def build():
   if a.get('comparison'):
    body+='<div class="comparison">'+''.join('<div class="comparison-card"><h3>'+escape(x['title'])+'</h3><p>'+escape(x['text'])+'</p></div>' for x in a['comparison'])+'</div>'
   for journey in a.get('journeys',[]):body+=flow(journey['items'],journey['title'])
-  body+=heading(id,'passos','Como fazer')+'<ol class="step-list">'+''.join('<li class="step"><span class="step-number">'+str(i+1)+'</span><div><h3>'+escape(s['title'])+'</h3><p>'+escape(s['text'])+'</p></div></li>' for i,s in enumerate(a['steps']))+'</ol>'
+  body+=heading(id,'passos','Como interpretar e calcular' if a['category']=='metricas' else 'Como fazer')+'<ol class="step-list">'+''.join('<li class="step"><span class="step-number">'+str(i+1)+'</span><div><h3>'+escape(s['title'])+'</h3><p>'+escape(s['text'])+'</p></div></li>' for i,s in enumerate(a['steps']))+'</ol>'
   if a.get('table'):
    t=a['table'];body+=heading(id,'referencia','Consulte durante o uso')+'<div class="table-wrap"><table><thead><tr>'+''.join('<th scope="col">'+escape(x)+'</th>' for x in t['headers'])+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+escape(x)+'</td>' for x in row)+'</tr>' for row in t['rows'])+'</tbody></table></div>'
   if a.get('extra'):body+='<h3>'+escape(a['extra']['title'])+'</h3><p>'+escape(a['extra']['text'])+'</p>'
@@ -74,7 +75,7 @@ def build():
    body+=heading(id,'conferir','Confira antes de seguir')+'<ul class="checklist">'+''.join('<li><label><input type="checkbox">'+escape(x)+'</label></li>' for x in a['checklist'])+'</ul><p class="check-hint">Lista de apoio para sua revisão; marcar aqui não altera o sistema.</p>'
   if a.get('callout'):
    body+='<aside class="callout"><strong>'+escape(a['callout']['title'])+'</strong><p>'+escape(a['callout']['text'])+'</p></aside>'
-  body+=heading(id,'resultado','Como conferir o resultado')+'<div class="success"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>Resultado esperado</b><p>'+escape(a['outcome'])+'</p></div>'
+  body+=heading(id,'resultado','Exemplo de cálculo' if a['category']=='metricas' else 'Como conferir o resultado')+'<div class="success"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg>Resultado esperado</b><p>'+escape(a['outcome'])+'</p></div>'
   if a.get('faq'):
    body+=heading(id,'duvidas','Dúvidas sobre este assunto')+'<div class="faq">'+''.join('<details><summary>'+escape(x['q'])+'</summary><p>'+escape(x['a'])+'</p></details>' for x in a['faq'])+'</div>'
   if a.get('related'):
@@ -83,12 +84,12 @@ def build():
   bodies+='<article class="help-article" id="'+id+'" data-title="'+escape(a['title'],quote=True)+'" data-category="'+a['category']+'" data-category-name="'+escape(category_name,quote=True)+'" hidden>'+body+'</article>\n'
  popular=['cadastrar-cliente','registrar-atividade','avancar-etapa','confirmar-visita','enviar-proposta','cliente-nao-aparece']
  popular_links=''.join('<a class="article-link" href="#'+key+'">'+escape(by_id[key]['title'])+arrow()+'</a>' for key in popular)
- shortcuts=''.join('<a href="#'+key+'">'+label+'</a>' for key,label in [('cadastrar-cliente','Cadastrar cliente'),('confirmar-visita','Confirmar visita'),('preparar-proposta','Preparar proposta'),('planejar-rota','Planejar rota')])
+ shortcuts=''.join('<a href="#'+key+'">'+label+'</a>' for key,label in [('categoria/metricas','Métricas e regras'),('cadastrar-cliente','Cadastrar cliente'),('confirmar-visita','Confirmar visita'),('preparar-proposta','Preparar proposta'),('planejar-rota','Planejar rota')])
  search_svg='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>'
  html=f'''<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0a1d3f"><meta name="description" content="Central de ajuda Tawper. Aprenda a cadastrar clientes, organizar atividades, usar funis, propostas, rotas e IA."><title>Central de ajuda · Tawper</title><style>{fonts}{(HERE/'central-ajuda.css').read_text(encoding='utf-8')}</style></head><body>
 <a class="skip" href="#conteudo">Ir para o conteúdo</a><header class="site-header"><div class="header-inner"><a class="brand-link" href="#inicio" aria-label="Tawper — início da central de ajuda"><img data-brand src="{logo}" alt="Tawper" width="141" height="40"></a><span class="header-label">Central de ajuda</span><div class="header-actions"><button class="button" id="focus-search" type="button" aria-label="Buscar na central de ajuda">{search_svg}<span class="label-wide">Buscar ajuda</span></button><button class="button" id="print-article" type="button" hidden>Imprimir artigo</button></div></div></header>
-<main id="conteudo" tabindex="-1"><section id="help-home"><div class="home-hero"><div class="eyebrow">Orientação para o dia a dia</div><h1>Como podemos ajudar?</h1><p class="hero-description">Encontre o caminho para realizar uma tarefa, entender uma regra ou resolver uma dúvida no Tawper.</p><form role="search" id="help-search-form"><label class="sr-only" for="help-search">O que você precisa fazer?</label><div class="search-box">{search_svg}<input id="help-search" type="search" placeholder="Ex.: como cadastrar um cliente ou confirmar uma visita" autocomplete="off"><button class="clear-search" id="clear-search" type="button" aria-label="Limpar busca" hidden>×</button></div></form><p class="search-hint" id="search-status" role="status" aria-live="polite">Procure por uma ação, assunto ou dúvida.</p><div class="shortcuts">{shortcuts}</div></div>
+<main id="conteudo" tabindex="-1"><section id="help-home"><div class="home-hero"><div class="eyebrow">Orientação para o dia a dia</div><h1>Como podemos ajudar?</h1><p class="hero-description">Encontre o caminho para realizar uma tarefa, entender uma regra ou resolver uma dúvida no Tawper.</p><form role="search" id="help-search-form"><label class="sr-only" for="help-search">O que você precisa fazer?</label><div class="search-box">{search_svg}<input id="help-search" type="search" placeholder="Ex.: negócio em risco, CAC ou cadastrar cliente" autocomplete="off"><button class="clear-search" id="clear-search" type="button" aria-label="Limpar busca" hidden>×</button></div></form><p class="search-hint" id="search-status" role="status" aria-live="polite">Procure por uma ação, assunto ou dúvida.</p><div class="shortcuts">{shortcuts}</div></div>
 <section class="home-section" id="result-section" hidden><div class="section-heading"><h2 id="result-title">Artigos</h2><p id="result-count"></p></div><div id="result-list"></div><a class="button" href="#inicio">Ver todos os assuntos</a></section>
 <section class="home-section" id="category-section"><div class="section-heading"><h2>Explore por assunto</h2><p>Da primeira abordagem ao acompanhamento da equipe.</p></div><div class="category-grid">{category_cards}</div></section>
 <section class="home-section" id="popular-section"><div class="section-heading"><h2>Preciso fazer agora</h2><p>Comece por uma destas tarefas.</p></div><div class="article-links">{popular_links}</div></section>

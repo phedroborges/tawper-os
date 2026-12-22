@@ -43,8 +43,20 @@ def verify():
         assert page.url==BASE+'/ajuda'
         assert desktop.get_by_role('link',name='Ajuda',exact=True).get_attribute('class').find('bg-soft')>=0
         assert page.locator('[data-help-center] img, [data-help-center] iframe, [data-help-center] code').count()==0
-        assert page.locator('[data-help-center] .help-article').count()==44
+        assert page.locator('[data-help-center] .help-article').count()==66
         assert page.locator('[data-help-center] .site-header').count()==0
+        page.locator('.shortcuts a[href="#categoria/metricas"]').click()
+        page.wait_for_function("document.querySelector('#result-title').textContent==='Métricas e regras'")
+        assert page.locator('#result-list .result-card').count()==22
+        page.locator('#result-list a[href="#cac"]').click()
+        page.wait_for_selector('#cac:visible')
+        assert 'R$ 500' in page.locator('#cac .success').inner_text()
+        page.locator('#cac .related-links a[href="#ltv"]').click()
+        page.wait_for_selector('#ltv:visible')
+        page.reload(wait_until='networkidle')
+        page.wait_for_selector('#ltv:visible')
+        page.locator('#focus-search').click()
+        page.wait_for_selector('#help-home:visible')
         page.locator('#help-search').fill('confirmar visita')
         page.locator('#result-list a[href="#confirmar-visita"]').click()
         page.wait_for_selector('#confirmar-visita:visible')
@@ -73,9 +85,10 @@ def verify():
 
         # Persiste apenas a base local demonstrativa para variar os perfis da interface.
         page.get_by_role('button',name='Notificações',exact=True).click()
-        mark=page.get_by_role('button',name='marcar como lidas',exact=True)
+        mark=page.get_by_role('button',name='Marcar esta página')
         if mark.count():mark.click()
         page.keyboard.press('Escape')
+        page.wait_for_function("Boolean(localStorage.getItem('tawper-os-demo'))", timeout=4500)
         saved=page.evaluate("localStorage.getItem('tawper-os-demo')")
         assert saved
         for role in ['admin','gestor','vendedor','representante']:
@@ -90,6 +103,8 @@ def verify():
             role_page.goto(BASE+'/ajuda',wait_until='networkidle')
             role_page.wait_for_selector('#help-home:visible')
             assert role_page.locator('aside.fixed').first.get_by_role('link',name='Ajuda',exact=True).is_visible(),role
+            role_page.locator('.shortcuts a[href="#categoria/metricas"]').click()
+            role_page.wait_for_selector('#result-list a[href="#negocios-em-risco"]:visible')
             role_context.close()
 
         page.set_viewport_size({'width':390,'height':844})
@@ -99,6 +114,14 @@ def verify():
         assert mobile_help.evaluate('(e)=>e.nextElementSibling.textContent.trim()')=='Configurações'
         mobile_help.click()
         drawer.wait_for(state='hidden')
+        page.locator('#help-search').fill('negócio que precisa de atenção')
+        page.locator('#result-list a[href="#atencao-etapas"]').click()
+        page.wait_for_selector('#atencao-etapas:visible')
+        assert page.locator('#atencao-etapas tbody tr').count()==13
+        assert page.locator('body').evaluate('(e)=>e.scrollWidth<=innerWidth')
+        page.screenshot(path=str(output/'prazos.png'))
+        page.locator('#focus-search').click()
+        page.wait_for_selector('#help-home:visible')
         page.locator('#help-search').fill('cadastrar cliente')
         page.locator('#result-list a[href="#cadastrar-cliente"]').click()
         page.wait_for_selector('#cadastrar-cliente:visible')
