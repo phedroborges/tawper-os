@@ -3,6 +3,7 @@ import { CARGO_TEXTO, PAPEL_TEXTO } from "./texto-pessoas";
 import { storedCNPJ, storedWhatsAppAssumindoNove } from "@/lib/br-ids";
 import type { Company, Contact, Papel } from "@/lib/types";
 import { normalize } from "@/lib/utils";
+import { ROLE_TO_DB } from "@/server/activity-map";
 import { invalidateCrmReadCache } from "@/server/crm";
 import { addContactRecord, updateCompanyRecord } from "@/server/persist";
 import type { AgentTool } from "../types";
@@ -123,6 +124,8 @@ export const atualizarCliente: AgentTool = {
   },
 };
 
+const whatsAppInvalido = (raw: string) => ({ ok: false as const, erro: `WhatsApp "${raw}" inválido. Precisa de celular brasileiro com DDD (o 9 inicial eu completo se faltar).` });
+
 const contatoCampos = {
   nome: { type: "string" },
   cargo: { type: "string", description: CARGO_TEXTO },
@@ -140,14 +143,14 @@ export function planAdicionarContato(args: Record<string, unknown>, base: Base, 
   if (existente) return { ok: false as const, erro: `${existente.nome} já é contato da ${found.company.nome} (contato_id=${existente.id}). Para mudar os dados dele, use atualizar_contato.` };
   const rawPhone = str(args.whatsapp, 30);
   const phone = rawPhone ? storedWhatsAppAssumindoNove(rawPhone) : undefined;
-  if (rawPhone && !phone) return { ok: false as const, erro: `WhatsApp "${rawPhone}" inválido. Precisa de celular brasileiro com DDD (o 9 inicial eu completo se faltar).` };
+  if (rawPhone && !phone) return whatsAppInvalido(rawPhone);
   const contato: Omit<Contact, "id"> = {
     companyId: found.company.id,
     nome,
     cargo: str(args.cargo, 80),
     papel: (pick(args.papel, PAPEIS) ?? "Outro") as Papel,
     // Peso na decisão deduzido do papel (sem campo à parte); sem papel dito fica no meio.
-    influencia: pick(args.papel, PAPEIS) ? influenciaDoPapel(pick(args.papel, PAPEIS)) : 2,
+    influencia: influenciaDoPapel(pick(args.papel, PAPEIS)),
     whatsapp: phone || undefined,
     email: str(args.email, 120) || undefined,
     canal: phone ? "WhatsApp" : "Ligação",
@@ -193,8 +196,6 @@ function contactInScope(id: unknown, base: Base & { contacts: Contact[] }, visib
   return { contact, company } as const;
 }
 
-const ROLE_TO_DB: Record<string, string> = { Decisor: "decision_maker", Comprador: "buyer", Técnico: "technical", Mecânico: "mechanic", Financeiro: "financial", Almoxarifado: "warehouse", Influenciador: "influencer", Outro: "other" };
-
 export function planAtualizarContato(args: Record<string, unknown>, base: Base, visible: Set<string>) {
   const found = contactInScope(args.contato_id, base, visible);
   if ("erro" in found) return { ok: false as const, erro: found.erro };
@@ -216,7 +217,7 @@ export function planAtualizarContato(args: Record<string, unknown>, base: Base, 
   const rawPhone = str(args.whatsapp, 30);
   if (rawPhone) {
     const phone = storedWhatsAppAssumindoNove(rawPhone);
-    if (!phone) return { ok: false as const, erro: `WhatsApp "${rawPhone}" inválido. Precisa de celular brasileiro com DDD (o 9 inicial eu completo se faltar).` };
+    if (!phone) return whatsAppInvalido(rawPhone);
     set("whatsapp_e164", phone, "WhatsApp");
   }
   const email = str(args.email, 120);

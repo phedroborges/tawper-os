@@ -10,9 +10,10 @@ export type WhatsAppAgentInbound = {
   audio?: WhatsAppAgentAudio;
 };
 
-function recordOf(value: unknown): Record<string, unknown> | null {
+export function recordOf(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
+
 function stringOf(record: Record<string, unknown> | null, ...keys: string[]) {
   for (const key of keys) {
     const value = record?.[key];

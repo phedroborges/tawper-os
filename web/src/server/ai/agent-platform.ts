@@ -1,3 +1,5 @@
+import { fold } from "@/lib/utils";
+
 export type AgentKey =
   | "orchestrator"
   | "assistant_analytic"
@@ -164,7 +166,7 @@ export interface AgentPlan {
 }
 
 export function planForQuestion(question: string): AgentPlan {
-  const value = question.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const value = fold(question);
   const intent: AgentPlan["intent"] = /enviar|formulario|automat/.test(value)
     ? "automation"
     : /tarefa|atividade|pendencia/.test(value)

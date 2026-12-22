@@ -12,11 +12,25 @@ import { FUNNELS, MARCAS, PRENSAS, isManager, placeOf } from "@/lib/constants";
 import { matchesRegionFilter } from "@/lib/regions";
 import { dayDiff, fmtAgo, fmtDate } from "@/lib/dates";
 import { useIsMobile, useNow } from "@/lib/hooks";
-import { alertsOf, currentDealOf, isStagnant, lastInteractionAt, nextStepOf, visibleCompanies, inSupport } from "@/lib/selectors";
+import { alertsOf, currentDealOf, isStagnant, lastInteractionAt, nextStepOf, ofCompany, visibleCompanies, inSupport } from "@/lib/selectors";
+import type { Company } from "@/lib/types";
 import { useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
 import { digitsQueryMatch } from "@/lib/br-ids";
 import { cn, normalize } from "@/lib/utils";
+
+/** O cliente entra na situação escolhida no filtro? `semProximo` só é consultado quando faz diferença. */
+function matchesStatus(c: Company, status: string, semProximo: () => boolean) {
+  switch (status) {
+    case "so_ativas": return c.status === "ativa";
+    case "ativas": return c.status === "ativa" || c.status === "espera";
+    case "sem_proximo": return c.status === "ativa" && semProximo();
+    case "espera": return c.status === "espera";
+    case "perdidas": return c.status === "perdida";
+    case "arquivadas": return c.status === "arquivada";
+    default: return c.status !== "arquivada";
+  }
+}
 
 function KpiCard({
   label,
@@ -101,17 +115,7 @@ export default function CarteiraPage() {
     [allVisible, owner],
   );
   const countTotal = useMemo(() => allVisible.filter((c) => c.status !== "arquivada").length, [allVisible]);
-  const statusTotal = allVisible.filter(c => {
-    switch (status) {
-      case "so_ativas": return c.status === "ativa";
-      case "ativas": return c.status === "ativa" || c.status === "espera";
-      case "sem_proximo": return c.status === "ativa" && !nextStepOf(s, c.id);
-      case "espera": return c.status === "espera";
-      case "perdidas": return c.status === "perdida";
-      case "arquivadas": return c.status === "arquivada";
-      default: return c.status !== "arquivada";
-    }
-  }).length;
+  const statusTotal = allVisible.filter((c) => matchesStatus(c, status, () => !nextStepOf(s, c.id))).length;
   const countRisco = useMemo(() => allVisible.filter((c) => riskIds.has(c.id)).length, [allVisible, riskIds]);
   const countSemProximo = useMemo(() => allVisible.filter((c) => c.status === "ativa" && !nextStepOf(s, c.id)).length, [allVisible, s]);
   const countEspera = useMemo(() => allVisible.filter((c) => c.status === "espera").length, [allVisible]);
@@ -129,13 +133,7 @@ export default function CarteiraPage() {
         last: lastInteractionAt(s, c.id),
       }))
       .filter(({ c, deal, next }) => {
-        if (status === "so_ativas" && c.status !== "ativa") return false;
-        if (status === "sem_proximo" && (c.status !== "ativa" || next)) return false;
-        if (status === "ativas" && !(c.status === "ativa" || c.status === "espera")) return false;
-        if (status === "espera" && c.status !== "espera") return false;
-        if (status === "perdidas" && c.status !== "perdida") return false;
-        if (status === "arquivadas" && c.status !== "arquivada") return false;
-        if (status === "todas" && c.status === "arquivada") return false;
+        if (!matchesStatus(c, status, () => !next)) return false;
         if (owner && c.ownerId !== owner) return false;
         if (!matchesRegionFilter(regiao, c.uf)) return false;
         if (!matchesRota(rota, c.rotas)) return false;
@@ -154,8 +152,9 @@ export default function CarteiraPage() {
             `${c.nome} ${c.razaoSocial ?? ""} ${(c.rotas ?? []).join(" ")} ${c.cidade ?? ""} ${c.uf ?? ""} ${c.codigo ?? ""} ${c.cnpj ?? ""} ${c.ramo ?? ""}`
           );
           const hasText = haystack.includes(n);
-          const hasDigits = digitsQueryMatch(q, c.cnpj, c.cpf, ...s.contacts.filter((ct) => ct.companyId === c.id).map((ct) => ct.whatsapp));
-          const hasContact = s.contacts.some((ct) => ct.companyId === c.id && normalize(ct.nome).includes(n));
+          const companyContacts = ofCompany(s.contacts, c.id);
+          const hasDigits = digitsQueryMatch(q, c.cnpj, c.cpf, ...companyContacts.map((ct) => ct.whatsapp));
+          const hasContact = companyContacts.some((ct) => normalize(ct.nome).includes(n));
           if (!hasText && !hasDigits && !hasContact) return false;
         }
         return true;

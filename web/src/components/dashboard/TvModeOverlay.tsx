@@ -102,6 +102,16 @@ function TvStat({
   );
 }
 
+/** Separado para o segundo que passa não redesenhar o painel inteiro. */
+function TvClock() {
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setClock(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return clock.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
 export function TvModeOverlay({
   open,
   onClose,
@@ -121,16 +131,9 @@ export function TvModeOverlay({
   const mounted = useMounted();
   const { isDark, toggleTheme } = useTheme();
   const dark = mounted && isDark;
-  const [clock, setClock] = useState(() => new Date());
   const [slide, setSlide] = useState<"geral" | "evolucao">("geral");
   const [autoRotate, setAutoRotate] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    const t = setInterval(() => setClock(new Date()), 1000);
-    return () => clearInterval(t);
-  }, [open]);
 
   useEffect(() => {
     if (!open || !autoRotate) return;
@@ -188,7 +191,6 @@ export function TvModeOverlay({
     }
   };
 
-  const timeStr = clock.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const dateStr = now.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "long" });
 
   return (
@@ -196,7 +198,7 @@ export function TvModeOverlay({
       {/* Topbar idêntica ao Design System da Tawper, em escala de TV */}
       <header className="flex h-20 shrink-0 items-center justify-between border-b border-line bg-white px-7">
         <div className="flex items-center gap-5">
-          <BrandLogo width={293} height={83} className="h-auto w-[144px]" priority />
+          <BrandLogo className="h-auto w-[144px]" priority />
           <span className="h-8 w-px bg-line" />
           <div>
             <div className="flex items-center gap-2.5">
@@ -232,7 +234,7 @@ export function TvModeOverlay({
           </Button>
 
           <div className="rounded-[6px] border border-line bg-soft px-4 py-2 text-[20px] font-bold leading-none tabular-nums text-ink xl:text-[22px]">
-            {timeStr}
+            <TvClock />
           </div>
 
           <Button

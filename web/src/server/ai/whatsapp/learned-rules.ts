@@ -3,9 +3,9 @@ import "server-only";
 import { DEFAULT_LEARNED_RULES, type LearnedRule } from "@/lib/ia-sessions";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { supabaseOn } from "@/server/auth/team";
+import { isUuid } from "@/server/uuid";
 
 const SETTING_KEY = "whatsapp_ia_learned_rules";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const memoryStore: { rules: LearnedRule[]; loadedAt: number } = {
   rules: [...DEFAULT_LEARNED_RULES],
@@ -65,7 +65,7 @@ export async function saveLearnedRules(rules: LearnedRule[], actorProfileId?: st
     const ativas = rules.filter((r) => r.active).length;
     const { error } = await db.from("audit_events").insert({
       organization_id: TAWPER_ORG_ID,
-      actor_id: actorProfileId && UUID.test(actorProfileId) ? actorProfileId : null,
+      actor_id: isUuid(actorProfileId) ? actorProfileId : null,
       actor_type: actorProfileId ? "user" : "ai",
       entity_type: "ai_agent",
       entity_id: TAWPER_ORG_ID,

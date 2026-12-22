@@ -1,3 +1,5 @@
+import { foldKey } from "./utils";
+
 /**
  * Cadastro mínimo do cliente: os 8 itens sem os quais a carteira não funciona
  * (rota, mapa, potencial, contato). É a mesma regra na tela, no servidor e no lembrete.
@@ -34,22 +36,14 @@ export type CadastroInput = {
   rotaIds?: string[] | null;
 };
 
-const norm = (s?: string | null) =>
-  String(s ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-
 /**
  * @param hasPhoneContact se algum contato ativo tem WhatsApp
  * @param routeNames nomes das rotas existentes: cidade igual ao nome de uma rota ("Nordeste") não conta como cidade
  */
 export function cadastroOf(c: CadastroInput, hasPhoneContact: boolean, routeNames?: Iterable<string>) {
-  const routeKeys = new Set([...(routeNames ?? [])].map(norm));
+  const routeKeys = new Set([...(routeNames ?? [])].map(foldKey));
   const digits = (v?: string | null) => String(v ?? "").replace(/\D/g, "");
-  const cityOk = Boolean(norm(c.cidade).length >= 3 && c.uf && !routeKeys.has(norm(c.cidade)));
+  const cityOk = Boolean(foldKey(c.cidade).length >= 3 && c.uf && !routeKeys.has(foldKey(c.cidade)));
   // Sem a precisão gravada (banco antigo) a coordenada vale; "cidade" é o centro do município.
   const localOk = typeof c.latitude === "number" && Number.isFinite(c.latitude) && c.geoPrecisao !== "cidade" && c.geoPrecisao !== "city";
   const checks: Record<CadastroKey, boolean> = {

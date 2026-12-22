@@ -2,10 +2,8 @@ import "server-only";
 
 import { canonicalWhatsApp } from "@/lib/br-ids";
 import { whatsappAgentStevoConfig } from "./config";
+import { recordOf } from "./inbound";
 
-function recordOf(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-}
 function findString(value: unknown, keys: string[], depth = 0): string {
   if (depth > 5 || !value || typeof value !== "object") return "";
   const wanted = new Set(keys.map((key) => key.toLowerCase()));

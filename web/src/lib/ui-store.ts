@@ -50,9 +50,6 @@ interface UIState {
   sessionReady: boolean;
   setSessionReady: (v: boolean) => void;
   setDbHealth: (v: { ok: boolean; label: string } | null) => void;
-  conversasLoading: boolean;
-  beginConversasLoad: () => void;
-  endConversasLoad: () => void;
   /**
    * Janelas do WhatsApp no canto da tela (como o Messenger): a lista e até 3 conversas abertas,
    * cada uma podendo ficar minimizada. A tela de trás continua usável.
@@ -110,9 +107,6 @@ export const useUI = create<UIState>()((set, get) => ({
   sessionReady: false,
   setSessionReady: (sessionReady) => set({ sessionReady }),
   setDbHealth: (dbHealth) => set({ dbHealth }),
-  conversasLoading: false,
-  beginConversasLoad: () => set({ conversasLoading: true }),
-  endConversasLoad: () => set({ conversasLoading: false }),
   dock: { list: "closed", chats: [] },
   openInbox: (peer = "") => {
     const { dock } = get();

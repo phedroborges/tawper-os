@@ -34,12 +34,11 @@ import { ROLE_LABEL, isManager, placeOf } from "@/lib/constants";
 import { fmtAgo } from "@/lib/dates";
 import { useMounted } from "@/lib/hooks";
 import { useTheme } from "@/lib/theme";
-import { alertsOf, canSeeCompany } from "@/lib/selectors";
+import { alertsOf, canSeeCompany, ofCompany } from "@/lib/selectors";
 import { STORAGE_KEY, useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
 import { digitsQueryMatch } from "@/lib/br-ids";
 import { cn, normalize } from "@/lib/utils";
-import { ConversasLoading } from "@/components/chat/ConversasLoading";
 import { InboxButton, InboxUnreadSync } from "@/components/chat/ChatDock";
 import { CrmSync, DbStatus, SupabaseBridge } from "./SupabaseBridge";
 import { Toaster } from "./Toaster";
@@ -51,15 +50,28 @@ interface NavItem {
   href: string;
   label: string;
   icon: ReactNode;
-  badge?: number;
   manager?: boolean;
 }
+
+const NAV: NavItem[] = [
+  { href: "/meu-dia", label: "Meu dia", icon: <Sun size={18} /> },
+  { href: "/carteira", label: "Carteira", icon: <Building2 size={18} /> },
+  { href: "/funis", label: "Funis", icon: <Columns3 size={18} /> },
+  { href: "/propostas", label: "Propostas", icon: <FileText size={18} /> },
+  { href: "/rotas", label: "Rotas", icon: <Route size={18} /> },
+  { href: "/metas", label: "Metas", icon: <Target size={18} /> },
+  { href: "/gestao", label: "Gestão", icon: <ShieldCheck size={18} />, manager: true },
+  { href: "/dashboard", label: "Painel", icon: <LayoutDashboard size={18} />, manager: true },
+  // Atendimento IA: gerenciamento da IA no WhatsApp e, na aba Registros, a auditoria do que a equipe reportou. Só gestor.
+  { href: "/conversas", label: "Atendimento IA", icon: <Bot size={18} />, manager: true },
+];
 
 /** Telas de dados que aproveitam toda a largura do monitor. */
 const FLUID_ROUTES = ["/funis", "/carteira", "/configuracoes/auditoria", "/dashboard", "/propostas", "/gestao", "/conversas"];
 const COCKPIT_ROUTES = ["/gestao", "/funis"];
 
-function useNav(): NavItem[] {
+/** Alertas de alta prioridade da operação. Só o gestor vê o número, então só para ele é calculado. */
+function useHighAlerts(manager: boolean) {
   const conversations = useStore((s) => s.conversations);
   const companies = useStore((s) => s.companies);
   const contacts = useStore((s) => s.contacts);
@@ -72,44 +84,30 @@ function useNav(): NavItem[] {
   const users = useStore((s) => s.users);
   const config = useStore(s => s.config);
   const salesRoutes = useStore(s => s.salesRoutes);
-  const exceptions = useMemo(
-    () => alertsOf({ companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations, config, salesRoutes }).filter((a) => a.severidade === "alta").length,
-    [companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations, config, salesRoutes],
+  return useMemo(
+    () => (manager ? alertsOf({ companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations, config, salesRoutes }).filter((a) => a.severidade === "alta").length : 0),
+    [manager, companies, contacts, deals, activities, interactions, quotes, suggestions, strategies, users, conversations, config, salesRoutes],
   );
-  return [
-    { href: "/meu-dia", label: "Meu dia", icon: <Sun size={18} /> },
-    { href: "/carteira", label: "Carteira", icon: <Building2 size={18} /> },
-    { href: "/funis", label: "Funis", icon: <Columns3 size={18} /> },
-    { href: "/propostas", label: "Propostas", icon: <FileText size={18} /> },
-    { href: "/rotas", label: "Rotas", icon: <Route size={18} /> },
-    { href: "/metas", label: "Metas", icon: <Target size={18} /> },
-    { href: "/gestao", label: "Gestão", icon: <ShieldCheck size={18} />, badge: exceptions, manager: true },
-    { href: "/dashboard", label: "Painel", icon: <LayoutDashboard size={18} />, manager: true },
-    // Atendimento IA: gerenciamento da IA no WhatsApp e, na aba Registros, a auditoria do que a equipe reportou. Só gestor.
-    { href: "/conversas", label: "Atendimento IA", icon: <Bot size={18} />, manager: true },
-  ];
 }
 
-function Sidebar({ onNavigate, onConversasIntent, collapsed = false }: { onNavigate?: () => void; onConversasIntent?: () => void; collapsed?: boolean }) {
+function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const pathname = usePathname();
   const setNavCollapsed = useUI((s) => s.setNavCollapsed);
   const user = useCurrentUser();
-  const nav = useNav();
   const manager = isManager(user);
+  const alerts = useHighAlerts(manager);
 
   const item = (n: NavItem) => {
+    const badge = n.href === "/gestao" ? alerts : 0;
     const active = pathname === n.href || pathname.startsWith(`${n.href}/`) || (n.href === "/carteira" && pathname.startsWith("/empresas"));
     return (
       <Link
         key={n.href}
         href={n.href}
         prefetch={n.href === "/ajuda" ? false : undefined}
-        onClick={() => {
-          if (n.href === "/conversas") onConversasIntent?.();
-          onNavigate?.();
-        }}
-        title={n.badge ? `${n.badge} alertas de alta prioridade` : collapsed ? n.label : undefined}
-        aria-label={n.badge ? `${n.label} · ${n.badge} alertas de alta prioridade` : collapsed ? n.label : undefined}
+        onClick={onNavigate}
+        title={badge ? `${badge} alertas de alta prioridade` : collapsed ? n.label : undefined}
+        aria-label={badge ? `${n.label} · ${badge} alertas de alta prioridade` : collapsed ? n.label : undefined}
         className={cn(
           "relative flex items-center rounded-[6px] py-2 text-[13.5px] transition-colors duration-150 active:bg-soft-2/70",
           collapsed ? "justify-center px-0" : "gap-3 px-2.5",
@@ -119,11 +117,11 @@ function Sidebar({ onNavigate, onConversasIntent, collapsed = false }: { onNavig
         {active && !collapsed && <span className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full bg-brand animate-fade-in" aria-hidden />}
         <span className={cn("transition-colors", active ? "text-navy" : "text-muted")}>{n.icon}</span>
         {!collapsed && <span className="flex-1">{n.label}</span>}
-        {Boolean(n.badge) &&
+        {badge > 0 &&
           (collapsed ? (
             <span className="absolute top-1 right-2 size-2 rounded-full bg-brand" />
           ) : (
-            <span className={cn("rounded-full px-1.5 text-[10.5px] leading-[18px] font-medium", active ? "bg-navy text-white" : "bg-soft-2 text-muted")}>{n.badge}</span>
+            <span className={cn("rounded-full px-1.5 text-[10.5px] leading-[18px] font-medium", active ? "bg-navy text-white" : "bg-soft-2 text-muted")}>{badge}</span>
           ))}
       </Link>
     );
@@ -136,7 +134,7 @@ function Sidebar({ onNavigate, onConversasIntent, collapsed = false }: { onNavig
           {collapsed ? (
             <span className="grid size-9 place-items-center rounded-[9px] bg-brand text-[18px] font-black text-white">T</span>
           ) : (
-            <BrandLogo width={293} height={83} className="h-auto w-[112px]" priority />
+            <BrandLogo className="h-auto w-[112px]" priority />
           )}
         </Link>
       </div>
@@ -146,11 +144,11 @@ function Sidebar({ onNavigate, onConversasIntent, collapsed = false }: { onNavig
         </div>
       )}
       <nav className={cn("flex-1 space-y-0.5 overflow-y-auto", collapsed ? "px-2" : "px-2.5")}>
-        {nav.filter((n) => !n.manager).map(item)}
+        {NAV.filter((n) => !n.manager).map(item)}
         {manager && (
           <>
             {collapsed ? <div className="mx-2 my-3 h-px bg-line" /> : <div className="label px-2.5 pt-5 pb-1.5">Gestão</div>}
-            {nav.filter((n) => n.manager).map(item)}
+            {NAV.filter((n) => n.manager).map(item)}
           </>
         )}
       </nav>
@@ -205,12 +203,12 @@ function LogoutButton() {
 }
 
 /** Menu do celular: desliza da esquerda, fecha no Esc, no toque fora e ao escolher uma tela. */
-function MobileNav({ onClose, onConversasIntent }: { onClose: () => void; onConversasIntent?: () => void }) {
+function MobileNav({ onClose }: { onClose: () => void }) {
   const { closing, close, panel } = useOverlay(onClose);
   return (
     <div className={cn("fixed inset-0 z-[75] bg-ink/40 backdrop-blur-[2px] md:hidden", closing ? "animate-fade-out" : "animate-fade-in")} onClick={close}>
       <aside ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Menu" className="h-full w-[272px] max-w-[84vw] shadow-pop outline-none animate-slide-right" onClick={(e) => e.stopPropagation()}>
-        <Sidebar onNavigate={close} onConversasIntent={onConversasIntent} />
+        <Sidebar onNavigate={close} />
       </aside>
     </div>
   );
@@ -334,7 +332,7 @@ function GlobalSearch({ mobile, onPick }: { mobile?: boolean; onPick?: () => voi
     return companies
       .filter((c) => canSeeCompany(user, c))
       .filter((c) => {
-        const companyContacts = contacts.filter((ct) => ct.companyId === c.id);
+        const companyContacts = ofCompany(contacts, c.id);
         return (
           normalize(`${c.nome} ${c.cidade ?? ""} ${c.codigo} ${c.razaoSocial} ${c.cnpj ?? ""}`).includes(n) ||
           digitsQueryMatch(q, c.cnpj, ...companyContacts.map((ct) => ct.whatsapp)) ||
@@ -452,7 +450,7 @@ function Topbar() {
         <Menu size={20} />
       </button>
       <Link href="/meu-dia" className="md:hidden">
-        <BrandLogo width={293} height={83} className="h-auto w-[92px]" />
+        <BrandLogo className="h-auto w-[92px]" />
       </Link>
       <GlobalSearch />
       <div className="ml-auto flex items-center gap-1.5 md:gap-2">
@@ -477,11 +475,10 @@ function Topbar() {
   );
 }
 
-function MobileTabBar({ onConversasIntent }: { onConversasIntent?: () => void }) {
+function MobileTabBar() {
   const pathname = usePathname();
   const open = useUI((s) => s.open);
-  const nav = useNav();
-  const items = [nav[0], nav[1], null, nav[2], nav[4]];
+  const items = [NAV[0], NAV[1], null, NAV[2], NAV[4]];
   const isActive = (href: string) => pathname.startsWith(href) || (href === "/carteira" && pathname.startsWith("/empresas"));
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
@@ -490,16 +487,12 @@ function MobileTabBar({ onConversasIntent }: { onConversasIntent?: () => void })
           <Link
             key={n.href}
             href={n.href}
-            onClick={() => {
-              if (n.href === "/conversas") onConversasIntent?.();
-            }}
             aria-current={isActive(n.href) ? "page" : undefined}
             className={cn("relative flex flex-col items-center gap-0.5 py-2 text-[10.5px] whitespace-nowrap transition-[color,transform] duration-150 active:scale-95", isActive(n.href) ? "font-medium text-navy" : "text-muted")}
           >
             {isActive(n.href) && <span className="absolute top-0 h-[2px] w-8 rounded-full bg-brand animate-fade-in" aria-hidden />}
             {n.icon}
             {n.label}
-            {Boolean(n.badge) && <span className="absolute top-1 right-[calc(50%-18px)] size-1.5 rounded-full bg-brand" />}
           </Link>
         ) : (
           <button key={`reg-${i}`} type="button" onClick={() => open({ kind: "quick" })} className="flex flex-col items-center justify-center" aria-label="Registrar">
@@ -528,7 +521,7 @@ function Splash() {
   return (
     <div className="fixed inset-0 grid place-items-center bg-paper">
       <div className="flex flex-col items-center gap-4">
-        <BrandLogo width={293} height={83} className="h-auto w-[150px]" priority />
+        <BrandLogo className="h-auto w-[150px]" priority />
         <div className="h-0.5 w-32 overflow-hidden rounded bg-soft-2">
           <div className="h-full w-1/2 rounded bg-navy animate-loading-bar" />
         </div>
@@ -542,20 +535,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Com banco, espera saber quem está logado: senão as telas abrem com o usuário de demonstração (Murilo).
   const sessionReady = useUI((s) => s.sessionReady) || process.env.NEXT_PUBLIC_TAWPER_USE_SUPABASE !== "true";
   const pathname = usePathname();
+  const cockpit = COCKPIT_ROUTES.some((r) => pathname.startsWith(r));
   const mobileNav = useUI((s) => s.mobileNav);
   const setMobileNav = useUI((s) => s.setMobileNav);
   const flow = useUI((s) => s.flow);
   const navCollapsed = useUI((s) => s.navCollapsed);
   const assistantOpen = useUI((s) => s.assistantOpen);
   const [extras, setExtras] = useState(false);
-  const conversasLoading = useUI((s) => s.conversasLoading);
-  const endConversasLoad = useUI((s) => s.endConversasLoad);
-  useEffect(() => {
-    endConversasLoad();
-  }, [pathname, endConversasLoad]);
-  const onConversasIntent = () => {
-    // Navegação instantânea sem overlay bloqueante
-  };
   useEffect(() => {
     const run = () => setExtras(true);
     const idle = window.requestIdleCallback?.(run, { timeout: 800 });
@@ -574,14 +560,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="min-h-dvh bg-paper">
           <CrossTabSync />
           <aside className={cn("fixed inset-y-0 left-0 z-50 hidden transition-[width] duration-200 md:block", navCollapsed ? "w-[68px]" : "w-[224px]")}>
-            <Sidebar onConversasIntent={onConversasIntent} collapsed={navCollapsed} />
+            <Sidebar collapsed={navCollapsed} />
           </aside>
-          {mobileNav && <MobileNav onClose={() => setMobileNav(false)} onConversasIntent={onConversasIntent} />}
+          {mobileNav && <MobileNav onClose={() => setMobileNav(false)} />}
           <div
             className={cn(
               "transition-[padding] duration-200",
               navCollapsed ? "md:pl-[68px]" : "md:pl-[224px]",
-              COCKPIT_ROUTES.some((r) => pathname.startsWith(r)) && "lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden",
+              cockpit && "lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden",
             )}
           >
             <Topbar />
@@ -593,7 +579,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 "mx-auto w-full animate-page-in",
                 // Telas de cockpit ocupam a viewport inteira; telas de dados usam largura fluida;
                 // telas de leitura crescem até 1680px para a linha não ficar longa demais.
-                COCKPIT_ROUTES.some((r) => pathname.startsWith(r))
+                cockpit
                   ? "px-4 pt-3 pb-24 md:px-6 md:pt-4 md:pb-4 2xl:px-8 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden"
                   : cn("px-4 pt-6 pb-28 md:px-6 md:pt-7 md:pb-14 2xl:px-8", !FLUID_ROUTES.some((r) => pathname.startsWith(r)) && "max-w-[1680px]"),
               )}
@@ -601,8 +587,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               {children}
             </main>
           </div>
-          <MobileTabBar onConversasIntent={onConversasIntent} />
-          {conversasLoading && <ConversasLoading />}
+          <MobileTabBar />
           {(extras || flow) && <FlowHost />}
           {(extras || assistantOpen) && <AssistantPanel />}
           <Toaster />

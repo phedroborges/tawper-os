@@ -2,7 +2,8 @@ import "server-only";
 import { stopEligibility } from "@/lib/route-eligibility";
 
 import { haversineMeters, isValidLatLng, type LatLng } from "@/lib/geo";
-import { cidadesDoCadastro, mesmaCidade, nomeBuscavelSemCidade, normBusca as norm } from "@/lib/geo-busca";
+import { cidadesDoCadastro, mesmaCidade, nomeBuscavelSemCidade } from "@/lib/geo-busca";
+import { foldKey as norm } from "@/lib/utils";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { regionIdForUf } from "@/server/persist";
 

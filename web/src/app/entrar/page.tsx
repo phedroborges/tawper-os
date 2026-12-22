@@ -92,8 +92,8 @@ function EnterForm() {
           throw new Error(body.error || "Não foi possível entrar com o Google.");
         }
         if (cancelled) return;
-        if (body.profileId) loginLocal(body.profileId);
-        else if (body.user?.id) loginLocal(body.user.id);
+        const id = body.profileId || body.user?.id;
+        if (id) loginLocal(id);
         router.replace(next);
         router.refresh();
       } catch (cause) {
@@ -125,8 +125,8 @@ function EnterForm() {
         profileId?: string;
       };
       if (!res.ok) throw new Error(body.error || "Não foi possível entrar.");
-      if (body.profileId) loginLocal(body.profileId);
-      else if (body.user?.id) loginLocal(body.user.id);
+      const id = body.profileId || body.user?.id;
+      if (id) loginLocal(id);
       router.replace(next);
       router.refresh();
     } catch (cause) {

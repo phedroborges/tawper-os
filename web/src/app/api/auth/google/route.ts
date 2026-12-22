@@ -14,18 +14,19 @@ export async function GET(request: Request) {
   // Atrás do proxy do EasyPanel, request.url chega como http://0.0.0.0:4100: use o endereço público.
   const origin = (process.env.APP_PUBLIC_URL || "").replace(/\/$/, "") || reqUrl.origin;
 
+  const back = `${origin}/entrar?next=${encodeURIComponent(next)}`;
+  const fail = (msg: string) => NextResponse.redirect(`${back}&oauth_error=${encodeURIComponent(msg)}`);
+
   if (process.env.NEXT_PUBLIC_TAWPER_GOOGLE_LOGIN !== "true") {
-    const msg = "Login com Google indisponível no momento. Entre com e-mail e senha.";
-    return NextResponse.redirect(`${origin}/entrar?next=${encodeURIComponent(next)}&oauth_error=${encodeURIComponent(msg)}`);
+    return fail("Login com Google indisponível no momento. Entre com e-mail e senha.");
   }
 
   try {
     const auth = getSupabaseAnon();
-    const redirectTo = `${origin}/entrar?next=${encodeURIComponent(next)}`;
     const { data, error } = await auth.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo,
+        redirectTo: back,
         queryParams: {
           prompt: "select_account",
         },
@@ -33,18 +34,12 @@ export async function GET(request: Request) {
     });
 
     if (error || !data?.url) {
-      const msg = error?.message || "OAuth do Google ainda não está habilitado no painel do Supabase.";
-      return NextResponse.redirect(
-        `${origin}/entrar?next=${encodeURIComponent(next)}&oauth_error=${encodeURIComponent(msg)}`
-      );
+      return fail(error?.message || "OAuth do Google ainda não está habilitado no painel do Supabase.");
     }
 
     return NextResponse.redirect(data.url);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : "Não foi possível iniciar o login com Google.";
-    return NextResponse.redirect(
-      `${origin}/entrar?next=${encodeURIComponent(next)}&oauth_error=${encodeURIComponent(msg)}`
-    );
+    return fail(err instanceof Error ? err.message : "Não foi possível iniciar o login com Google.");
   }
 }
 
@@ -63,24 +58,10 @@ export async function POST(request: Request) {
     }
 
     const auth = getSupabaseAnon();
-    let authUser: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null = null;
-
-    if (accessToken) {
-      const { data, error } = await auth.auth.getUser(accessToken);
-      if (error || !data.user) {
-        throw new AuthError("Sessão Google inválida ou expirada. Tente novamente.");
-      }
-      authUser = data.user;
-    } else if (code) {
-      const { data, error } = await auth.auth.exchangeCodeForSession(code);
-      if (error || !data.user) {
-        throw new AuthError("Código de autorização Google inválido ou expirado.");
-      }
-      authUser = data.user;
-    }
-
-    if (!authUser) {
-      throw new AuthError("Não foi possível validar sua conta Google.");
+    const { data, error } = accessToken ? await auth.auth.getUser(accessToken) : await auth.auth.exchangeCodeForSession(code);
+    const authUser = data.user;
+    if (error || !authUser) {
+      throw new AuthError(accessToken ? "Sessão Google inválida ou expirada. Tente novamente." : "Código de autorização Google inválido ou expirado.");
     }
 
     const emailLower = String(authUser.email ?? "").trim().toLowerCase();

@@ -4,10 +4,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { USERS } from "@/lib/constants";
 import type { User } from "@/lib/types";
+import { isUuid } from "@/server/uuid";
 
 export const SESSION_COOKIE = "tawper_session";
 const MAX_AGE_SEC = 60 * 60 * 12;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type Session = { userId: string; role: User["role"]; isAdmin?: boolean; exp: number };
 
@@ -57,7 +57,7 @@ export function decodeSession(token: string | undefined | null): Session | null 
     if (!parsed?.userId || !parsed.role || typeof parsed.exp !== "number" || parsed.exp < Date.now()) return null;
     // Com Supabase o id é o do perfil no banco; cookie antigo com id da demo (u-murilo) pede login de novo.
     if (process.env.NEXT_PUBLIC_TAWPER_USE_SUPABASE === "true") {
-      return UUID.test(parsed.userId)
+      return isUuid(parsed.userId)
         ? { userId: parsed.userId, role: parsed.role, isAdmin: Boolean(parsed.isAdmin || parsed.role === "admin"), exp: parsed.exp }
         : null;
     }

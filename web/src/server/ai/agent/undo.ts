@@ -142,14 +142,11 @@ async function apply(tx: Tx, item: UndoOp) {
       await tx`insert into public.contacts ${tx(item.row, cols)} on conflict (id) do nothing`;
       return;
     }
-    case "restaurar_contato": {
-      const cols = Object.keys(item.row);
-      if (cols.length) await tx`update public.contacts set ${tx(item.row, cols)} where id = ${item.id}::uuid`;
-      return;
-    }
+    case "restaurar_contato":
     case "restaurar_empresa": {
       const cols = Object.keys(item.row);
-      if (cols.length) await tx`update public.companies set ${tx(item.row, cols)} where id = ${item.id}::uuid`;
+      const table = item.op === "restaurar_contato" ? "contacts" : "companies";
+      if (cols.length) await tx`update public.${tx(table)} set ${tx(item.row, cols)} where id = ${item.id}::uuid`;
       return;
     }
     case "apagar_empresa":

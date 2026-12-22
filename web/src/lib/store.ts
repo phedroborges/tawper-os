@@ -16,7 +16,6 @@ import type {
   ActivityType,
   AISuggestion,
   AuditEntry,
-  Canal,
   Company,
   Contact,
   Conversation,
@@ -142,16 +141,6 @@ export type AppState = DemoData & Session & Actions;
 
 const nowIso = () => new Date().toISOString();
 
-const CANAL_BY_TIPO: Partial<Record<ActivityType, Canal>> = {
-  Ligação: "Ligação",
-  WhatsApp: "WhatsApp",
-  "E-mail": "E-mail",
-  Visita: "Visita",
-  Reunião: "Reunião",
-};
-
-export const canalFromTipo = (t: ActivityType): Canal => CANAL_BY_TIPO[t] ?? "Nota";
-
 function auditEntry(p: Omit<AuditEntry, "id" | "at"> & { at?: string }): AuditEntry {
   return { id: uid("au"), at: p.at ?? nowIso(), ...p };
 }
@@ -196,10 +185,8 @@ function queueAdvance(get: () => AppState, dealId?: string) {
     const deal = get().deals.find((d) => d.id === dealId);
     if (!deal) return;
     const name = getStage(deal.funnel, deal.stageId).nome;
-    void import("./ui-store").then(({ useUI }) => {
-      useUI.getState().toast(`Etapa alterada para ${name}`, {
-        sub: hops > 1 ? "Etapas já cumpridas foram avançadas automaticamente" : "Critérios de saída cumpridos",
-      });
+    useUI.getState().toast(`Etapa alterada para ${name}`, {
+      sub: hops > 1 ? "Etapas já cumpridas foram avançadas automaticamente" : "Critérios de saída cumpridos",
     });
   });
 }
@@ -258,13 +245,15 @@ export async function refreshCrm(opts: { ifChanged?: boolean } = {}): Promise<bo
   return true;
 }
 
-/** Grava no banco e só devolve depois da resposta; o erro sobe para a tela mostrar. */
-async function postMutate<T>(body: Record<string, unknown>): Promise<T> {
-  const res = await fetch("/api/crm/mutate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+/** Envia e só devolve depois da resposta; a recusa do servidor vira erro para a tela mostrar. */
+async function postJson<T>(url: string, body: unknown, refused: string): Promise<T> {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(data.error || "O banco recusou a gravação.");
+  if (!res.ok) throw new Error(data.error || refused);
   return data;
 }
+
+const postMutate = <T,>(body: unknown) => postJson<T>("/api/crm/mutate", body, "O banco recusou a gravação.");
 
 /**
  * Salva o cadastro da empresa (e, se vier, o contato novo) esperando o banco responder.
@@ -309,9 +298,9 @@ export function adoptConfig(config: AppConfig) {
 
 async function postConfig(body: Record<string, unknown>) {
   if (!USE_SUPABASE) return null;
-  const res = await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data = (await res.json().catch(() => ({}))) as { error?: string; config?: AppConfig };
-  if (!res.ok || !data.config) throw new Error(data.error || "Não foi possível salvar a configuração.");
+  const refused = "Não foi possível salvar a configuração.";
+  const data = await postJson<{ error?: string; config?: AppConfig }>("/api/config", body, refused);
+  if (!data.config) throw new Error(data.error || refused);
   return data.config;
 }
 
@@ -320,10 +309,7 @@ async function sendCommand<T = unknown>(body: Record<string, unknown>): Promise<
   inflight += 1;
   let result: T;
   try {
-    const res = await fetch("/api/crm/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const data = (await res.json().catch(() => ({}))) as { error?: string; result?: T };
-    if (!res.ok) throw new Error(data.error || "Não foi possível concluir a operação.");
-    result = data.result as T;
+    result = (await postJson<{ result?: T }>("/api/crm/command", body, "Não foi possível concluir a operação.")).result as T;
   } finally {
     inflight -= 1;
   }
@@ -340,9 +326,7 @@ async function pushMutation(body: unknown) {
   inflight += 1;
   let failed: unknown = null;
   try {
-    const res = await fetch("/api/crm/mutate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) throw new Error(data.error || "O banco recusou a gravação.");
+    await postMutate(body);
   } catch (e) {
     failed = e ?? new Error("Falha de rede ao salvar.");
   } finally {
@@ -470,12 +454,13 @@ export const useStore = create<AppState>()(
         logout: () => set({ currentUserId: DEFAULT_USER_ID }),
         hydrateCrm: (snapshot) => {
           // O banco é a única fonte: o que a tela mostra é substituído pelo que está gravado.
+          const localDeals = new Map(get().deals.map((d) => [d.id, d]));
           set((s) => ({
             companies: snapshot.companies ?? s.companies,
             contacts: snapshot.contacts ?? s.contacts,
             deals: snapshot.deals
               ? snapshot.deals.map((server) => {
-                  const local = s.deals.find((d) => d.id === server.id);
+                  const local = localDeals.get(server.id);
                   return local ? { ...server, checklist: { ...server.checklist, ...local.checklist } } : server;
                 })
               : s.deals,
@@ -1079,10 +1064,8 @@ export const useStore = create<AppState>()(
       version: DATA_VERSION,
       storage: createJSONStorage(() => (USE_SUPABASE ? memoryStorage : localStorage)),
       partialize: (s) => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { login, logout, ...rest } = s;
         const out: Record<string, unknown> = {};
-        Object.entries(rest).forEach(([k, v]) => {
+        Object.entries(s).forEach(([k, v]) => {
           if (typeof v !== "function") out[k] = v;
         });
         return out as unknown as AppState;

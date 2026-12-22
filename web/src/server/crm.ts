@@ -175,11 +175,6 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
       })
     : USERS;
 
-  const ownerToDemo = new Map<string, string>();
-  if (!memberships.length) {
-    for (const u of USERS) ownerToDemo.set(u.id, u.id);
-  }
-
   const companies: Company[] = (companiesRes.data ?? []).map((row) => ({
     id: row.id as string,
     codigo: row.code as string,
@@ -297,7 +292,6 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
     resultado: (row.outcome as string) ?? undefined,
   }));
 
-  void ownerToDemo;
   const extra = mapDealDetails({ companies, deals, users, stageKey, stagesRows: stagesRes.data ?? [] }, detailRows);
   const ownerOfDeal = new Map(extra.deals.map((d) => [d.id, d.ownerId]));
   const vendas: Venda[] = (salesRes.error ? [] : salesRes.data ?? []).map((row) => ({

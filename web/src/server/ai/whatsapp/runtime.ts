@@ -4,6 +4,7 @@ import "server-only";
 import { ASSISTANT_HELP, assistantAnswer } from "@/lib/ai";
 import { systemContext } from "@/lib/ai-context";
 import { canonicalWhatsApp } from "@/lib/br-ids";
+import { isManager } from "@/lib/constants";
 import { visibleCompanies, type Data } from "@/lib/selectors";
 import { invalidateCrmReadCache, loadCrmSnapshot } from "@/server/crm";
 import { ensureOperators } from "@/server/persist";
@@ -52,6 +53,11 @@ async function answerJob(job: WhatsAppAgentJob) {
   const externalMessageId = payloadString(job, "external_message_id");
   if (!sessionId || !sender || !received) throw new Error("Evento do agente interno está incompleto.");
 
+  const reply = async (body: string, extras?: Pick<Parameters<typeof recordWhatsAppAgentReply>[0], "action" | "actions" | "contexto" | "desfazer">) => {
+    const sent = await sendWhatsAppAgentText(sender, body);
+    await recordWhatsAppAgentReply({ sessionId, outboxEventId: job.id, body, externalMessageId: sent.messageId, ...extras });
+  };
+
   const existing = await findWhatsAppAgentReply(job.id);
   if (existing) return;
 
@@ -73,16 +79,14 @@ async function answerJob(job: WhatsAppAgentJob) {
   }
   if (!resolved.linked) {
     const text = `Olá, ${resolved.user.short}. Seu número está autorizado, mas ainda não está vinculado a um perfil do Tawper. Peça a um gestor para concluir esse vínculo (profileId na allowlist).`;
-    const sent = await sendWhatsAppAgentText(sender, text);
-    await recordWhatsAppAgentReply({ sessionId, outboxEventId: job.id, body: text, externalMessageId: sent.messageId });
+    await reply(text);
     return;
   }
 
   await bindWhatsAppAgentSessionProfile(sessionId, uuid(resolved.user.id));
   if (received === AUDIO_FAILED || !question) {
     const text = "N\u00e3o consegui ouvir esse \u00e1udio. Pode mandar de novo, ou escrever o pedido?";
-    const sent = await sendWhatsAppAgentText(sender, text);
-    await recordWhatsAppAgentReply({ sessionId, outboxEventId: job.id, body: text, externalMessageId: sent.messageId });
+    await reply(text);
     return;
   }
   // Pontuação e maiúsculas não contam: "Confirmar." dito em áudio também confirma.
@@ -97,8 +101,7 @@ async function answerJob(job: WhatsAppAgentJob) {
       for (const action of lote) resultados.push(await executeAssistantAction({ actorId: resolved.user.id, action }));
       await finishPendingWhatsAppAction(pending.id, resultados.every((item) => item.ok) ? "executed" : "failed");
       const message = resultados.map((item) => item.message).join("\n\n");
-      const sent = await sendWhatsAppAgentText(sender, message);
-      await recordWhatsAppAgentReply({ sessionId, outboxEventId: job.id, body: message, externalMessageId: sent.messageId });
+      await reply(message);
       return;
     }
   } else if (/^(cancelar|cancela|cancelado|nao confirmar)$/.test(normalizedQuestion)) {
@@ -106,8 +109,7 @@ async function answerJob(job: WhatsAppAgentJob) {
     if (pending) {
       await finishPendingWhatsAppAction(pending.id, "cancelled");
       const text = "Ação cancelada. Nada foi alterado no CRM.";
-      const sent = await sendWhatsAppAgentText(sender, text);
-      await recordWhatsAppAgentReply({ sessionId, outboxEventId: job.id, body: text, externalMessageId: sent.messageId });
+      await reply(text);
       return;
     }
   } else if (/^(desfazer|desfaz|desfaca|desfaz isso|pode desfazer|desfazer isso)$/.test(normalizedQuestion)) {
@@ -123,8 +125,7 @@ async function answerJob(job: WhatsAppAgentJob) {
         text = `⚠️ Não consegui desfazer: ${error instanceof Error ? error.message : "erro no banco"}. Nada foi alterado; confira no sistema.`;
       }
     }
-    const sent = await sendWhatsAppAgentText(sender, text);
-    await recordWhatsAppAgentReply({ sessionId, outboxEventId: job.id, body: text, externalMessageId: sent.messageId });
+    await reply(text);
     return;
   } else if (/^(voce )?(errou|errado|ta errado|esta errado|ta tudo errado|esta tudo errado|errou de novo)$/.test(normalizedQuestion)) {
     // Marcação manual para a revisão: o atendimento anterior entra na lista de falhas.
@@ -132,8 +133,7 @@ async function answerJob(job: WhatsAppAgentJob) {
     const text = flagged
       ? "Anotado como erro, vai para a revisão. O que era para eu ter feito? Pode mandar do seu jeito que eu tento de novo."
       : "Não achei a resposta anterior para marcar. Me conta o que era para eu ter feito?";
-    const sent = await sendWhatsAppAgentText(sender, text);
-    await recordWhatsAppAgentReply({ sessionId, outboxEventId: job.id, body: text, externalMessageId: sent.messageId });
+    await reply(text);
     if (flagged && process.env.DATABASE_URL) {
       void evaluateSessionById(sessionId).catch(() => null);
     }
@@ -145,9 +145,8 @@ async function answerJob(job: WhatsAppAgentJob) {
   const allowed = new Set(allowedCompanyIds);
   const turns = await loadWhatsAppAgentHistory(sessionId, externalMessageId);
   const history = turns.map(({ role, content }) => ({ role, content }));
-  const fallback = assistantAnswer(data, resolved.user, question);
   const escopo = {
-    gestor: Boolean(resolved.user.isAdmin || resolved.user.role === "admin" || resolved.user.role === "gestor"),
+    gestor: isManager(resolved.user),
     telefones: snapshot.contacts.filter((contact) => allowed.has(contact.companyId) && contact.whatsapp).map((contact) => contact.whatsapp!),
   };
   const ask = (pergunta: string, skipActions: boolean) =>
@@ -156,7 +155,7 @@ async function answerJob(job: WhatsAppAgentJob) {
       history: history.slice(-6),
       actorId: resolved.user.id,
       sistema: systemContext(data, resolved.user, undefined, pergunta),
-      fallback: pergunta === question ? fallback : assistantAnswer(data, resolved.user, pergunta),
+      fallback: assistantAnswer(data, resolved.user, pergunta),
       allowedCompanyIds,
       escopo,
       skipActions,
@@ -173,9 +172,7 @@ async function answerJob(job: WhatsAppAgentJob) {
   if (toolsOn && !viaFerramentas && answer.texto === ASSISTANT_HELP) answer = { texto: IA_FORA };
   const desfazer = viaFerramentas?.desfazer ?? [];
   const text = `${renderWhatsAppAnswer(answer)}${desfazer.length ? "\n\n↩️ Errei? Responda DESFAZER." : ""}`;
-  const sent = await sendWhatsAppAgentText(sender, text);
-  const contexto = viaFerramentas?.contexto.join(" | ");
-  await recordWhatsAppAgentReply({ sessionId, outboxEventId: job.id, body: text, externalMessageId: sent.messageId, action: answer.acao, actions: answer.acoes, contexto, desfazer });
+  await reply(text, { action: answer.acao, actions: answer.acoes, contexto: viaFerramentas?.contexto.join(" | "), desfazer });
   await recordWhatsAppAgentRun({
     sessionId,
     correlationId: job.id,

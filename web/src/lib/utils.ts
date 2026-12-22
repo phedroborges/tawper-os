@@ -10,7 +10,7 @@ export function uid(prefix: string) {
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const brlCents = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2 });
-const num = new Intl.NumberFormat("pt-BR");
+const oneDecimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
 export function money(v?: number, cents = false) {
   if (v === undefined || v === null || Number.isNaN(v)) return "—";
@@ -19,8 +19,8 @@ export function money(v?: number, cents = false) {
 
 export function moneyShort(v?: number) {
   if (v === undefined || v === null) return "—";
-  if (v >= 1_000_000) return `R$ ${(v / 1_000_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`;
-  if (v >= 1_000) return `R$ ${(v / 1_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`;
+  if (v >= 1_000_000) return `R$ ${oneDecimal.format(v / 1_000_000)} mi`;
+  if (v >= 1_000) return `R$ ${oneDecimal.format(v / 1_000)} mil`;
   return brl.format(v);
 }
 
@@ -37,19 +37,23 @@ export function splitNumber(v: unknown): { pre: string; n: number; dec: number; 
   return { pre, n: Number(`${sign}${int.replaceAll(".", "")}.${frac || "0"}`), dec: frac.length, post };
 }
 
-export function fmtNum(v?: number) {
-  return v === undefined ? "—" : num.format(v);
-}
-
 export function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** Minúsculas e sem acento. */
+export function fold(s?: string | null) {
+  return String(s ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+/** `fold` com espaços únicos, para comparar nomes sem mexer na pontuação ("Goiás" = " goias "). */
+export function foldKey(s?: string | null) {
+  return fold(s).replace(/\s+/g, " ").trim();
+}
+
+/** `fold` só com letras, números e espaços únicos. */
 export function normalize(s: string) {
-  return s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  return fold(s)
     .replace(/[^a-z0-9 ]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -99,13 +103,4 @@ export function quoteTotals(itens: TotalsItem[], descontoPct: number) {
     contratoLocacao: Math.round(contratoLocacao * 100) / 100,
     cortesiaRef: Math.round(cortesiaRef * 100) / 100,
   };
-}
-
-export function digits(s?: string) {
-  return (s ?? "").replace(/\D/g, "");
-}
-
-export function initials(name: string) {
-  const p = name.trim().split(/\s+/);
-  return ((p[0]?.[0] ?? "") + (p.length > 1 ? p[p.length - 1][0] : p[0]?.[1] ?? "")).toUpperCase();
 }

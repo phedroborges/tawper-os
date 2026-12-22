@@ -5,6 +5,7 @@ import { TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import type { AssistantActionProposal } from "@/lib/assistant-actions";
 import type { AgentStep } from "../agent/types";
 import type { Undo } from "../agent/undo";
+import { isUuid } from "@/server/uuid";
 
 let sql: ReturnType<typeof postgres> | null = null;
 
@@ -114,8 +115,6 @@ export type AgentRunRecord = {
   fim: Date;
 };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * Guarda o atendimento inteiro (pergunta, cada chamada do modelo e de ferramenta, resposta) em ai_agent_runs/ai_agent_steps,
  * para a revisão semanal. Nunca derruba a resposta: se falhar, só registra no log.
@@ -128,8 +127,8 @@ export async function recordWhatsAppAgentRun(run: AgentRunRecord) {
           organization_id, session_id, actor_profile_id, company_id, agent_key, task_key, status, provider, model, prompt_version,
           correlation_id, input_summary, output_summary, input_tokens, output_tokens, latency_ms, started_at, finished_at
         ) values (
-          ${TAWPER_ORG_ID}::uuid, ${run.sessionId}::uuid, ${run.profileId && UUID.test(run.profileId) ? run.profileId : null}::uuid,
-          ${run.companyId && UUID.test(run.companyId) ? run.companyId : null}::uuid, 'whatsapp_agent', 'conversa', 'completed',
+          ${TAWPER_ORG_ID}::uuid, ${run.sessionId}::uuid, ${isUuid(run.profileId) ? run.profileId : null}::uuid,
+          ${isUuid(run.companyId) ? run.companyId : null}::uuid, 'whatsapp_agent', 'conversa', 'completed',
           ${run.modelo ? "openai" : null}, ${run.modelo ?? null}, ${run.versao}, ${run.correlationId},
           ${tx.json({ pergunta: run.question, audio: run.audio, caminho: run.caminho })},
           ${tx.json({ resposta: run.resposta, gravou: run.gravou, marcas: run.marcas })},

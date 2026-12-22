@@ -39,12 +39,6 @@ export function checklistFromRequirements(rows: { key: string; isMet: boolean }[
 
 export const RETORNO_NOTE_PREFIX = "[retorno]";
 
-export function withRetornoNote(nota?: string) {
-  const text = nota?.trim();
-  if (!text) return text;
-  return hasRetornoNote(text) ? text : `${RETORNO_NOTE_PREFIX} ${text}`;
-}
-
 export function hasRetornoNote(note?: string | null) {
   return Boolean(note?.trim().toLowerCase().startsWith(RETORNO_NOTE_PREFIX));
 }

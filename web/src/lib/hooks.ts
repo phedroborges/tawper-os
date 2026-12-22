@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { useStore } from "./store";
 
 const noop = () => () => {};
 
@@ -22,11 +21,6 @@ export function useNow() {
     return () => clearInterval(t);
   }, []);
   return now;
-}
-
-/** Todos os dados da demo (re-renderiza a cada mudança — suficiente para o volume da demo). */
-export function useData() {
-  return useStore();
 }
 
 export function useIsMobile() {

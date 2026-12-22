@@ -1,17 +1,12 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { whatsappAgentEnabled, whatsappAgentWorkerToken } from "@/server/ai/whatsapp/config";
 import { processWhatsAppAgentQueue } from "@/server/ai/whatsapp/runtime";
+import { secureEqual } from "@/server/secure-equal";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-function secureEqual(left: string, right: string) {
-  const a = Buffer.from(left);
-  const b = Buffer.from(right);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 function authorized(request: Request) {
   const expected = whatsappAgentWorkerToken();
   const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";

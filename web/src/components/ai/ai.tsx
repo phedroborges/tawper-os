@@ -43,17 +43,6 @@ export function AIThinking({ steps, className }: { steps: string[]; className?: 
   );
 }
 
-/** Espera simulada para dar a sensação de processamento da IA. */
-export function useAIRun<T>(delay = 1600) {
-  const [state, setState] = useState<{ running: boolean; result?: T }>({ running: false });
-  const run = (fn: () => T) => {
-    setState({ running: true });
-    setTimeout(() => setState({ running: false, result: fn() }), delay);
-  };
-  const reset = () => setState({ running: false });
-  return { ...state, run, reset, set: (result: T) => setState({ running: false, result }) };
-}
-
 export function AIPanel({ title, children, className, action, footer }: { title: ReactNode; children: ReactNode; className?: string; action?: ReactNode; footer?: ReactNode }) {
   return (
     <div className={cn("overflow-hidden rounded-[8px] border border-line bg-white", className)}>

@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useState } from "react";
 import { DealTab } from "@/components/company/DealTab";
 import { CopilotCard, StrategyTab } from "@/components/company/StrategyTab";
 import { ClasseBadge, CompanyLink, NextStepCard, StagePill, StageStepper, StatusBadge, TaskRow, Timeline, UrgencyBadge, UserAvatar, userName } from "@/components/crm/crm";
@@ -44,7 +44,7 @@ import { useUI } from "@/lib/ui-store";
 import { useAdvanceDeal } from "@/lib/use-advance";
 import { canonicalWhatsApp, formatCNPJ, formatCPF, formatWhatsApp } from "@/lib/br-ids";
 import { cn, money } from "@/lib/utils";
-import { aiTranscribe } from "@/server/ai/actions";
+import { useVoiceText } from "@/lib/use-voice-text";
 
 type Tab = "timeline" | "atividades" | "negocio" | "estrategia" | "contatos" | "auditoria";
 type TimelineFilter = "todos" | "notas" | "atividades" | "cobrancas";
@@ -60,19 +60,11 @@ function EmpresaView() {
   const [tab, setTab] = useState<Tab>(initialTab && initialTab !== ("conversa" as Tab) ? initialTab : "timeline");
   const [timelineFilter, setTimelineFilter] = useState<TimelineFilter>("todos");
   const [note, setNote] = useState("");
-  const [recording, setRecording] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
-  const tape = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[] } | null>(null);
-  const alive = useRef(true);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      const cur = tape.current;
-      if (cur && cur.rec.state !== "inactive") cur.rec.stop();
-    };
-  }, []);
+  const { recording, transcribing, toggle: toggleNoteAudio } = useVoiceText({
+    fileName: "nota.webm",
+    retryHint: "Escreva a nota ou tente gravar de novo.",
+    onText: (said) => setNote((prev) => [prev.trim(), said].filter(Boolean).join(" ")),
+  });
 
   const company = s.companies.find((c) => c.id === id);
   const deal = company ? openDealOf(s, company.id) : undefined;
@@ -134,53 +126,6 @@ function EmpresaView() {
         toast("Nota adicionada ao histórico");
       })
       .catch((e) => reportError(e, "Não foi possível salvar a nota"));
-  };
-
-  const toggleNoteAudio = async () => {
-    if (recording) {
-      const cur = tape.current;
-      if (cur && cur.rec.state !== "inactive") cur.rec.stop();
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      toast("Áudio indisponível neste navegador", { tone: "warn" });
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
-      const chunks: Blob[] = [];
-      tape.current = { rec, stream, chunks };
-      rec.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        tape.current = null;
-        if (alive.current) setRecording(false);
-        const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
-        if (blob.size < 400) return;
-        if (alive.current) setTranscribing(true);
-        const fd = new FormData();
-        fd.append("file", blob, "nota.webm");
-        void aiTranscribe(fd)
-          .then((res) => {
-            if (!alive.current) return;
-            if (!res?.trim()) return void toast("Não consegui transcrever o áudio", { sub: "Escreva a nota ou tente gravar de novo.", tone: "warn" });
-            setNote((prev) => [prev.trim(), res.trim()].filter(Boolean).join(" "));
-          })
-          .catch(() => {
-            if (alive.current) toast("Não consegui transcrever o áudio", { tone: "warn" });
-          })
-          .finally(() => {
-            if (alive.current) setTranscribing(false);
-          });
-      };
-      rec.start();
-      setRecording(true);
-    } catch {
-      toast("Permita o uso do microfone para gravar áudio", { tone: "warn" });
-    }
   };
 
   const filteredTimeline = timeline.filter((item) => {

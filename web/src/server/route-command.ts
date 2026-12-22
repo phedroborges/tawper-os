@@ -7,12 +7,12 @@ import { visitRouteDescription, visitConfirmationText } from "@/lib/route-text";
 import { confirmationDue } from "@/lib/route-schedule";
 import { canonicalWhatsApp } from "@/lib/br-ids";
 import type { RouteInput } from "./routes";
+import { isUuid as uuid } from "./uuid";
 
 type Command =
   | { action: "saveRoute"; id: string; ownerId: string; route: RouteInput }
   | { action: "confirmRoute" | "deleteRoute"; id: string };
 
-const uuid = (id: string) => typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
 
 function validateRoute(input: RouteInput) {
   if (!Array.isArray(input?.paradas) || !input.paradas.length || input.paradas.length > MAX_STOPS ||

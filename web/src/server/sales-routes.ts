@@ -2,8 +2,7 @@ import "server-only";
 
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { routeNameKey } from "@/lib/sales-routes";
-
-const isUuid = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+import { isUuid } from "@/server/uuid";
 
 function cleanName(nome: string) {
   return String(nome ?? "").replace(/\s+/g, " ").trim();
@@ -25,25 +24,30 @@ async function assertFreeName(nome: string, ownerId: string | null, exceptId?: s
   if (clash) throw new Error(`Já existe a rota "${clash.name}" para este vendedor. Abra essa rota e acrescente as empresas nela.`);
 }
 
+type LinkColumn = "route_id" | "company_id";
+
+/** Iguala as ligações de uma ponta (rota ou empresa) à lista dada: tira as que saíram e acrescenta as novas. */
+async function syncLinks(fixed: LinkColumn, fixedId: string, other: LinkColumn, wanted: string[], current: string[]) {
+  const sb = getSupabaseAdmin();
+  const add = wanted.filter((id) => !current.includes(id));
+  const drop = current.filter((id) => !wanted.includes(id));
+  if (drop.length) {
+    const del = await sb.from("sales_route_companies").delete().eq("organization_id", TAWPER_ORG_ID).eq(fixed, fixedId).in(other, drop);
+    if (del.error) throw new Error(del.error.message);
+  }
+  if (add.length) {
+    const ins = await sb.from("sales_route_companies").insert(add.map((id) => ({ organization_id: TAWPER_ORG_ID, [fixed]: fixedId, [other]: id })));
+    if (ins.error) throw new Error(ins.error.message);
+  }
+}
+
 /** Troca as empresas da rota pela lista dada (acrescenta as novas e tira as que saíram). */
 async function setRouteCompanies(routeId: string, companyIds: string[]) {
   const sb = getSupabaseAdmin();
   const wanted = [...new Set(companyIds.filter(isUuid))];
   const current = await sb.from("sales_route_companies").select("company_id").eq("organization_id", TAWPER_ORG_ID).eq("route_id", routeId);
   if (current.error) throw new Error(missingTable(current.error.message) ? NEEDS_0031 : current.error.message);
-  const have = new Set((current.data ?? []).map((r) => r.company_id as string));
-  const add = wanted.filter((id) => !have.has(id));
-  const drop = [...have].filter((id) => !wanted.includes(id));
-  if (drop.length) {
-    const del = await sb.from("sales_route_companies").delete().eq("organization_id", TAWPER_ORG_ID).eq("route_id", routeId).in("company_id", drop);
-    if (del.error) throw new Error(del.error.message);
-  }
-  if (add.length) {
-    const ins = await sb
-      .from("sales_route_companies")
-      .insert(add.map((company_id) => ({ organization_id: TAWPER_ORG_ID, route_id: routeId, company_id })));
-    if (ins.error) throw new Error(ins.error.message);
-  }
+  await syncLinks("route_id", routeId, "company_id", wanted, (current.data ?? []).map((r) => r.company_id as string));
 }
 
 export async function previousRouteCompanies(routeId?: string): Promise<string[]> {
@@ -97,15 +101,5 @@ export async function setCompanyRoutes(companyId: string, routeIds: string[]) {
     if (upd.error) throw new Error(upd.error.message);
     return;
   }
-  const have = new Set((current.data ?? []).map((r) => r.route_id as string));
-  const add = wanted.filter((id) => !have.has(id));
-  const drop = [...have].filter((id) => !wanted.includes(id));
-  if (drop.length) {
-    const del = await sb.from("sales_route_companies").delete().eq("organization_id", TAWPER_ORG_ID).eq("company_id", companyId).in("route_id", drop);
-    if (del.error) throw new Error(del.error.message);
-  }
-  if (add.length) {
-    const ins = await sb.from("sales_route_companies").insert(add.map((route_id) => ({ organization_id: TAWPER_ORG_ID, route_id, company_id: companyId })));
-    if (ins.error) throw new Error(ins.error.message);
-  }
+  await syncLinks("company_id", companyId, "route_id", wanted, (current.data ?? []).map((r) => r.route_id as string));
 }

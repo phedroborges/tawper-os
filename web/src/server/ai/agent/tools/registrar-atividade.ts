@@ -9,7 +9,8 @@ import { addActivityRecord, addContactRecord, completeActivityRecord } from "@/s
 import { dueFrom, fmtWhen, isPastDay, pastDayError } from "../dates";
 import type { AgentContext, AgentTool } from "../types";
 import { lastInteractionId, type UndoOp } from "../undo";
-import { companyInScope, duplicatesPending, loadScope, otherContactInTask, pendingTasks, str, taskBrief } from "./shared";
+import { pendingTasks } from "../search";
+import { companyInScope, duplicatesPending, loadScope, otherContactInTask, str, taskBrief } from "./shared";
 
 type Base = { companies: Company[]; contacts: Contact[]; deals: Deal[]; activities: Activity[] };
 
@@ -120,7 +121,7 @@ export function planRegistro(args: Record<string, unknown>, base: Base, visible:
             nome: contatoNome,
             cargo: str(args.contato_cargo, 80),
             papel: (PAPEIS.find((item) => normalize(item) === normalize(str(args.contato_papel, 30))) ?? "Outro") as Papel,
-            influencia: PAPEIS.find((item) => normalize(item) === normalize(str(args.contato_papel, 30))) ? influenciaDoPapel(str(args.contato_papel, 30)) : 2,
+            influencia: influenciaDoPapel(str(args.contato_papel, 30)),
             whatsapp: phone || undefined,
             canal: phone ? "WhatsApp" : "Ligação",
             autorizaContato: true,

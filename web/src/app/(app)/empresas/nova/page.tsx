@@ -8,7 +8,6 @@ import { AIBadge, AIPanel, AIThinking } from "@/components/ai/ai";
 import { StagePill } from "@/components/crm/crm";
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, Textarea } from "@/components/ui/primitives";
 import { extractLead } from "@/lib/ai";
-import { getCurrentPosition } from "@/lib/browser-geo";
 import { aiExtractLead } from "@/server/ai/actions";
 import { ACTIVITY_TYPES, CARGOS_SUGERIDOS, influenciaDoPapel, MARCAS, ORIGENS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS } from "@/lib/constants";
 import { fmtDate, fromInputDate, relUtil, toInputDate } from "@/lib/dates";
@@ -20,7 +19,8 @@ import type { ActivityType, Company, Papel, Prensa, Prioridade, Urgencia } from 
 import { useUI } from "@/lib/ui-store";
 import { regionForUf } from "@/lib/regions";
 import { cn, nameSimilarity } from "@/lib/utils";
-import { geocodeCepOrAddress, reverseGeocode } from "@/server/geo/geocode";
+import { useCurrentLocation } from "@/lib/use-current-location";
+import { geocodeCepOrAddress } from "@/server/geo/geocode";
 
 function NovaEmpresa() {
   const params = useSearchParams();
@@ -49,9 +49,7 @@ function NovaEmpresa() {
   const [saving, setSaving] = useState(false);
   const [cepStatus, setCepStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [cepHint, setCepHint] = useState("");
-  const [gpsLoading, setGpsLoading] = useState(false);
-  /** Localização veio do GPS — CEP deixa de ser obrigatório. */
-  const [fromGps, setFromGps] = useState(false);
+  const { gpsLoading, fromGps, setFromGps, fillCurrentLocation } = useCurrentLocation({ setF, setCepStatus, setCepHint });
 
   useEffect(() => {
     if (!conv || filled) return;
@@ -94,6 +92,9 @@ function NovaEmpresa() {
 
   const dups = useMemo(() => {
     if (f.nome.trim().length < 4 && onlyDigits(f.cnpj).length < 8 && onlyDigits(ct.whatsapp).length < 8) return [];
+    const cnpj = onlyDigits(f.cnpj);
+    const phone = onlyDigits(ct.whatsapp).slice(-8);
+    const samePhone = new Set(phone.length === 8 ? s.contacts.filter((x) => onlyDigits(x.whatsapp).endsWith(phone)).map((x) => x.companyId) : []);
     return s.companies
       .map((c) => {
         let score = nameSimilarity(f.nome, c.nome);
@@ -103,12 +104,11 @@ function NovaEmpresa() {
           score += 0.2;
           reasons.push("mesma cidade");
         }
-        if (onlyDigits(f.cnpj).length >= 8 && onlyDigits(c.cnpj) === onlyDigits(f.cnpj)) {
+        if (cnpj.length >= 8 && onlyDigits(c.cnpj) === cnpj) {
           score = 1.5;
           reasons.push("mesmo CNPJ");
         }
-        const phone = onlyDigits(ct.whatsapp).slice(-8);
-        if (phone.length === 8 && s.contacts.some((x) => x.companyId === c.id && onlyDigits(x.whatsapp).endsWith(phone))) {
+        if (samePhone.has(c.id)) {
           score = Math.max(score, 1.2);
           reasons.push("mesmo telefone");
         }
@@ -183,26 +183,16 @@ function NovaEmpresa() {
         cidade: addr.cidade,
         uf: addr.uf,
       });
+      const place = { cep: formatCEP(addr.cep), cidade: addr.cidade, uf: addr.uf, regiao: regionForUf(addr.uf) };
       if (!geo.ok) {
         setCepStatus("error");
         setCepHint(geo.reason);
-        setF((x) => ({
-          ...x,
-          cep: formatCEP(addr.cep),
-          cidade: addr.cidade,
-          uf: addr.uf,
-          regiao: regionForUf(addr.uf),
-          latitude: undefined,
-          longitude: undefined,
-        }));
+        setF((x) => ({ ...x, ...place, latitude: undefined, longitude: undefined }));
         return;
       }
       setF((x) => ({
         ...x,
-        cep: formatCEP(addr.cep),
-        cidade: addr.cidade,
-        uf: addr.uf,
-        regiao: regionForUf(addr.uf),
+        ...place,
         latitude: geo.lat,
         longitude: geo.lng,
         geoPrecisao: geo.source === "cidade" ? "cidade" : "endereco",
@@ -214,46 +204,6 @@ function NovaEmpresa() {
       setCepStatus("error");
       setCepHint("Não foi possível consultar o CEP agora.");
       setF((x) => ({ ...x, latitude: undefined, longitude: undefined }));
-    }
-  };
-
-  const fillCurrentLocation = async () => {
-    setGpsLoading(true);
-    setCepHint("Obtendo GPS…");
-    try {
-      const pos = await getCurrentPosition();
-      setCepHint("Identificando cidade…");
-      const place = await reverseGeocode(pos.lat, pos.lng);
-      if (!place.ok) {
-        setCepStatus("error");
-        setCepHint(place.reason);
-        toast("Não foi possível ler a localização", { tone: "warn", sub: place.reason });
-        return;
-      }
-      setFromGps(true);
-      setF((x) => ({
-        ...x,
-        cidade: place.cidade,
-        uf: place.uf,
-        regiao: regionForUf(place.uf),
-        cep: place.cep ? formatCEP(place.cep) : x.cep,
-        latitude: place.lat,
-        longitude: place.lng,
-        geoPrecisao: "manual",
-      }));
-      setCepStatus("ok");
-      setCepHint(`GPS · ${place.cidade}/${place.uf} · ${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`);
-      toast("Localização atual aplicada", {
-        tone: "ok",
-        sub: `${place.cidade}/${place.uf} — coordenadas salvas para as rotas`,
-      });
-    } catch (e) {
-      setCepStatus("error");
-      const msg = e instanceof Error ? e.message : "Falha ao obter GPS";
-      setCepHint(msg);
-      toast("Localização atual", { tone: "warn", sub: msg });
-    } finally {
-      setGpsLoading(false);
     }
   };
 
