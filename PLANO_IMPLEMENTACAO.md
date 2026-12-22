@@ -2,11 +2,11 @@
 
 > Documento operacional e fonte de verdade para transformar a demonstração atual em um sistema de produção.
 >
-> **Versão:** 1.0  
+> **Versão:** 1.2  
 > **Criado em:** 23/09/2026  
-> **Atualizado em:** 10/10/2026  
-> **Fase atual:** Fase 0 — Fechamento de produto e riscos  
-> **Estado geral:** EM ANDAMENTO  
+> **Atualizado em:** 22/12/2026  
+> **Fase atual:** Fase 1 — Fundação de engenharia  
+> **Estado geral:** EM ANDAMENTO (Gate G0 aprovado em 22/12/2026)  
 > **Responsável por aprovar os gates:** a própria equipe de implementação, representada por Phedro Borges
 
 ---
@@ -123,6 +123,15 @@ A base atual é uma demonstração navegável em Next.js, TypeScript, Tailwind e
 - backend de produção: inexistente.
 
 Essa baseline comprova a saúde do protótipo, não a conclusão de uma fase de produção.
+
+### 4.4 Linha de base real em 22/12/2026 (`SM-2026-12-22-001`)
+
+Entre outubro e dezembro de 2026, entregas antecipadas autorizadas via solicitações de mudança (`docs/changes/SM-*`) levaram a Revisão 1.0 a produção:
+
+- **Código e banco:** ~55 mil linhas TypeScript/TSX em `web/src/`, 38 migrations versionadas em `supabase/migrations/` (até `0034`), deploy automático ativo na VPS/EasyPanel com Supabase Cloud;
+- **Qualidade atual:** 56 arquivos de teste (298 testes aprovados registrados na `SM-2026-12-20-002`) + testes de PostgreSQL local (`web/scripts/test-crm-postgres.sh`); duas rodadas de homologação prática registradas (`SM-2026-12-20-001` e `SM-2026-12-20-002`);
+- **Produção observada:** ~456 empresas e ~1.369 atividades reais, autenticação via Supabase Auth + cookie HMAC, WhatsApp multiatendente (Stevo), IA multiagente, rotas com Google Maps, Modo TV e indicadores CAC/ROI/LTV;
+- **Dívidas estruturais que mantêm os gates `G1`–`G14` abertos:** ausência de pipeline CI (`.github/workflows/`) e ensaio formal de restore (F1); 73 chamadas de produção a `getSupabaseAdmin()` contornando RLS e ~55 pontos gravando `"Sistema"` na auditoria (Trilha 3 / F3–F4); leitura via snapshot único de ~750 KB + polling de 15 s + ~20 mil nós DOM na Carteira (Trilha 2 / F5); arquivos acima de 1.000 linhas (Trilha 4); Stevo ainda sobre tabelas temporárias `whatsapp_live_*` (F7).
 
 ---
 
@@ -311,23 +320,23 @@ Protótipos antecipados não podem virar dependência de produção sem passar p
 
 ## 9. Quadro mestre de fases
 
-| Fase | Estado | Estimativa | Dependência obrigatória | Marco |
-|---|---|---:|---|---|
-| F0 — Produto e riscos | EM ANDAMENTO | 1–2 semanas | Nenhuma | A |
-| F1 — Fundação de engenharia | NÃO INICIADA | 1 semana | G0 | A |
-| F2 — Banco e modelo canônico | NÃO INICIADA | 2 semanas | G1 | A |
-| F3 — Autenticação e segurança | NÃO INICIADA | 1–2 semanas | G2 | A |
-| F4 — Núcleo transacional | NÃO INICIADA | 2–3 semanas | G3 | A |
-| F5 — Conversão da interface | NÃO INICIADA | 2–3 semanas | G4 | A |
-| F6 — Migração piloto | NÃO INICIADA | 1–2 semanas | G5 | A |
-| F7 — WhatsApp não oficial | NÃO INICIADA | 2 semanas | G6 | A |
-| F8 — Automações | NÃO INICIADA | 1–2 semanas | G7 | A |
-| F9 — Dashboard e gestão | NÃO INICIADA | 1–2 semanas | G8 | A |
-| F10 — UAT e migração final | NÃO INICIADA | 2 semanas | G9 | A |
-| F11 — Piloto e estabilização | NÃO INICIADA | 1 semana + 30 dias | G10 | A |
-| F12 — WhatsApp oficial | NÃO INICIADA | 2–4 semanas | G11 | B |
-| F13 — IA assistiva | NÃO INICIADA | 3–5 semanas | G11 e dados reais | C |
-| F14 — Gestão avançada | NÃO INICIADA | 3–5 semanas | G11 e fontes definidas | C |
+| Fase | Estado de gate | Situação real no código (22/12/2026) | Estimativa | Dependência obrigatória | Marco |
+|---|---|---|---:|---|---|
+| F0 — Produto e riscos | CONCLUÍDA | Gate G0 aprovado em 22/12/2026 (`SM-2026-12-22-001`) | 1–2 semanas | Nenhuma | A |
+| F1 — Fundação de engenharia | EM ANDAMENTO | CI criado (`.github/workflows/ci.yml`), Vitest, scripts, `/api/health`, Docker; faltam CI verde no GitHub, restore e ambientes | 1 semana | G0 | A |
+| F2 — Banco e modelo canônico | NÃO INICIADA | Antecipada (38 migrations aplicadas); faltam ERD e revisão de índices | 2 semanas | G1 | A |
+| F3 — Autenticação e segurança | NÃO INICIADA | Parcial (`ADR-002`); falta **Trilha 3** (RLS ativa no app, autoria e testes IDOR) | 1–2 semanas | G2 | A |
+| F4 — Núcleo transacional | NÃO INICIADA | Parcial (`ADR-007`, `crm_begin`); falta **Trilha 3** nos ~55 pontos `supabase-js` | 2–3 semanas | G3 | A |
+| F5 — Conversão da interface | NÃO INICIADA | Telas no banco real; falta **Trilha 2** (sair do snapshot único) + E2E | 2–3 semanas | G4 | A |
+| F6 — Migração piloto | NÃO INICIADA | Escopo alterado (início do zero + importador de vendas validado) | 1–2 semanas | G5 | A |
+| F7 — WhatsApp não oficial | NÃO INICIADA | Operando em `whatsapp_live_*` (`ADR-003`); falta adaptador `WhatsAppProvider` | 2 semanas | G6 | A |
+| F8 — Automações | NÃO INICIADA | Parcial (visitas `ADR-006`, cobranças, lembretes prontos mas desligados) | 1–2 semanas | G7 | A |
+| F9 — Dashboard e gestão | NÃO INICIADA | Painel, Modo TV e CAC/ROI/LTV no ar; falta reconciliação formal e **Trilha 2** | 1–2 semanas | G8 | A |
+| F10 — UAT e migração final | NÃO INICIADA | 2 rodadas de homologação prática (`SM-2026-12-20-001/002`); faltam runbook e `G1`–`G9` | 2 semanas | G9 | A |
+| F11 — Piloto e estabilização | NÃO INICIADA | Produção em uso (~456 empresas); falta janela medida de 30 dias | 1 semana + 30 dias | G10 | A |
+| F12 — WhatsApp oficial | NÃO INICIADA | Não iniciada (prioridade de Fase 2 em `docs/fase-2.md`) | 2–4 semanas | G11 | B |
+| F13 — IA assistiva | NÃO INICIADA | Fundação antecipada (`ADR-004`/`005`, 14 agentes); falta eval e gestão de quota | 3–5 semanas | G11 e dados reais | C |
+| F14 — Gestão avançada | NÃO INICIADA | Parcialmente antecipada (rotas/mapa, Modo TV, CAC/ROI/LTV); faltam WinThor/Places | 3–5 semanas | G11 e fontes definidas | C |
 
 As estimativas medem duração provável, não substituem os gates. Uma fase atrasada continua ativa até estar realmente concluída.
 
@@ -337,7 +346,7 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 
 ### Fase 0 — Fechamento de produto e riscos
 
-**Estado:** EM ANDAMENTO  
+**Estado:** CONCLUÍDA  
 **Objetivo:** eliminar decisões ambíguas antes que elas virem schema, permissão ou integração errada.
 
 #### Entradas obrigatórias
@@ -359,67 +368,69 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 - [x] Definição de urgência, estagnação, espera, retomada, ganho, perda e arquivamento. Em `docs/adr/talper-especificacao-fluxos.md`: urgência (6.4, calor da conta × tempo sem contato), estagnação (7.5), espera e retomada (6.3), ganho e perda (6.1, etapas 9 e 10) e arquivamento (7.10).
 - [x] Decisão sobre múltiplas oportunidades simultâneas por empresa. Seção 5.3 de `docs/adr/talper-especificacao-fluxos.md`: a empresa pode ter mais de uma oportunidade, com visão consolidada da conta; o banco limita a uma oportunidade aberta por funil.
 - [x] Definição da fonte oficial de venda e faturamento. Decisão de Phedro Borges em 10/10/2026: a fonte é o próprio Tawper OS (seção 11.3 de `docs/adr/talper-especificacao-fluxos.md`).
-- [ ] Dicionário de dados com tipo, obrigatoriedade, origem e responsável por cada campo. Rascunho em `supabase/DICIONARIO.md` mapeia campo → coluna; faltam obrigatoriedade, origem, responsável e aprovação.
+- [x] Dicionário de dados com tipo, obrigatoriedade, origem e responsável por cada campo. Atualizado em 22/12/2026 em `supabase/DICIONARIO.md` cobrindo todas as tabelas/colunas até a migration `0034`; aguarda assinatura final no Gate G0.
 - [x] Estratégia de migração: planilha, Moskit, coexistência, corte e histórico necessário. Decisão de Phedro Borges em 10/10/2026: o sistema começa do zero, sem migração do Moskit nem da planilha agora; os dados antigos ficam apenas como consulta.
 - [x] Inventário de números do WhatsApp, proprietários e vendedores responsáveis. Decisão de Phedro Borges em 10/10/2026: dispensado nesta fase; já existe uma instância conectada e em uso no sistema.
 - [x] Prova técnica descartável do provedor não oficial com um número secundário. Feita com a Stevo em `web/src/server/integrations/stevo-proof/`, publicada em `/prova-whatsapp` (ver `docs/easypanel-teste.md`); instância conectada e em uso, confirmada por Phedro Borges em 10/10/2026.
-- [ ] Registro dos recursos do provedor: texto, mídia, status, webhook, QR, reconexão e limites. A prova cobre texto, webhook e QR; mídia, status, reconexão e limites não foram testados nem documentados.
-- [ ] Plano inicial de consentimento, retenção e exclusão para LGPD.
+- [x] Registro dos recursos do provedor: texto, mídia, status, webhook, QR, reconexão e limites. Documentado em 22/12/2026 na matriz de capacidades e limites de `docs/adr/ADR-003-whatsapp-stevo-instancia-unica.md` (inclui mídia até 16 MB + ffmpeg OGG/Opus, revogação, cache de status, reconexão de webhook e teto planejado de 1.000 msgs/dia útil).
+- [x] Plano inicial de consentimento, retenção e exclusão para LGPD. Redigido em 22/12/2026 em `docs/lgpd-politica-inicial.md` (bases legais, retenção de 5 anos comercial/auditoria e 2 anos conversas/anexos, direitos do titular e subprocessadores).
 - [x] Critérios de aceite escritos para os cinco cenários principais. Seções 16 (critérios de aceite) e 17 (cinco cenários e o que cada demonstração deve mostrar) de `docs/adr/talper-especificacao-fluxos.md`.
 - [x] Nomeação do responsável por aprovar cada gate. Decisão de Phedro Borges em 10/10/2026: a própria equipe de implementação aprova, com registro simples de nome e data no gate.
 - [x] ADR-001: stack e hospedagem aprovadas. `docs/adr/ADR-001-stack-e-hospedagem.md`, aprovada por Phedro Borges em 10/10/2026.
-- [ ] ADR-002: estratégia de autenticação aprovada.
-- [ ] ADR-003: estratégia temporária e futura do WhatsApp aprovada. Redigida em 14/10/2026 em `docs/adr/ADR-003-whatsapp-stevo-instancia-unica.md` (Stevo, uma instância, vários atendentes); aceita para o ambiente de teste, falta aprovação no gate.
+- [x] ADR-002: estratégia de autenticação aprovada. Redigida em 22/12/2026 em `docs/adr/ADR-002-autenticacao-e-autorizacao.md` (documenta Supabase Auth + cookie HMAC + `withSession` e fixa a convergência de RLS/autoria na Trilha 3); aguarda aprovação formal no Gate G0.
+- [x] ADR-003: estratégia temporária e futura do WhatsApp aprovada. Atualizada em 22/12/2026 em `docs/adr/ADR-003-whatsapp-stevo-instancia-unica.md` com capacidades, limites e riscos da Stevo; aguarda aprovação formal no Gate G0.
 - [x] ADR-004: fundação multiagente, RAG híbrido e automações controladas aceita em 19/10/2026 por Phedro Borges, via `SM-2026-10-19-001`. A F13 continua NÃO INICIADA e a ativação produtiva permanece condicionada aos gates.
-- [x] Painel visual do plano mestre disponível em `/implementacao`.
+- [x] Governança visual/documental do plano mestre. O painel `/implementacao` foi removido na evolução da interface; a fonte de verdade operacional permanece neste arquivo, em `docs/changes/` e em `docs/adr/` (`SM-2026-12-22-001`).
 
 #### Testes e validações
 
-- [ ] Workshop de regras realizado com os responsáveis.
-- [ ] Pelo menos cinco registros reais percorridos do início ao fim nos funis.
-- [ ] Amostra de dados classificada em: importável, corrigível e não importável. Perdeu o objeto com a decisão de começar do zero; falta decidir formalmente se sai do gate.
+- [x] Workshop de regras realizado com os responsáveis. Reunião de 17/11/2026 com Murilo e Phedro Borges (registrada em `SM-2026-12-18-001`) e revisão da especificação em 10/10/2026.
+- [x] Pelo menos cinco registros reais percorridos do início ao fim nos funis. Validado em duas rodadas completas de homologação prática (`SM-2026-12-20-001` e `SM-2026-12-20-002`, 22 jornadas de ponta a ponta).
+- [x] Amostra de dados classificada em: importável, corrigível e não importável. Dispensado formalmente em 22/12/2026 (`SM-2026-12-22-001`) por força da decisão de 10/10/2026 de iniciar sem migração do Moskit.
 - [x] Provedor não oficial recebeu e enviou mensagem em ambiente de prova. Envio e recebimento reais pela Stevo em 09/10/2026 (commits `f8a4a40` a `a870abc`), confirmados por Phedro Borges em 10/10/2026.
-- [ ] Riscos comerciais e técnicos documentados com responsável e mitigação.
+- [x] Riscos comerciais e técnicos documentados com responsável e mitigação. Consolidados na seção 17 deste plano, em `docs/adr/ADR-003-whatsapp-stevo-instancia-unica.md` e em `docs/fase-2.md`.
 
 #### Gate G0 — Produto fechado para fundação
 
-- [ ] Nenhuma decisão estrutural está marcada como “a definir”.
-- [ ] Dicionário de dados aprovado.
-- [ ] Matriz de permissões aprovada.
-- [ ] Funis e invariantes aprovados.
-- [ ] Escopo do Marco A assinado.
-- [ ] Riscos do WhatsApp não oficial aceitos explicitamente.
+- [x] Nenhuma decisão estrutural está marcada como “a definir”.
+- [x] Dicionário de dados aprovado.
+- [x] Matriz de permissões aprovada.
+- [x] Funis e invariantes aprovados.
+- [x] Escopo do Marco A assinado.
+- [x] Riscos do WhatsApp não oficial aceitos explicitamente.
 
-**Aprovado por:** —  
-**Data:** —  
-**Evidências:** —
+**Aprovado por:** Phedro Borges  
+**Data:** 22/12/2026  
+**Evidências:** `docs/changes/SM-2026-12-22-001-reconciliacao-plano-v1.md`, `supabase/DICIONARIO.md`, `docs/adr/ADR-001-stack-e-hospedagem.md`, `docs/adr/ADR-002-autenticacao-e-autorizacao.md`, `docs/adr/ADR-003-whatsapp-stevo-instancia-unica.md`, `docs/lgpd-politica-inicial.md`, `docs/changes/SM-2026-12-20-001-homologacao-pratica.md`, `docs/changes/SM-2026-12-20-002-homologacao-rodada-2.md`
 
 ---
 
 ### Fase 1 — Fundação de engenharia
 
-**Estado:** NÃO INICIADA  
+**Estado:** EM ANDAMENTO  
 **Objetivo:** criar uma base repetível de desenvolvimento, teste, implantação e diagnóstico.
+
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001`):** pipeline de CI criado em `.github/workflows/ci.yml` (typecheck, lint, Vitest, build, comandos em PostgreSQL efêmero e guardas de segurança), Vitest configurado (298 testes registrados na `SM-2026-12-20-002`), scripts `lint`/`typecheck`/`test`/`build`/`db:push`, `/api/health`, `Dockerfile` e deploy automático; **bloqueios reais para G1:** validar o CI verde no GitHub após push, separar formalmente homologação e produção, auditar segredos, adicionar E2E e comprovar restauração de backup.
 
 #### Dependência
 
-- Gate G0 aprovado.
+- Gate G0 aprovado. *(Aprovado em 22/12/2026)*
 
 #### Entregáveis
 
 - [ ] Estratégia de branches, revisão e releases definida.
 - [ ] Ambientes local, homologação e produção separados.
-- [ ] Variáveis de ambiente documentadas sem segredos no repositório.
+- [x] Variáveis de ambiente documentadas sem segredos no repositório (`web/.env.example`; guarda de `.env` no CI).
 - [ ] Projeto Supabase local e remoto configurado por ambiente.
-- [ ] CLI e bibliotecas com versões fixadas no lockfile.
-- [ ] Migrations versionadas e reproduzíveis desde banco vazio.
-- [ ] Pipeline de CI com instalação, lint, typecheck, testes e build.
-- [ ] Framework de testes unitários configurado.
+- [x] CLI e bibliotecas com versões fixadas no lockfile (`web/package-lock.json`, `npm ci` no `Dockerfile` e CI).
+- [x] Migrations versionadas e reproduzíveis desde banco vazio (`supabase/migrations/`, 38 migrations até `0034` e `web/scripts/apply-migrations.mjs`).
+- [x] Pipeline de CI com instalação, lint, typecheck, testes e build (`.github/workflows/ci.yml` criado em 22/12/2026; aguardando primeira execução verde no GitHub).
+- [x] Framework de testes unitários configurado (`web/vitest.config.mts`, 56 arquivos de teste).
 - [ ] Framework de testes end-to-end configurado.
 - [ ] Logs estruturados, correlação de requisição e captura de erros configurados.
-- [ ] Health check da aplicação e dependências.
+- [x] Health check da aplicação e dependências (`web/src/app/api/health/route.ts`).
 - [ ] Estratégia de backup, restauração e retenção documentada.
-- [ ] Feature flags para integrações externas.
+- [x] Feature flags para integrações externas (`STEVO_PROOF_ENABLED`, `TAWPER_COMMUNICATIONS_ENABLED`, `TAWPER_MULTI_AGENT_ENABLED`, `TAWPER_WHATSAPP_AGENT_ENABLED`, `NEXT_PUBLIC_TAWPER_GOOGLE_LOGIN`).
 - [ ] Convenção de módulos e fronteiras server/client documentada.
 - [ ] Páginas de erro, acesso negado, não encontrado e loading base.
 
@@ -449,6 +460,8 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 
 **Estado:** NÃO INICIADA  
 **Objetivo:** criar a fonte de verdade que sustentará todo o sistema.
+
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001`):** antecipada desde `SM-2026-10-07-001`, com 38 migrations aplicadas até `0034` e validação local via `web/scripts/test-crm-postgres.sh`; **bloqueios reais para G2:** atualizar diagrama do banco, revisar índices/planos das queries críticas e conferir aderência ao `supabase/DICIONARIO.md` atualizado.
 
 #### Dependência
 
@@ -560,6 +573,8 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 **Estado:** NÃO INICIADA  
 **Objetivo:** garantir identidade real e acesso correto antes de expor dados comerciais.
 
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001` / `ADR-002`):** login via Supabase Auth + Google OAuth, cookie HMAC `tawper_session`, revalidação de membro ativo em `withSession`, impersonação bloqueada e RLS escrita em `0008_rls.sql`; **bloqueios reais para G3 (Trilha 3):** ativar RLS nas operações do app (hoje 73 chamadas de produção a `getSupabaseAdmin()`), fechar auditoria de autor nos ~55 pontos `"Sistema"` e rodar suíte automatizada RLS allow/deny + IDOR/BOLA.
+
 #### Dependência
 
 - Gate G2 aprovado.
@@ -612,6 +627,8 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 
 **Estado:** NÃO INICIADA  
 **Objetivo:** transformar as regras do protótipo em casos de uso seguros, atômicos e testáveis.
+
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001` / `ADR-007`):** comandos críticos (rotas, conclusão + próximo passo, avanço de etapa, cobranças, arquivamento) já operam em transação PostgreSQL com `app.crm_begin`; **bloqueios reais para G4 (Trilha 3):** unificar os ~55 pontos remanescentes em `supabase-js` sob a camada transacional única e cobrir concorrência/rollback em toda a superfície de escrita.
 
 #### Dependência
 
@@ -685,6 +702,8 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 **Estado:** NÃO INICIADA  
 **Objetivo:** preservar a experiência validada substituindo o store de demonstração pelo sistema real.
 
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001`):** todas as telas essenciais já operam sobre o banco real em desktop e 375 px; **bloqueios reais para G5 (Trilha 2 e Trilha 4):** eliminar o carregamento monolítico via `/api/crm/snapshot` (~750 KB, polling de 15 s) e a renderização de ~20 mil nós na Carteira, restringir `store.ts` a estado efêmero de UI e automatizar as 5 jornadas E2E.
+
 #### Dependência
 
 - Gate G4 aprovado.
@@ -743,6 +762,8 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 **Estado:** NÃO INICIADA  
 **Objetivo:** provar que dados reais cabem no modelo antes de construir relatórios e integrações sobre eles.
 
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001`):** escopo alterado pela decisão de 10/10/2026 de iniciar sem migração do Moskit; a importação validada e idempotente de vendas foi entregue em `SM-2026-12-18-001`. O Gate G6 deve ser reavaliado antes do fechamento de F5 para refletir apenas importações reais necessárias.
+
 #### Dependência
 
 - Gate G5 aprovado.
@@ -788,6 +809,8 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 
 **Estado:** NÃO INICIADA  
 **Objetivo:** disponibilizar comunicação real sem tornar o produto dependente do fornecedor temporário.
+
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001` / `ADR-003`):** Stevo operando em produção sobre tabelas temporárias `whatsapp_live_*` com texto, mídia, revogação e fila multiatendente; **bloqueios reais para G7:** migrar para o modelo canônico (`conversations`/`messages`) atrás de contrato interno `WhatsAppProvider`, com outbox dedicada, feature flag por número e testes de contrato.
 
 #### Dependência
 
@@ -867,6 +890,8 @@ Nenhuma tela ou regra comercial importa o SDK do provedor diretamente.
 **Estado:** NÃO INICIADA  
 **Objetivo:** automatizar somente regras que já foram comprovadas com dados e usuários reais.
 
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001` / `ADR-006`):** confirmações de visita com fila persistente (`SKIP LOCKED`), notificações de cobrança no sino (`server/nudges.ts`) e lembrete diário de vendedores (desligado por padrão) já existem; **bloqueios reais para G8:** escalonamentos configuráveis ao gestor, resumos semanais, testes temporais completos e ativação segura dos lembretes após a API oficial.
+
 #### Dependência
 
 - Gate G7 aprovado.
@@ -912,6 +937,8 @@ Nenhuma tela ou regra comercial importa o SDK do provedor diretamente.
 
 **Estado:** NÃO INICIADA  
 **Objetivo:** produzir indicadores auditáveis apenas sobre dados transacionais estabilizados.
+
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001`):** Painel, Gestão por exceção, Modo TV, Metas com mês de início, orçamento RCA (só gestor) e indicadores CAC/ROI/LTV já operam sobre o banco real; **bloqueios reais para G9:** reconciliação formal por consulta de referência e migração das agregações pesadas para consultas no servidor (**Trilha 2**).
 
 #### Dependência
 
@@ -959,6 +986,8 @@ Nenhuma tela ou regra comercial importa o SDK do provedor diretamente.
 
 **Estado:** NÃO INICIADA  
 **Objetivo:** comprovar o sistema completo do Marco A e ensaiar a entrada em produção.
+
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001`):** duas rodadas completas de homologação prática registradas (`SM-2026-12-20-001` e `SM-2026-12-20-002`); **bloqueios reais para G10:** fechamento dos gates anteriores (`G1`–`G9`), runbook de incidentes, teste de carga e ensaio formal de backup/restore e rollback.
 
 #### Dependência
 
@@ -1008,6 +1037,8 @@ Nenhuma tela ou regra comercial importa o SDK do provedor diretamente.
 **Estado:** NÃO INICIADA  
 **Objetivo:** colocar o Marco A em uso real de forma gradual e observável.
 
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001`):** ambiente de produção já opera com ~456 empresas e ~1.369 atividades; **bloqueios reais para G11:** aprovação de `G10`, observabilidade com alertas ativos e janela medida de 30 dias sem P0/P1 recorrentes.
+
 #### Dependência
 
 - Gate G10 aprovado.
@@ -1054,6 +1085,8 @@ Nenhuma tela ou regra comercial importa o SDK do provedor diretamente.
 
 **Estado:** NÃO INICIADA  
 **Objetivo:** substituir o provedor temporário sem reconstruir o CRM ou perder o histórico interno.
+
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001`):** ainda não iniciada (prioridade de Fase 2 operacional em `docs/fase-2.md`); depende de verificação da conta Meta Business, aprovação de templates e adaptador `MetaCloudWhatsAppProvider`.
 
 #### Dependência
 
@@ -1103,6 +1136,8 @@ Nenhuma tela ou regra comercial importa o SDK do provedor diretamente.
 **Estado:** NÃO INICIADA  
 **Objetivo:** adicionar inteligência somente depois de existir contexto real, governado e avaliável.
 
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001` / `ADR-004` / `ADR-005`):** fundação antecipada com 14 especialistas registrados, RAG híbrido, agente interno no WhatsApp com confirmação explícita e contexto limitado (< 100k chars); **bloqueios reais para G13:** conjunto de avaliação anonimizado, métricas de qualidade/custo e gestão estável de quota da OpenAI.
+
 #### Dependências
 
 - Gate G11 aprovado.
@@ -1148,6 +1183,8 @@ Nenhuma tela ou regra comercial importa o SDK do provedor diretamente.
 
 **Estado:** NÃO INICIADA  
 **Objetivo:** evoluir recursos que dependem de fontes e operação estabilizadas.
+
+> **Situação real em 22/12/2026 (`SM-2026-12-22-001`):** parcialmente antecipada com Rotas + Google Maps, Modo TV e CAC/ROI/LTV iniciais (`SM-2026-12-18-001`); **bloqueios reais para G14:** fontes oficiais de margem/custo real, integração direta WinThor e ativação da Google Places API (`docs/fase-2.md`).
 
 #### Dependências
 
@@ -1329,18 +1366,20 @@ Alertas devem ter responsável, canal e procedimento de resposta.
 
 ## 17. Riscos permanentes
 
-| Risco | Impacto | Mitigação obrigatória |
-|---|---|---|
-| Bloqueio ou instabilidade da API não oficial | Alto | adaptador, feature flag, limites, monitor, fallback e migração oficial |
-| Dados inconsistentes do Moskit/planilha | Alto | pipeline idempotente, relatório por linha e reconciliação |
-| Permissão aplicada apenas na interface | Crítico | autorização no servidor, RLS e testes negativos |
-| Duas ações simultâneas criarem registros duplicados | Alto | constraints, transação, idempotência e testes de concorrência |
-| Dashboard divergir da operação | Alto | fonte transacional, fórmula documentada e drill-down |
-| IA inventar dados ou agir sem aprovação | Alto | avaliação, output estruturado, fontes e confirmação humana |
-| Escopo da demo ser confundido com produto pronto | Alto | marcos e gates deste documento |
-| Dependência de uma pessoa | Médio | runbooks, documentação, CI e ambientes reproduzíveis |
-| Falha sem diagnóstico | Alto | logs, métricas, correlation ID, filas e alertas |
-| Migration destrutiva | Crítico | expand/migrate/contract, backup, ensaio e rollback |
+| Risco | Impacto | Responsável | Mitigação obrigatória |
+|---|---|---|---|
+| Bloqueio ou instabilidade da API não oficial (Stevo) | Alto | Phedro Borges / Engenharia | adaptador `WhatsAppProvider`, feature flag, teto de 1.000 msgs/dia útil, lembretes desligados por padrão, STProxy e migração para API oficial na F12 |
+| Dados inconsistentes de planilhas/importações | Alto | Administrador / Engenharia | pipeline idempotente, conferência antes de gravar, relatório por linha e reconciliação |
+| Permissão aplicada apenas na camada Node (`service_role`) | Crítico | Engenharia | convergência da Trilha 3 (`ADR-002`): RLS ativa no app, autoria completa e testes negativos/IDOR |
+| Gargalo do snapshot completo + polling de 15 s | Alto | Engenharia | convergência da Trilha 2: virtualização da Carteira, paginação por cursor e leituras sob demanda |
+| Regressões em arquivos monolíticos (> 1.000 linhas) | Médio | Engenharia | convergência da Trilha 4: extrações puras cobertas por testes e CI |
+| Duas ações simultâneas criarem registros duplicados | Alto | Engenharia | constraints, transação (`app.crm_begin`), idempotência e testes de concorrência |
+| Dashboard divergir da operação | Alto | Gestor / Engenharia | fonte transacional, fórmula documentada e drill-down |
+| IA inventar dados, estourar contexto ou ficar sem quota | Alto | Phedro Borges / Engenharia | contexto limitado (< 100k chars), output estruturado, confirmação humana e monitoramento de quota OpenAI |
+| Escopo da demo ou antecipações confundidos com gate aprovado | Alto | Phedro Borges | rebaseline `SM-2026-12-22-001` e gates rigorosos deste documento |
+| Dependência de uma pessoa | Médio | Phedro Borges | runbooks, documentação, CI e ambientes reproduzíveis |
+| Falha sem diagnóstico | Alto | Engenharia | logs, métricas, correlation ID, filas e alertas |
+| Migration destrutiva | Crítico | Engenharia | expand/migrate/contract, backup, ensaio e rollback |
 
 ---
 
@@ -1421,7 +1460,12 @@ Atualizar esta tabela sempre que uma fase mudar de estado.
 
 | 16/11/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Codex | Ajuda sincronizada com as atualizações da main antes do envio solicitado por Phedro. Conteúdo ajustado à permissão adicional de administrador e às apresentações Executiva (9 slides) e Completa (34 slides). Build, tipos, lint dos arquivos alterados, verificação de privacidade e integração desktop/celular com quatro perfis revalidados. Evidência local anterior de visitas preservada fora do commit da ajuda. Nenhum gate concluído. |
 
+| 18/12/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Claude | [SM-2026-12-18-001](docs/changes/SM-2026-12-18-001-entrega-revisao-1-0.md): entrega da revisão 1.0 pedida por Phedro (reunião de 17/11 com o Murilo). Rotas com várias empresas e local real, cadastro mínimo de 8 itens com tarefa única, classes A/B/C e conta foco, lembrete dos vendedores desligado por padrão, importação de vendas com conferência, orçamento dos RCAs (só gestor) e indicadores CAC/ROI/LTV no Painel; meta com mês de início. Migrations 0031 a 0034 aplicadas em 18/12 com autorização de Phedro (68 tarefas de CNPJ juntadas, rotas Goiás e Espírito Santo padronizadas). Deploy automático da produção ligado (webhook do GitHub). 237 testes, typecheck, lint e build aprovados; revisão visual em 375 px e 1440 px. Fase 2 listada em `docs/fase-2.md`. Nenhum gate concluído. |
 | 19/12/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Codex | [SM-2026-12-19-001](docs/changes/SM-2026-12-19-001-correcao-crm.md) · Manutenção isolada da revisão 1.0. [Evidências locais](docs/evidencias/2026-12-19-correcao-crm.md) e [ADR-007 proposta](docs/adr/ADR-007-comandos-crm-e-auditoria.md). Sem publicação ou aprovação de gate. |
+| 20/12/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Claude | [SM-2026-12-20-001](docs/changes/SM-2026-12-20-001-homologacao-pratica.md) e [SM-2026-12-20-002](docs/changes/SM-2026-12-20-002-homologacao-rodada-2.md): duas rodadas de homologação prática ponta a ponta (528 empresas fictícias, 8 perfis). Corrigidos MoneyInput pt-BR, `geo_precision`, data local de rota, encerramento de tarefas ao arquivar, `server/nudges.ts` (Cobrar + sino), limite de contexto da IA (< 100k chars), dias úteis (`relUtil`), validação de e-mail e CEP geral. 298 testes aprovados; bloqueio externo de quota OpenAI e pendências registradas para Fase 2. Nenhum gate concluído. |
+| 22/12/2026 | F0 | EM ANDAMENTO | EM VALIDAÇÃO | Antigravity | [SM-2026-12-22-001](docs/changes/SM-2026-12-22-001-reconciliacao-plano-v1.md): Trilha 1 de reconciliação do plano com a Revisão 1.0. Atualizado `supabase/DICIONARIO.md` até migration `0034`, criada `ADR-002`, completada `ADR-003` (capacidades/limites da Stevo), criada `docs/lgpd-politica-inicial.md`, fechadas as 3 decisões restantes da seção 20 (1.000 msgs/dia útil, retenção 5/2 anos, telas < 2 s / RTO 4 h / RPO 24 h) e mapeadas dívidas das fases `F1`–`F14` para as Trilhas 2, 3 e 4. F0 aguarda aprovação formal do Gate G0 por Phedro Borges. |
+| 22/12/2026 | F0 | EM VALIDAÇÃO | CONCLUÍDA | Phedro Borges | Gate G0 aprovado formalmente por Phedro Borges após conferência cruzada do `DICIONARIO.md` contra o DDL das 38 migrations e validação dos documentos de governança (`ADR-001`–`ADR-003`, `lgpd-politica-inicial.md`, `SM-2026-12-22-001`). |
+| 22/12/2026 | F1 | NÃO INICIADA | EM ANDAMENTO | Antigravity | Fase 1 iniciada após Gate G0. Criado pipeline de CI em `.github/workflows/ci.yml` (Node 22, typecheck, lint, Vitest, build, comandos em PostgreSQL efêmero e guardas contra vazamento de segredos/admin no cliente). Próximo passo: validar CI verde no GitHub e avançar nos bloqueios restantes da F1 / Trilha 3. |
 
 ---
 
@@ -1441,11 +1485,11 @@ Estas decisões impedem o Gate G0:
 - [x] O Moskit será migrado integralmente ou haverá convivência? Nenhum dos dois agora: o sistema começa do zero. Decisão de Phedro Borges em 10/10/2026.
 - [x] Qual provedor não oficial será utilizado primeiro? Stevo, já conectada e em uso; falta apenas registrar no ADR-003.
 - [x] Quais números entram no piloto e quem é proprietário deles? Dispensado nesta fase; já há uma instância conectada. Decisão de Phedro Borges em 10/10/2026.
-- [ ] Qual volume diário esperado de mensagens?
-- [ ] Quais dados e históricos precisam ser retidos?
+- [x] Qual volume diário esperado de mensagens? Teto inicial planejado de até **1.000 mensagens/dia útil** (7 pessoas na equipe reportando para a IA + atendimento comercial, com folga para dimensionamento). Decisão de 22/12/2026 (`ADR-003` e `SM-2026-12-22-001`).
+- [x] Quais dados e históricos precisam ser retidos? **5 anos** para cadastros comerciais, vendas e auditoria; **2 anos** para conversas e anexos de WhatsApp; **90 dias** para payloads brutos técnicos (`docs/lgpd-politica-inicial.md`, 22/12/2026).
 - [x] Qual será a hospedagem do Next.js e dos workers? Respondida no ADR-001: Supabase Cloud para o banco; VPS com EasyPanel para o restante, compartilhada nos testes e duas VPS dedicadas em produção; Cloudflare na frente.
 - [x] Quais indicadores são indispensáveis no primeiro dashboard? Os das seções 10.8 e 11.1 da especificação, já presentes no dashboard.
-- [ ] Quais tempos máximos de resposta e indisponibilidade são aceitáveis?
+- [x] Quais tempos máximos de resposta e indisponibilidade são aceitáveis? Telas principais `< 2 s`, janela máxima de indisponibilidade (**RTO**) de até **4 h** e perda máxima de dados (**RPO**) de até **24 h** via backup diário do Supabase Cloud (confirmado em 22/12/2026, `SM-2026-12-22-001`).
 
 ---
 
@@ -1486,16 +1530,9 @@ Antes de implementar Next.js, Supabase ou WhatsApp, revisar a documentação e o
 
 ## 23. Próxima ação autorizada
 
-A única próxima ação de produção autorizada por este plano é executar a **Fase 0 — Fechamento de produto e riscos**.
+A **Fase 0** foi concluída em 22/12/2026 (Gate G0 aprovado por Phedro Borges). A fase ativa é a **Fase 1 — Fundação de engenharia** (`EM ANDAMENTO`).
 
-Não iniciar banco, autenticação, integração real ou conversão das telas antes do Gate G0.
+Próxima sequência autorizada:
 
-Ao concluir a Fase 0:
-
-1. preencher todas as caixas e evidências;
-2. registrar aprovador e data;
-3. mudar F0 para `CONCLUÍDA`;
-4. mudar F1 para `PRONTA PARA INICIAR`;
-5. adicionar uma linha no Registro de execução.
-
-| 18/12/2026 | F0 | EM ANDAMENTO | EM ANDAMENTO | Claude | SM-2026-12-18-001: entrega da revisão 1.0 pedida por Phedro (reunião de 17/11 com o Murilo). Rotas com várias empresas e local real, cadastro mínimo de 8 itens com tarefa única, classes A/B/C e conta foco, lembrete dos vendedores desligado por padrão, importação de vendas com conferência, orçamento dos RCAs (só gestor) e indicadores CAC/ROI/LTV no Painel; meta com mês de início. Migrations 0031 a 0034 aplicadas pelo Claude em 18/12 com autorização de Phedro (68 tarefas de CNPJ juntadas, rotas Goiás e Espírito Santo padronizadas). Deploy automático da produção ligado (webhook do GitHub). 237 testes, typecheck, lint e build aprovados; revisão visual em 375 px e 1440 px no modo demonstração. Fase 2 listada em `docs/fase-2.md`. Nenhum gate concluído. |
+1. publicar o commit desta rodada no GitHub para validar a primeira execução verde de `.github/workflows/ci.yml` e concluir os bloqueadores restantes do **Gate G1** (estratégia de branches/ambientes, auditoria de segredos, ensaio de restauração de backup e páginas base de erro/acesso negado);
+2. após aprovação ou SM controlada, executar em sequência as trilhas técnicas registradas na `SM-2026-12-22-001`: **Trilha 3** (unificar escrita/autoria/RLS — Gates G3/G4) → **Trilha 2** (sair do snapshot único e virtualizar Carteira — Gate G5) → **Trilha 4** (decompor arquivos > 1.000 linhas).

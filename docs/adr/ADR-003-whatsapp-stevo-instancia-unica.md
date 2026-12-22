@@ -1,7 +1,7 @@
 # ADR-003 — WhatsApp temporário: Stevo, uma instância e vários atendentes
 
-**Estado:** aceita para o ambiente de teste (Fase 0, SM-2026-10-14-001). A versão definitiva é revista no Gate G7.
-**Data:** 14/10/2026
+**Estado:** aprovada por Phedro Borges em 22/12/2026 (Gate G0) para a fase temporária com a Stevo (SM-2026-10-14-001; capacidades e limites documentados via SM-2026-12-22-001). A abstração definitiva atrás de `WhatsAppProvider` é revista no Gate G7 e a migração para a API oficial da Meta ocorre na Fase 12.
+**Data:** 14/10/2026 (atualizada em 22/12/2026)
 
 ## Contexto
 
@@ -33,3 +33,19 @@ A prova da Fase 0 já envia e recebe mensagens, mas trata o número como se foss
 - **Uma instância por atendente:** exige um plano e um número por pessoa, e o cliente passa a falar com números diferentes. Rejeitada pelo custo e pela experiência do cliente.
 - **API oficial (Cloud API):** cobra por mensagem e exige templates. Fica para a Fase 12.
 - **Webhook de conta assinado da Stevo (HMAC, `event_id`, reentrega):** melhor que o webhook da instância usado hoje. Adotar na Fase 7, junto com `Idempotency-Key` no envio.
+
+
+---
+
+## Registro de capacidades, limites e riscos do provedor (atualizado em 22/12/2026)
+
+| Recurso | Situação verificada na Stevo (SM v2) | Implementação atual no Tawper OS | Limitação / Risco conhecido |
+|---|---|---|---|
+| **Texto (envio e recebimento)** | Suportado (`POST /send/text`, webhook `MESSAGE` / `SEND_MESSAGE`) | Testado e em uso em produção (`web/src/server/integrations/stevo-proof/client.ts`) | Sem `Idempotency-Key` nativa no envio; em falha de rede no meio da chamada o status fica incerto e não deve ser reenviado automaticamente (`ADR-006`). |
+| **Mídia recebida** | Suportado (imagem, áudio, vídeo, documento, figurinha entregues em `base64` no webhook) | Persistida em `whatsapp_live_messages` e servida em `/api/whatsapp/media/[id]` (migration `0014`) | Endpoint `/message/downloadimage` do SDK respondeu 404; dependência do `base64` no payload do webhook. Grupos, canais e status são ignorados. |
+| **Mídia enviada** | Suportado via URL pública (`POST /send/media`) | Limite de 16 MB; áudio gravado no navegador (WebM) convertido para OGG/Opus via `ffmpeg` no Docker; Stevo busca em `APP_PUBLIC_URL/api/whatsapp/media/[id]` | Exige `APP_PUBLIC_URL` HTTPS pública e acessível pela Stevo; se a URL falhar, o envio falha. |
+| **Exclusão / revogação** | Suportado apenas "apagar para todos" (`POST /message/delete`) | Espelha `REVOKE` vindo do celular e envia `delete` para mensagens da instância (migration `0015`) | Não existe "apagar para mim" nem "apagar conversa" na API; no Tawper essas ações ocultam localmente (`hidden_at`). |
+| **Status / recibos** | Parcial (eventos `RECEIPT` / `ACK` e `CONNECTION`) | `STEVO_SUBSCRIBE` solicita `MESSAGE`, `SEND_MESSAGE`, `CONNECTION`, `RECEIPT`, `ACK` com fallback progressivo se recusado | Entrega de recibos depende da instância; status consultado com cache de 10 s por processo (`getStevoStatusCached`). |
+| **QR Code e pareamento** | Suportado (`/instance/qr`, `/instance/pair`, `/instance/connect`) | Disponível em `/prova-whatsapp` para reconexão manual | Queda de sessão exige intervenção manual (novo QR/código) e interrompe todos os atendentes simultaneamente. |
+| **Webhook e reconexão** | Webhook único por instância (`/instance/connect`) | Renovação automática (`ensureLiveWebhook`) com cooldown de 5 min; entrada unificada entre Central e Agente Interno (`SM-2026-10-19-004`) | Instância SM v2 só aceita uma URL de webhook; não utiliza assinatura HMAC de conta na configuração atual (autenticado por `STEVO_WEBHOOK_TOKEN` na query string). |
+| **Volume e bloqueio** | API não oficial (sujeita a bloqueio pelo WhatsApp) | **Teto planejado para dimensionamento:** até **1.000 mensagens/dia útil** (7 reportadores para a IA + atendimento comercial, com folga). Lembretes automáticos mantidos **desligados por padrão** até API oficial (`docs/fase-2.md`). | Alto risco de bloqueio em disparos automáticos/repetitivos; mitigado por bloqueio de envio em massa, proxy dedicado (STProxy), feature flag (`STEVO_PROOF_ENABLED` / `TAWPER_COMMUNICATIONS_ENABLED`) e migração planejada para a Meta Cloud API na F12. |
