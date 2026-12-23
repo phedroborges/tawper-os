@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ transcribe: vi.fn(), enqueue: vi.fn(), identity: vi.fn() }));
+const mocks = vi.hoisted(() => ({ transcribe: vi.fn(), enqueue: vi.fn(), identity: vi.fn(), visitReply: vi.fn() }));
+vi.mock("@/server/visit-confirmations", () => ({ enqueueVisitReply: mocks.visitReply }));
 vi.mock("./audio-transcribe", () => ({ transcribeInboundAudio: mocks.transcribe }));
 vi.mock("./store", () => ({ enqueueWhatsAppAgentMessage: mocks.enqueue }));
 vi.mock("./config", () => ({ whatsappAgentEnabled: () => true, findWhatsAppAgentIdentity: mocks.identity }));
@@ -16,6 +17,7 @@ describe("entrada de áudio no agente", () => {
     vi.clearAllMocks();
     mocks.identity.mockReturnValue({ phone: "5517981640028", name: "Douglas", role: "gestor" });
     mocks.enqueue.mockResolvedValue({ duplicate: false });
+    mocks.visitReply.mockResolvedValue(false);
   });
 
   it("transcreve e enfileira o texto com o marcador de áudio", async () => {
