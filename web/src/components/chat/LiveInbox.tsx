@@ -211,12 +211,7 @@ export function LiveInbox({ selected: selectedPeer, onSelect }: { selected: stri
       {!snap.statusPending && !snap.status.loggedIn && (
         <div className="mb-2 flex flex-wrap items-center gap-3 rounded-[8px] border border-amber-200 bg-amber-50 px-4 py-2 text-[12.5px] text-amber-950">
           <span className="font-medium">WhatsApp desconectado.</span>
-          <span>Leia o QR no celular do número da Tawper para voltar a receber e enviar.</span>
-          {/* eslint-disable-next-line @next/next/no-img-element -- QR gerado na hora, em data URL */}
-          {snap.qr.image && <img src={snap.qr.image} alt="QR Code" className="h-28 w-28 rounded-[6px] border border-line bg-white p-1" />}
-          <Button size="xs" disabled={pending} onClick={() => run(() => chat.refreshQr(), "QR atualizado.")}>
-            Atualizar QR
-          </Button>
+          <span>Reconecte o número pela Stevo para voltar a receber e enviar.</span>
         </div>
       )}
 
@@ -344,12 +339,12 @@ export function LiveInbox({ selected: selectedPeer, onSelect }: { selected: stri
                 </button>
                 {paused ? (
                   <Button size="sm" variant="dark" disabled={pending} onClick={() => run(async () => { await notes.save(selected, { resumeAgent: true }); await chat.refresh(); }, "Conversa devolvida. A IA volta a responder.")}>
-                    <Bot size={14} /> Devolver<span className="hidden @min-[720px]:inline"> para a IA</span>
+                    <Bot size={14} /> <span>Devolver<span className="hidden @min-[720px]:inline"> para a IA</span></span>
                   </Button>
                 ) : (
                   (member || active?.ownerId !== agent.id) && (
                     <Button size="sm" variant="dark" disabled={pending} onClick={() => assign({ id: agent.id, name: agent.name }, member ? "Conversa assumida. A IA parou de responder por 2 horas." : "Conversa assumida. Agora você responde por ela.")}>
-                      Assumir{member && <span className="hidden @min-[720px]:inline"> e pausar a IA</span>}
+                      <span>Assumir{member && <span className="hidden @min-[720px]:inline"> e pausar a IA</span>}</span>
                     </Button>
                   )
                 )}
