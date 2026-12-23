@@ -40,6 +40,7 @@ const from = vi.hoisted(() => vi.fn((table: string) => {
 
 const rules = vi.hoisted(() => ({
   loadLearnedRules: vi.fn(async () => [{ id: "r1", rule: "Regra guardada", active: true }]),
+  readLearnedRules: vi.fn(async () => [{ id: "r1", rule: "Regra guardada", active: true }]),
   saveLearnedRules: vi.fn(async (list: unknown) => list),
   appendLearnedRule: vi.fn(async () => []),
 }));
@@ -176,6 +177,13 @@ describe("/api/whatsapp/ia-sessions", () => {
       const res = await POST(post({ action: "flag", sessionId: "s1" }, await cookieFor(TEAM[role], role)));
       expect(res.status).toBe(200);
       expect(db.updates).toEqual([expect.objectContaining({ table: "ai_agent_runs" })]);
+    });
+
+    it.each(ACTIONS.slice(1, 4).map((a) => (a.rule ? { ...a, rule: { ...a.rule, id: "r1" } } : a)))("$action não grava quando a leitura das regras falha", async (body) => {
+      rules.readLearnedRules.mockRejectedValueOnce(new Error("banco fora"));
+      const { POST } = await import("./route");
+      expect((await POST(post(body, await cookieFor(TEAM.gestor, "gestor")))).status).toBe(500);
+      expectNothingWritten();
     });
 
     describe("vincular número", () => {

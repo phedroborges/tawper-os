@@ -39,7 +39,7 @@ import {
   Select,
   Textarea,
 } from "@/components/ui/primitives";
-import { isAdmin } from "@/lib/constants";
+import { isAdmin, ROLE_LABEL } from "@/lib/constants";
 import { fmtAgo, fmtDateTime } from "@/lib/dates";
 import { autoEvaluateNotice, sendIaSessionAction } from "@/lib/ia-session-actions";
 import {
@@ -423,17 +423,11 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
       "O número não foi vinculado.",
     );
     if (!data) return;
-    setAllowlist((prev) =>
-      prev.map((member) =>
-        member.profileId === selectedProfileForCaller
-          ? { ...member, phone: caller.peer, hasActiveSession: true }
-          : member,
-      ),
-    );
     setExternalCallers((prev) => prev.filter((c) => c.peer !== caller.peer));
     setAuthorizingPeer(null);
     setSelectedProfileForCaller("");
     toast(`Número ${formatPhone(caller.peer)} vinculado à Lista de Acesso.`);
+    await fetchSessions();
   };
 
   /** Cartão que filtra os atendimentos; tocar de novo volta para todos. */
@@ -943,14 +937,18 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                           <Select
                             value={selectedProfileForCaller}
                             onChange={(e) => setSelectedProfileForCaller(e.target.value)}
-                            className="h-8.5 w-auto text-[12.5px]"
+                            className="h-8.5 text-[12.5px]"
                           >
                             <option value="">Selecionar vendedor da equipe...</option>
-                            {allowlist.map((m, i) => (
-                              <option key={m.profileId ?? i} value={m.profileId ?? ""}>
-                                {m.name} ({m.role})
-                              </option>
-                            ))}
+                            {/* A equipe toda: quem mais precisa do vínculo é quem ainda não está na lista de acesso. */}
+                            {users.map((u) => {
+                              const phone = allowlist.find((m) => m.profileId === u.id)?.phone;
+                              return (
+                                <option key={u.id} value={u.id}>
+                                  {u.name} ({ROLE_LABEL[u.role]}){phone ? ` · substitui ${formatPhone(phone)}` : ""}
+                                </option>
+                              );
+                            })}
                           </Select>
                           <Button
                             variant="primary"
@@ -973,7 +971,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                           size="xs"
                           onClick={() => {
                             setAuthorizingPeer(caller.peer);
-                            setSelectedProfileForCaller(allowlist[0]?.profileId ?? "");
+                            setSelectedProfileForCaller("");
                           }}
                         >
                           Autorizar na Lista de Acesso

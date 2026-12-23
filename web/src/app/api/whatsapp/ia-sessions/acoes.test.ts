@@ -33,7 +33,7 @@ vi.mock("@/server/ai/whatsapp/evaluator", async (original) => ({
   sessionRunsFilter: (await original<typeof import("@/server/ai/whatsapp/evaluator")>()).sessionRunsFilter,
   evaluateSessionById: mocks.evaluate,
 }));
-vi.mock("@/server/ai/whatsapp/learned-rules", () => ({ loadLearnedRules: mocks.loadRules, saveLearnedRules: mocks.saveRules, appendLearnedRule: mocks.appendRule }));
+vi.mock("@/server/ai/whatsapp/learned-rules", () => ({ loadLearnedRules: mocks.loadRules, readLearnedRules: mocks.loadRules, saveLearnedRules: mocks.saveRules, appendLearnedRule: mocks.appendRule }));
 vi.mock("@/server/integrations/stevo-proof/client", () => ({ getStevoStatusCached: vi.fn() }));
 
 import { POST } from "./route";

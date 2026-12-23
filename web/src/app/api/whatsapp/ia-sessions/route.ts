@@ -22,6 +22,7 @@ import { evaluateSessionById, sessionRunsFilter } from "@/server/ai/whatsapp/eva
 import {
   appendLearnedRule,
   loadLearnedRules,
+  readLearnedRules,
   saveLearnedRules,
 } from "@/server/ai/whatsapp/learned-rules";
 import { jsonAuthError } from "@/server/auth/http";
@@ -853,7 +854,7 @@ export async function POST(req: Request) {
     };
 
     if (body.action === "toggle_rule" && body.ruleId) {
-      const current = await loadLearnedRules();
+      const current = await readLearnedRules();
       if (!current.some((r) => r.id === body.ruleId)) return notDone(RULE_GONE);
       const updated = current.map((r) =>
         r.id === body.ruleId ? { ...r, active: !r.active } : r,
@@ -863,7 +864,7 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "delete_rule" && body.ruleId) {
-      const current = await loadLearnedRules();
+      const current = await readLearnedRules();
       const updated = current.filter((r) => r.id !== body.ruleId);
       if (updated.length === current.length) return notDone(RULE_GONE);
       const saved = await saveLearnedRules(updated);
@@ -871,7 +872,7 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "save_rule" && body.rule) {
-      const current = await loadLearnedRules();
+      const current = await readLearnedRules();
       if (body.rule.id) {
         if (!current.some((r) => r.id === body.rule?.id)) return notDone(RULE_GONE);
         const updated = current.map((r) =>
