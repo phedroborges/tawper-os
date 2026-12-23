@@ -18,6 +18,7 @@ import { useUI } from "@/lib/ui-store";
 import { aiSummarize } from "@/server/ai/actions";
 import { formatWhatsApp } from "@/lib/br-ids";
 import { cn, money, quoteTotals } from "@/lib/utils";
+import { WhatsAppText } from "@/components/chat/WhatsAppText";
 import { WhatsAppTicks, type MessageReceipt } from "@/components/chat/WhatsAppTicks";
 
 const QUICK_REPLIES = [
@@ -139,7 +140,7 @@ export function ChatThread({ conv, className, showHeader = true }: { conv: Conve
                       </span>
                     </div>
                   )}
-                  <span className="whitespace-pre-wrap text-ink">{m.text}</span>
+                  <WhatsAppText text={m.text} className="text-ink" />
                   <span className="float-right mt-1 ml-2 flex items-center gap-0.5 text-[10.5px] text-muted">
                     {fmtTime(m.at)}
                     {mine && <WhatsAppTicks receipt={receipt} />}

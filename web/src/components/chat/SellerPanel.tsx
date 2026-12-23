@@ -9,6 +9,7 @@ import { ACTION_LABEL, type AgentRecord } from "@/lib/registros";
 import { byDueAsc } from "@/lib/selectors";
 import { useStore } from "@/lib/store";
 import type { User } from "@/lib/types";
+import { plainWhatsApp } from "@/lib/whatsapp-format";
 
 const MAX_TASKS = 5;
 
@@ -83,7 +84,7 @@ export function SellerPanel({ user, peer }: { user: User; peer: string }) {
             {records.map((record) => (
               <li key={record.id} className="border-b border-line/70 px-3 py-2 last:border-b-0">
                 <div className="text-[11px] text-muted">{fmtDateTime(record.at)}</div>
-                <p className="line-clamp-2 text-[12.5px] text-ink">{record.pergunta}</p>
+                <p className="line-clamp-2 text-[12.5px] text-ink">{plainWhatsApp(record.pergunta)}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-1">
                   {record.gravou.length ? record.gravou.map((action, i) => <Badge key={`${action}-${i}`} tone="green">{ACTION_LABEL[action] ?? action}</Badge>) : <Badge tone="outline">só consulta</Badge>}
                   <CompanyLink company={companies.find((c) => c.id === record.companyId)} className="text-[11.5px]" />

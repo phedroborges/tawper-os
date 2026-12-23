@@ -14,6 +14,7 @@
   - A IA recebe os números da semana passada e da atual ("relatorioSemanal"); vendedor, só os próprios.
   - "Achar pelo nome" consulta Google Places (se ativada), OpenStreetMap e Google Geocoding. A pessoa escolhe na lista e confere o pino; nada é gravado antes de salvar. O ponto escolhido vale como exato, e o CEP deixa de ser obrigatório.
   - Correção junto: passar pelo campo do CEP não troca mais o ponto marcado à mão.
+  - Mensagens nas telas (Conversas, atendimentos, registros e prévia do lembrete) mostram a formatação do WhatsApp: negrito, itálico, riscado, código, listas, citação e links. As prévias das listas saem sem símbolos. Só muda a exibição; o texto gravado e enviado é o mesmo.
 - **Plano de migration/backfill:** nenhum.
 - **Plano de teste:** `tsc`, `eslint`, `vitest` e `build`; banco local com Stevo simulada: relatório, permissões, envio que não se repete (semanal e diário), cadastro pelo nome. Busca real com nomes públicos de usinas e fazendas. **Não testado:** Places API (não ativada na chave), o pino no mapa do Google (o ambiente local não tem a chave) e a Stevo real.
 - **Limites conhecidos:** sem a Places API, parte das empresas não é encontrada (ex.: "Usina Colombo", Ariranha). O nome procurado vai para o Google e o OpenStreetMap, como já acontecia com CEP e endereço.

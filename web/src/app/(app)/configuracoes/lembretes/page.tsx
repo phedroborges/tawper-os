@@ -2,6 +2,7 @@
 
 import { AlertTriangle, BellRing, Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { WhatsAppText } from "@/components/chat/WhatsAppText";
 import { Badge, Button, Card, Checkbox, PageHeader, Select } from "@/components/ui/primitives";
 import { formatWhatsApp } from "@/lib/br-ids";
 import { isAdmin, isManager } from "@/lib/constants";
@@ -21,12 +22,10 @@ async function fetchPreviews(): Promise<{ enabled: boolean; previews: Preview[] 
 }
 
 function Bubble({ text }: { text: string }) {
-  // Mostra o *negrito* como o WhatsApp mostra.
-  const parts = text.split(/(\*[^*\n]+\*)/g);
   return (
-    <pre className="max-w-md rounded-[10px] border border-ok/20 bg-[#e7f6e1] px-3.5 py-3 font-sans text-[13px] leading-relaxed whitespace-pre-wrap text-[#111b21] dark:bg-[#134d37] dark:text-[#e9edef]">
-      {parts.map((p, i) => (p.startsWith("*") && p.endsWith("*") ? <b key={i}>{p.slice(1, -1)}</b> : <span key={i}>{p}</span>))}
-    </pre>
+    <div className="max-w-md rounded-[10px] border border-ok/20 bg-[#e7f6e1] px-3.5 py-3 font-sans text-[13px] leading-relaxed text-[#111b21] dark:bg-[#134d37] dark:text-[#e9edef]">
+      <WhatsAppText text={text} />
+    </div>
   );
 }
 

@@ -4,10 +4,12 @@ import { Ban, Bot, ChevronDown, Loader2, Mic, Paperclip, Send, Square, Trash2, X
 import { useEffect, useRef, useState } from "react";
 import { TagChip } from "@/components/chat/ContactNotes";
 import { ForwardedLabel, MediaView, REVOKED_TEXT, visibleText, withoutSignature } from "@/components/chat/live-message";
+import { WhatsAppText } from "@/components/chat/WhatsAppText";
 import { outgoingReceipt, WhatsAppTicks } from "@/components/chat/WhatsAppTicks";
 import { formatWhatsApp } from "@/lib/br-ids";
 import { dayDiff, fmtDateShort, fmtTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { plainWhatsApp } from "@/lib/whatsapp-format";
 import { AGENT_AUTHOR } from "@/lib/whatsapp-panel";
 import { initialOf, labelOf, MAX_FILE_BYTES, type LiveChat, type Thread } from "./live-engine";
 
@@ -81,7 +83,7 @@ export function ThreadRow({
             {last?.out && <WhatsAppTicks receipt={outgoingReceipt(last)} />}
             <span className="block min-w-0 flex-1 truncate text-[12px] text-muted">
               {last?.out ? `${last.author || "Aparelho"}: ` : ""}
-              {last ? (last.revoked ? REVOKED_TEXT : withoutSignature(last.text, last.author)) : "Conversa nova"}
+              {last ? (last.revoked ? REVOKED_TEXT : plainWhatsApp(withoutSignature(last.text, last.author))) : "Conversa nova"}
             </span>
             {compact && !thread.ownerId && <span className="shrink-0 rounded-[3px] bg-amber-50 px-1 text-[10px] font-medium text-amber-800">fila</span>}
             {thread.unread > 0 && <span className="shrink-0 rounded-full bg-ok px-1.5 text-[10.5px] leading-[18px] font-semibold text-white">{thread.unread}</span>}
@@ -194,7 +196,7 @@ export function MessageList({
                       <>
                         {message.forwarded && <ForwardedLabel />}
                         {message.media && <MediaView id={message.id} kind={message.media} text={message.text} />}
-                        {visibleText(message) && <span className="whitespace-pre-wrap text-ink">{visibleText(message)}</span>}
+                        {visibleText(message) && <WhatsAppText text={visibleText(message)} className="text-ink" />}
                       </>
                     )}
                     <span className="float-right mt-1 ml-2 inline-flex items-center gap-0.5 text-[10.5px] text-muted">

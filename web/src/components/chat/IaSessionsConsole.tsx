@@ -25,6 +25,7 @@ import {
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { showMediaText } from "@/server/ai/whatsapp/photo";
 import { RegistrosPanel } from "@/components/chat/RegistrosPanel";
+import { WhatsAppText } from "@/components/chat/WhatsAppText";
 import { UserAvatar } from "@/components/crm/crm";
 import { Modal } from "@/components/ui/overlay";
 import {
@@ -946,7 +947,7 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
                           <span className="text-[11px] font-medium text-muted">
                             [{formatClock(m.at)}]{" "}
                           </span>
-                          {showMediaText(m.body)}
+                          <WhatsAppText text={showMediaText(m.body)} />
                         </div>
                       ))}
                     </div>
@@ -1350,7 +1351,7 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
                           <span>{formatClock(m.at)}</span>
                         </div>
 
-                        <p className="whitespace-pre-wrap text-ink">{showMediaText(m.body)}</p>
+                        <WhatsAppText text={showMediaText(m.body)} className="block text-ink" />
 
                         {m.gravou && m.gravou.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1 border-t border-line/60 pt-1.5">
