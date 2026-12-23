@@ -90,6 +90,13 @@ export async function getDbHealth(): Promise<DbHealth> {
   }
 }
 
+const ACTIVITIES_COLS = "id, company_id, opportunity_id, type, title, description, owner_id, due_at, priority, status, origin, created_at, next_activity_id, completed_at, outcome";
+const INTERACTIONS_COLS = "id, company_id, opportunity_id, channel, kind, occurred_at, author_id, actor_type, title, content";
+const STANDBY_COLS = "company_id, reason, started_at, review_at, responsible_id, resume_condition";
+const STRATEGY_VERSION_COLS = "id, strategy_id, version, objective, diagnosis, barrier, strategy, expected_result, defined_by, reviewed_at, next_review_at, origin";
+const AUDIT_SNAPSHOT_COLS = "id, occurred_at, actor_id, actor_type, entity_type, entity_id, company_id, field, old_value, new_value";
+const AUDIT_SNAPSHOT_LIMIT = 150;
+
 export async function loadCrmSnapshot(): Promise<CrmSlice> {
   const sb = getSupabaseAdmin();
   const [companiesRes, contactsRes, oppsRes, stagesRes, activitiesRes, membershipsRes, profilesRes, funnelsRes, stageReqsRes, reqValsRes, historyRes, quotes, routes, detailRows, salesRoutesRes, routeMemberships, salesRes] = await Promise.all([
@@ -97,7 +104,7 @@ export async function loadCrmSnapshot(): Promise<CrmSlice> {
     pagedRes("contacts", "*", { order: "created_at" }),
     pagedRes("opportunities", "*", { order: "created_at" }),
     sb.from("stages").select("id, key, funnel_id").eq("organization_id", TAWPER_ORG_ID),
-    pagedRes("activities", "*", { order: "due_at", desc: true, max: 6000 }),
+    pagedRes("activities", ACTIVITIES_COLS, { order: "due_at", desc: true, max: 6000 }),
     sb.from("memberships").select("profile_id, role, is_admin").eq("organization_id", TAWPER_ORG_ID).eq("is_active", true),
     sb.from("profiles").select("id, email, full_name, short_name, title, phone_e164, avatar_color, avatar_url, dashboard_layout"),
     sb.from("funnels").select("id, key").eq("organization_id", TAWPER_ORG_ID),
@@ -315,14 +322,61 @@ export type CrmBootstrap = {
   config?: AppConfig;
 };
 
-const SNAPSHOT_TTL_MS = 5_000;
+const SNAPSHOT_TTL_MS = 30_000;
 let snapshotGen = 0;
+let lastCachedAuditId = "";
 let snapshotCache: { gen: number; at: number; body: CrmBootstrap } | null = null;
 let snapshotPending: { gen: number; promise: Promise<CrmBootstrap> } | null = null;
+
+export function getCrmRevision(): number {
+  return snapshotGen;
+}
 
 export function invalidateCrmReadCache() {
   snapshotGen += 1;
   snapshotCache = null;
+}
+
+export type CrmPulse = {
+  ok: true;
+  rev: string;
+  unreadNotifications: number;
+};
+
+/**
+ * Pulso leve de sincronização (~150 bytes): evita disparar as 23 consultas do snapshot
+ * completo a cada 15 s quando nada mudou no banco nem nas notificações do usuário.
+ */
+export async function readCrmPulse(userId: string): Promise<CrmPulse> {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return { ok: true, rev: `${snapshotGen}:0:0:`, unreadNotifications: 0 };
+  }
+  const sb = getSupabaseAdmin();
+  const [auditRes, notifRes] = await Promise.all([
+    sb.from("audit_events").select("id").eq("organization_id", TAWPER_ORG_ID).order("id", { ascending: false }).limit(1).maybeSingle(),
+    sb
+      .from("notifications")
+      .select("id", { count: "exact" })
+      .eq("organization_id", TAWPER_ORG_ID)
+      .eq("recipient_id", userId)
+      .eq("is_read", false)
+      .order("created_at", { ascending: false })
+      .limit(1),
+  ]);
+  if (auditRes.error) throw new Error(auditRes.error.message);
+  const auditId = auditRes.data?.id != null ? String(auditRes.data.id) : "0";
+  // Se outro processo/webhook gravou no banco desde o último cache, invalida imediatamente.
+  if (lastCachedAuditId && auditId !== lastCachedAuditId) {
+    invalidateCrmReadCache();
+    lastCachedAuditId = auditId;
+  }
+  const unreadNotifications = notifRes.error ? 0 : notifRes.count ?? 0;
+  const latestNotifId = !notifRes.error && Array.isArray(notifRes.data) && notifRes.data[0]?.id ? String(notifRes.data[0].id) : "";
+  return {
+    ok: true,
+    rev: `${snapshotGen}:${auditId}:${unreadNotifications}:${latestNotifId}`,
+    unreadNotifications,
+  };
 }
 
 async function buildCrmBootstrap(): Promise<CrmBootstrap> {
@@ -410,13 +464,15 @@ async function loadDealDetailRows() {
   const org = TAWPER_ORG_ID;
   const [history, standbys, strategies, versions, interactions, audit] = await Promise.all([
     selectPaged("opportunity_stage_history", "opportunity_id, stage_id, entered_at, left_at, entered_by, actor_type", { order: "entered_at" }),
-    getSupabaseAdmin().from("standby_periods").select("*").eq("organization_id", org).is("ended_at", null),
+    getSupabaseAdmin().from("standby_periods").select(STANDBY_COLS).eq("organization_id", org).is("ended_at", null),
     getSupabaseAdmin().from("strategies").select("id, company_id, current_version_id").eq("organization_id", org),
-    getSupabaseAdmin().from("strategy_versions").select("*").eq("organization_id", org).order("version", { ascending: false }),
-    pagedRes("interactions", "*", { order: "occurred_at", desc: true, max: 4000 }),
-    getSupabaseAdmin().from("audit_events").select("*").eq("organization_id", org).order("occurred_at", { ascending: false }).order("id", { ascending: false }).limit(800),
+    getSupabaseAdmin().from("strategy_versions").select(STRATEGY_VERSION_COLS).eq("organization_id", org).order("version", { ascending: false }),
+    pagedRes("interactions", INTERACTIONS_COLS, { order: "occurred_at", desc: true, max: 4000 }),
+    getSupabaseAdmin().from("audit_events").select(AUDIT_SNAPSHOT_COLS).eq("organization_id", org).order("occurred_at", { ascending: false }).order("id", { ascending: false }).limit(AUDIT_SNAPSHOT_LIMIT),
   ]);
   for (const r of [standbys, strategies, versions, interactions, audit]) if (r.error) throw new Error(r.error.message);
+  const topAuditId = audit.data?.[0]?.id;
+  if (topAuditId != null) lastCachedAuditId = String(topAuditId);
   return { history, standbys, strategies, versions, interactions, audit };
 }
 

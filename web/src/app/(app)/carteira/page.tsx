@@ -3,7 +3,7 @@
 import { AlertTriangle, ArrowUpDown, LayoutGrid, List, Plus, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ClasseBadge, DaysInStage, DueLabel, matchesRota, StagePill, StatusBadge, UserAvatar, userName, RegionSelect } from "@/components/crm/crm";
 import { classeOf, compareOwner } from "@/lib/carteira";
 import { distinctRouteNames } from "@/lib/sales-routes";
@@ -12,7 +12,8 @@ import { FUNNELS, MARCAS, PRENSAS, isManager, placeOf } from "@/lib/constants";
 import { matchesRegionFilter } from "@/lib/regions";
 import { dayDiff, fmtAgo, fmtDate } from "@/lib/dates";
 import { useIsMobile, useNow } from "@/lib/hooks";
-import { alertsOf, currentDealOf, isStagnant, lastInteractionAt, nextStepOf, ofCompany, visibleCompanies, inSupport } from "@/lib/selectors";
+import { alertsOf, currentDealOf, isStagnant, lastInteractionAt, nextStepOf, ofCompany, visibleCompanies } from "@/lib/selectors";
+import { CARTEIRA_PAGE_SIZE, clampVisibleCount, nextVisibleCount, remainingCount } from "@/lib/window-slice";
 import type { Company } from "@/lib/types";
 import { useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
@@ -108,6 +109,13 @@ export default function CarteiraPage() {
 
   const alerts = useMemo(() => alertsOf(s, { now }), [s, now]);
   const riskIds = useMemo(() => new Set(alerts.filter((a) => a.tipo === "atraso" || a.tipo === "estagnacao" || a.tipo === "sem_proximo_passo" || a.tipo === "recorrencia").map((a) => a.companyId)), [alerts]);
+  const supportIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const a of s.activities) {
+      if (a.status === "pendente" && a.tipo === "Suporte") ids.add(a.companyId);
+    }
+    return ids;
+  }, [s.activities]);
 
   const allVisible = useMemo(() => visibleCompanies(s, user), [s, user]);
   const rotas = useMemo(
@@ -208,6 +216,33 @@ export default function CarteiraPage() {
     setSortDir("asc");
   };
   const hasFilters = q || owner || regiao || rota || sortDir !== "asc" || funil || etapa || marca || prensa || risco || classe || status !== "ativas" || sortField !== "risco";
+
+  // Fatiamento progressivo: desenha 50 contas por vez (~90% menos nós no DOM) e carrega mais ao rolar.
+  const filterKey = `${view}|${q}|${owner}|${regiao}|${rota}|${funil}|${etapa}|${status}|${marca}|${prensa}|${risco}|${classe}|${sortField}|${sortDir}`;
+  const [sliceState, setSliceState] = useState<{ key: string; count: number }>({ key: filterKey, count: CARTEIRA_PAGE_SIZE });
+  const visibleLimit = clampVisibleCount(sliceState.key === filterKey ? sliceState.count : CARTEIRA_PAGE_SIZE, rows.length);
+  const visibleRows = useMemo(() => rows.slice(0, visibleLimit), [rows, visibleLimit]);
+  const remaining = remainingCount(visibleRows.length, rows.length);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (remaining <= 0 || typeof IntersectionObserver === "undefined") return;
+    const node = loadMoreRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setSliceState((prev) => {
+            const current = prev.key === filterKey ? prev.count : CARTEIRA_PAGE_SIZE;
+            return { key: filterKey, count: nextVisibleCount(current, rows.length) };
+          });
+        }
+      },
+      { rootMargin: "320px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [filterKey, remaining, rows.length]);
 
   return (
     <div>
@@ -403,7 +438,7 @@ export default function CarteiraPage() {
                 </tr>
               </thead>
               <tbody className="stagger">
-                {rows.map(({ c, deal, next, last }) => {
+                {visibleRows.map(({ c, deal, next, last }) => {
                   const risk = riskIds.has(c.id);
                   const daysAgo = last ? dayDiff(last, now) : null;
                   return (
@@ -411,7 +446,7 @@ export default function CarteiraPage() {
                       key={c.id}
                       onClick={() => router.push(`/empresas/${c.id}`)}
                       className={cn(
-                        "cursor-pointer border-b border-line/70 last:border-b-0 hover:bg-soft/40 transition",
+                        "cursor-pointer border-b border-line/70 last:border-b-0 hover:bg-soft/40 transition [content-visibility:auto] [contain-intrinsic-size:auto_68px]",
                         risk && "bg-brand-soft/20 hover:bg-brand-soft/35"
                       )}
                     >
@@ -427,7 +462,7 @@ export default function CarteiraPage() {
                             </span>
                           )}
                           {c.status !== "ativa" && <StatusBadge c={c} />}
-                          {inSupport(s, c.id) && <Badge tone="amber">em suporte</Badge>}
+                          {supportIds.has(c.id) && <Badge tone="amber">em suporte</Badge>}
                           {c.importadoDe && <Badge tone="outline">{c.importadoDe}</Badge>}
                         </div>
                         <div className="mt-0.5 text-[11.5px] text-muted">
@@ -516,7 +551,7 @@ export default function CarteiraPage() {
         </Card>
       ) : (
         <div className="stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {rows.map(({ c, deal, next, last }) => (
+          {visibleRows.map(({ c, deal, next, last }) => (
             <Link
               key={c.id}
               href={`/empresas/${c.id}`}
@@ -591,6 +626,29 @@ export default function CarteiraPage() {
               </div>
             </Link>
           ))}
+        </div>
+      )}
+      {remaining > 0 && (
+        <div ref={loadMoreRef} className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-line bg-white px-4 py-2.5 text-[12.5px] text-muted shadow-card">
+          <span>
+            Exibindo <strong className="text-ink tabular-nums">{visibleRows.length}</strong> de <strong className="text-ink tabular-nums">{rows.length}</strong> contas
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSliceState({ key: filterKey, count: nextVisibleCount(visibleLimit, rows.length) })}
+              className="rounded-[6px] border border-line bg-soft px-3 py-1.5 text-[12px] font-medium text-ink transition hover:border-navy hover:text-navy"
+            >
+              Carregar mais {Math.min(CARTEIRA_PAGE_SIZE, remaining)}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSliceState({ key: filterKey, count: rows.length })}
+              className="rounded-[6px] px-2.5 py-1.5 text-[12px] font-medium text-muted transition hover:text-ink"
+            >
+              Mostrar todas ({rows.length})
+            </button>
+          </div>
         </div>
       )}
     </div>
