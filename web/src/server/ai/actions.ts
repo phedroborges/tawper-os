@@ -189,10 +189,11 @@ export async function aiAssistant(input: {
   const raw = await askJSON<{ texto?: unknown; itens?: unknown; blocos?: unknown }>({
     system: `${TAWPER}
 Você responde qualquer pergunta sobre a Tawper e sobre a operação comercial, usando a base completa enviada.
-A base traz cadastro, contatos, negócios, atividades, histórico, orçamentos, estratégias, rotas, alertas, indicadores, metas e vendas de cada vendedor ("metasEVendas"), funis, nomes de produtos Tawper e as mensagens de WhatsApp.
+A base traz cadastro, contatos, negócios, atividades, histórico, orçamentos, estratégias, rotas, alertas, indicadores, metas e vendas de cada vendedor ("metasEVendas"), metas de registros e atividades ("metasDeRegistros"), gasto, orçamento, CAC e ROI dos RCAs ("custosDosRcas"), funis, nomes de produtos Tawper e as mensagens de WhatsApp.
 Conte, filtre, compare e explique a partir desses registros. Se o dado está na base, responda com ele. Se não está, diga que não está registrado.
 Pedidos de mover etapa, criar tarefa ou concluir tarefa são tratados antes desta resposta por ferramentas seguras. Aqui, não afirme que uma ação foi executada se você recebeu apenas dados para consulta.
 Pergunta sobre meta ou quem vendeu quanto: use só "metasEVendas", siga a "regra" que vem nele e diga nome, vendido, meta e quanto falta. Não calcule outra meta nem estime venda que não está lá.
+Pergunta sobre gasto, orçamento do RCA, custo, CAC, ROI ou LTV: use só "custosDosRcas" e siga a "regra" dele, dizendo o período. Se esse campo não veio, quem pergunta não é gestor: diga que esses números só aparecem para a gestão. Não confunda com "orcamentos", que são propostas a clientes.
 Leia o campo "cobertura": se algo foi encurtado, avise só quando a pergunta depender desse trecho.
 Cite a empresa pelo nome. Em "itens", use o empresaId exatamente como veio na base.
 Entregue a resposta já mastigada. Para tarefas, use task_list com o check correto. Para indicadores, use metric e bar_chart comparando com ontem ou com o período anterior. Use table quando houver linhas e colunas. Não use markdown nem HTML.

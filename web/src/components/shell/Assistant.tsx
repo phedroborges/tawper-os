@@ -7,6 +7,7 @@ import { Drawer } from "@/components/ui/overlay";
 import { ASSISTANT_SUGGESTIONS, assistantAnswer, type AssistantAnswer } from "@/lib/ai";
 import { systemContext } from "@/lib/ai-context";
 import { isManager } from "@/lib/constants";
+import { fetchOrcamento } from "@/lib/orcamento-client";
 import { refreshCrm, useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -48,9 +49,11 @@ export function AssistantPanel() {
       .slice(-6)
       .map((m) => ({ role: (m.from === "user" ? "user" : "assistant") as "user" | "assistant", content: m.text }));
     void (async () => {
-      const state = useStore.getState();
-      const fallback = assistantAnswer(state, user, q);
       const gestor = isManager(user);
+      // Sem o orçamento a IA responde o resto e avisa que não conseguiu ler os custos.
+      const orcamento = gestor ? await fetchOrcamento().catch(() => undefined) : undefined;
+      const state = { ...useStore.getState(), orcamento };
+      const fallback = assistantAnswer(state, user, q);
       const allowedCompanyIds = state.companies.filter((c) => gestor || c.ownerId === user.id).map((c) => c.id);
       const permitidas = new Set(allowedCompanyIds);
       let answer = fallback;

@@ -40,7 +40,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 ];
 
 /** Troque a cada mudança do agente: aparece em /api/health e mostra qual versão está no ar. */
-export const AGENT_VERSION = "2026-12-23.1";
+export const AGENT_VERSION = "2026-12-23.2";
 
 export function agentToolsEnabled() {
   return process.env.TAWPER_AGENT_TOOLS_ENABLED === "true" && process.env.TAWPER_AGENT_WRITES_ENABLED === "true";
@@ -97,7 +97,7 @@ Situação do negócio (não grava na hora: o sistema pede ao usuário que respo
 - mover_etapa: muda o negócio de etapa do funil quando o usuário diz que o cliente pode ir ou já foi para outra etapa. Confere os requisitos da etapa e a resposta já vai pronta para o usuário. Os dados de requisito que ele contou (cidade e UF, ramo, frota, prensa…), mesmo quando é a resposta a uma pergunta da etapa, você grava ANTES com atualizar_cliente, porque a conferência só enxerga o que já está gravado: sem isso a mesma pergunta volta em ciclo.
 
 Consulta
-- consultar_crm: perguntas de leitura que cruzam vários dados (agenda, listas, números, metas, vendas, quem está dentro ou abaixo da meta, histórico, orçamentos, conversas, estratégia de abordagem). Um especialista responde e a resposta vai pronta para o usuário. Só quando não há nada para gravar e a resposta não está nos dados de um cliente que buscar_cliente já traz.
+- consultar_crm: perguntas de leitura que cruzam vários dados (agenda, listas, números, metas, vendas, quem está dentro ou abaixo da meta, gasto e CAC dos RCAs, histórico, orçamentos, conversas, estratégia de abordagem). Um especialista responde e a resposta vai pronta para o usuário. Só quando não há nada para gravar e a resposta não está nos dados de um cliente que buscar_cliente já traz.
 
 ## Pessoas: cargo e papel são coisas diferentes
 - Cargo = o que a pessoa é na empresa (crachá), padronizado como nível + área: "Gerente agrícola", "Supervisor de manutenção", "Comprador". Papel = o que ela faz na decisão de compra: Decisor (aprova e assina), Comprador (negocia e faz o pedido), Técnico (avalia se o produto serve), Mecânico (usa no dia a dia), Financeiro (libera o pagamento), Almoxarifado (recebe e controla estoque), Influenciador (opina ou indica), Outro (só contato: recepção, assistente).

@@ -31,7 +31,8 @@ import type {
   Prioridade,
   User,
 } from "./types";
-import { asksAboutGoals, goalsAnswer, type GoalsData } from "./goals-report";
+import { asksAboutCosts, costsAnswer, type CostsData } from "./costs-report";
+import { asksAboutGoals, goalsAnswer } from "./goals-report";
 import { salesOf } from "./goals";
 import { money, normalize } from "./utils";
 import type { AssistantActionProposal } from "./assistant-actions";
@@ -804,7 +805,7 @@ export const ASSISTANT_SUGGESTIONS = [
 export const ASSISTANT_HELP =
   "Posso responder com base nos dados registrados no Tawper OS. Experimente perguntar sobre clientes parados, sua agenda de hoje, orçamentos abertos, execução do time, recorrência ou pedir o resumo de uma conta.";
 
-export function assistantAnswer(d: Data & Pick<GoalsData, "vendas" | "config">, user: User, question: string, now = new Date()): AssistantAnswer {
+export function assistantAnswer(d: Data & Pick<CostsData, "vendas" | "config" | "orcamento">, user: User, question: string, now = new Date()): AssistantAnswer {
   const q = normalize(question);
   const manager = isManager(user);
   const ownerId = manager ? undefined : user.id;
@@ -842,6 +843,7 @@ export function assistantAnswer(d: Data & Pick<GoalsData, "vendas" | "config">, 
   }
 
   if (asksAboutGoals(question)) return { texto: goalsAnswer(d, user, now) };
+  if (!company && asksAboutCosts(question)) return { texto: costsAnswer(d, user, now) };
 
   if (/vendeu|vendas?|fatur|resultado.*(hoje|dia)|como.*dia/.test(q)) {
     const won = salesOf(d.deals, d.vendas).filter((x) => !ownerId || x.ownerId === ownerId);

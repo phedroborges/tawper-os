@@ -2,8 +2,8 @@
 
 import type { AppConfig } from "./config";
 import { isManager } from "./constants";
-import { annualGoalOf, elapsed, goalStartsIn, goalSummary, periodRange, salesOf, sellersOf, sold, type GoalPeriod } from "./goals";
-import type { Deal, User, Venda } from "./types";
+import { annualGoalOf, elapsed, goalStartsIn, goalSummary, periodRange, recordGoalForSeller, recordRegressionPace, salesOf, sellerRecordsDone, sellersOf, sold, targetDone, TARGET_UNIT, TARGET_WINDOW, type GoalPeriod } from "./goals";
+import type { Activity, Deal, Interaction, User, Venda } from "./types";
 import { money, normalize } from "./utils";
 
 export interface GoalsData {
@@ -18,7 +18,31 @@ export type GoalStatus = "bateu" | "dentro" | "abaixo" | "sem meta";
 const STATUS: Record<GoalStatus, string> = { bateu: "já bateu a meta", dentro: "dentro da meta (no ritmo)", abaixo: "abaixo da meta", "sem meta": "sem meta no período" };
 
 /** O servidor roda em UTC e a conta usa o calendário local: sem isto, uma venda das 22h do dia 31 cairia no mês seguinte. */
-const inBrazil = (at: Date) => new Date(at.getTime() + (at.getTimezoneOffset() - 180) * 60_000);
+export const inBrazil = (at: Date) => new Date(at.getTime() + (at.getTimezoneOffset() - 180) * 60_000);
+
+const brazilIso = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : inBrazil(new Date(iso)).toISOString());
+const RECORD_STATUS = { batida: "já bateu", no_ritmo: "no ritmo", atrasado: "abaixo do ritmo" } as const;
+
+/** Meta de registros do mês e metas de atividade, como na tela Metas. Vendedor recebe só a própria linha. */
+export function recordsContext(d: GoalsData & { activities: Activity[]; interactions: Interaction[] }, user: User, at = new Date()) {
+  const now = inBrazil(at);
+  const goals = d.config?.goals;
+  const range = periodRange("mes", now);
+  const activities = d.activities.map((a) => ({ ...a, dueAt: brazilIso(a.dueAt), completedAt: a.completedAt && brazilIso(a.completedAt) }));
+  const interactions = d.interactions.map((i) => ({ ...i, at: brazilIso(i.at) }));
+  return sellersOf(d.users, goals?.participantes)
+    .filter((person) => isManager(user) || person.id === user.id)
+    .map((person) => {
+      const pace = recordRegressionPace(sellerRecordsDone(activities, interactions, person.id, range), recordGoalForSeller(goals, person.id, "mes", now).meta, range, now);
+      return {
+        nome: person.short,
+        registrosNoMes: pace.done,
+        metaDeRegistrosNoMes: pace.target,
+        situacao: RECORD_STATUS[pace.status],
+        ...(goals?.atividades.length ? { atividades: goals.atividades.map((t) => `${t.tipo}: ${targetDone(t, activities, person.id, now)} ${TARGET_WINDOW[t.por]}, meta ${t.quantidade} ${TARGET_UNIT[t.por]}`) } : {}),
+      };
+    });
+}
 
 /** Quem pergunta vê o que pode: gestor, a equipe toda; vendedor, só ele mesmo. */
 export function goalsReport(d: GoalsData, user: User, at = new Date()) {

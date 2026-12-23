@@ -13,6 +13,7 @@ import { ensureOperators } from "@/server/persist";
 import { aiAssistant } from "../actions";
 import { executeAssistantAction } from "../action-engine";
 import { describePhoto, recentPhotos } from "@/server/photos";
+import { loadSellerBudgets } from "@/server/seller-budgets";
 import { AGENT_VERSION, agentToolsEnabled, runToolAgent } from "../agent";
 import { photosNote } from "../agent/tools/guardar-foto";
 import { runUndo } from "../agent/undo";
@@ -176,17 +177,20 @@ async function answerJob(job: WhatsAppAgentJob) {
     gestor: isManager(resolved.user),
     telefones: snapshot.contacts.filter((contact) => allowed.has(contact.companyId) && contact.whatsapp).map((contact) => contact.whatsapp!),
   };
-  const ask = (pergunta: string, skipActions: boolean) =>
-    aiAssistant({
+  const ask = async (pergunta: string, skipActions: boolean) => {
+    // Orçamento dos RCAs só é lido para gestor: o vendedor não o recebe nem no contexto da IA.
+    const base = { ...data, orcamento: isManager(resolved.user) ? await loadSellerBudgets().catch(() => undefined) : undefined };
+    return aiAssistant({
       question: pergunta,
       history: history.slice(-6),
       actorId: resolved.user.id,
-      sistema: systemContext(data, resolved.user, undefined, pergunta),
-      fallback: assistantAnswer(data, resolved.user, pergunta),
+      sistema: systemContext(base, resolved.user, undefined, pergunta),
+      fallback: assistantAnswer(base, resolved.user, pergunta),
       allowedCompanyIds,
       escopo,
       skipActions,
     });
+  };
   const toolsOn = agentToolsEnabled();
   // O agente com ferramentas vê também as anotações internas das respostas anteriores (ids), para continuar de onde parou.
   const withNotes = turns.map(({ role, content, contexto }) => ({ role, content: contexto ? `${content}\n[interno: ${contexto}]` : content }));

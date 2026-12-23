@@ -39,6 +39,7 @@ vi.mock("../actions", () => ({ aiAssistant: mocks.aiAssistant }));
 vi.mock("../action-engine", () => ({ executeAssistantAction: mocks.executeAction }));
 vi.mock("../agent", () => ({ AGENT_VERSION: "teste", agentToolsEnabled: mocks.toolsOn, runToolAgent: mocks.runTool }));
 vi.mock("@/server/photos", () => ({ recentPhotos: mocks.photos, describePhoto: mocks.describePhoto }));
+vi.mock("@/server/seller-budgets", () => ({ loadSellerBudgets: vi.fn(async () => ({ geral: 2500, porVendedor: {}, meses: [] })) }));
 vi.mock("@/server/config", () => ({ loadConfigSafe: vi.fn(async () => ({})) }));
 vi.mock("../agent/undo", () => ({ runUndo: mocks.runUndo }));
 vi.mock("./access", () => ({ resolveWhatsAppAgentUser: mocks.resolveUser }));
