@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withAuditActor } from "@/server/auth/actor-context";
 import { jsonAuthError } from "@/server/auth/http";
 import { requireManager } from "@/server/auth/manager";
 import { invalidateCrmReadCache } from "@/server/crm";
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as { acao?: string; arquivoBase64?: string; texto?: string; vendas?: VendaParaGravar[] };
     if (body.acao === "conferir") return NextResponse.json(await conferirVendas({ arquivoBase64: body.arquivoBase64, texto: body.texto }));
     if (body.acao === "gravar") {
-      const result = await gravarVendas(Array.isArray(body.vendas) ? body.vendas : [], session.userId);
+      const result = await withAuditActor(session, () => gravarVendas(Array.isArray(body.vendas) ? body.vendas : [], session.userId));
       invalidateCrmReadCache();
       return NextResponse.json(result);
     }

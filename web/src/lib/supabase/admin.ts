@@ -1,6 +1,13 @@
+import "server-only";
+
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { applyAuditActorHeaders } from "@/server/auth/actor-context";
 
 let admin: SupabaseClient | null = null;
+
+function actorAwareFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  return fetch(input, applyAuditActorHeaders(input, init));
+}
 
 export function getSupabaseAdmin(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -11,6 +18,7 @@ export function getSupabaseAdmin(): SupabaseClient {
   if (!admin) {
     admin = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: actorAwareFetch },
     });
   }
   return admin;

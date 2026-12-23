@@ -25,6 +25,7 @@ import {
   readLearnedRules,
   saveLearnedRules,
 } from "@/server/ai/whatsapp/learned-rules";
+import { withAuditActor } from "@/server/auth/actor-context";
 import { jsonAuthError } from "@/server/auth/http";
 import { requireManager } from "@/server/auth/manager";
 import type { Session } from "@/server/auth/session";
@@ -448,6 +449,8 @@ function buildTopicsAndExamples(
   };
 }
 
+const PRIVATE_NO_STORE = { "Cache-Control": "private, no-store" };
+
 /** Indicadores, exemplos e trechos finais do bloco de um vendedor. `runs` vem da mais nova para a mais antiga. */
 function summarizeAttendance(runs: IaRunAudit[], messages: IaMessageItem[], companyNameById: Map<string, string>) {
   const latestRun = runs.at(0);
@@ -485,7 +488,7 @@ export async function GET(request: Request) {
   }
 
   if (cachedResponseData && Date.now() - cachedResponseAt < CACHE_TTL_MS) {
-    return NextResponse.json(cachedResponseData);
+    return NextResponse.json(cachedResponseData, { headers: PRIVATE_NO_STORE });
   }
 
   const seed = buildSeed();
@@ -504,7 +507,7 @@ export async function GET(request: Request) {
     };
     cachedResponseData = payload;
     cachedResponseAt = Date.now();
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: PRIVATE_NO_STORE });
   }
 
   try {
@@ -821,7 +824,7 @@ export async function GET(request: Request) {
     };
     cachedResponseData = payload;
     cachedResponseAt = Date.now();
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: PRIVATE_NO_STORE });
   } catch (error) {
     const denied = jsonAuthError(error);
     if (denied) return denied;
@@ -833,10 +836,12 @@ export async function GET(request: Request) {
 export async function POST(req: Request) {
   let session: Session | undefined;
   try {
-    session = await requireManager(req, DENIED);
+    const activeSession = await requireManager(req, DENIED);
+    session = activeSession;
     cachedResponseData = null;
     cachedResponseAt = 0;
-    const body = (await req.json().catch(() => ({}))) as {
+    return await withAuditActor(activeSession, async () => {
+      const body = (await req.json().catch(() => ({}))) as {
       sessionId?: string;
       action?:
         | "resolve"
@@ -909,7 +914,7 @@ export async function POST(req: Request) {
 
     if (body.action === "authorize_caller" && body.callerPhone && body.profileId) {
       // Trocar o telefone de alguém é do administrador, como no painel Equipe.
-      if (!session.isAdmin && session.role !== "admin") return notDone("Só o administrador vincula número à equipe.", 403);
+      if (!activeSession.isAdmin && activeSession.role !== "admin") return notDone("Só o administrador vincula número à equipe.", 403);
       if (!process.env.DATABASE_URL) return NextResponse.json({ ok: true, mode: "demo" });
       try {
         await linkMemberWhatsApp(body.profileId, body.callerPhone);
@@ -998,7 +1003,8 @@ export async function POST(req: Request) {
         .then(throwOnError);
     }
 
-    return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true });
+    });
   } catch (error) {
     const denied = jsonAuthError(error);
     if (denied) return denied;

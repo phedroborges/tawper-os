@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     if (!url) throw new Error("Banco indisponível.");
     const db = postgres(url, { max: 1, ssl: "require", connect_timeout: 8 });
     try {
-      const result = await auditQuery(db, filters);
+      const result = await auditQuery(db, filters, { actorId: user.userId });
       return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
     } finally {
       await db.end();

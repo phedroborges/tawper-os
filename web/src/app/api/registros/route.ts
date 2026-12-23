@@ -52,7 +52,7 @@ export async function GET(request: Request) {
         marcas: list(output.marcas),
       };
     });
-    return NextResponse.json({ records });
+    return NextResponse.json({ records }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
     return jsonAuthError(e) ?? NextResponse.json({ error: e instanceof Error ? e.message : "Falha ao ler os registros." }, { status: 500 });
   }

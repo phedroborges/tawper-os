@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withAuditActor } from "@/server/auth/actor-context";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { AuthError } from "@/server/auth/session";
 import { previewReminders, sendReminderTest } from "@/server/reminders";
@@ -31,7 +32,7 @@ export async function POST(request: Request) {
   try {
     const session = await manager(request);
     const body = (await request.json().catch(() => ({}))) as { userId?: string };
-    const sent = await sendReminderTest({ id: session.userId }, body.userId ?? session.userId);
+    const sent = await withAuditActor(session, () => sendReminderTest({ id: session.userId }, body.userId ?? session.userId));
     return NextResponse.json({ ok: true, ...sent });
   } catch (error) {
     return jsonAuthError(error) ?? NextResponse.json({ error: error instanceof Error ? error.message : "Falha ao enviar o teste." }, { status: 400 });

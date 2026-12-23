@@ -1,6 +1,7 @@
 import "server-only";
 import type postgres from "postgres";
 import { TAWPER_ORG_ID as org } from "@/lib/supabase/admin";
+import { dbRlsEnabled } from "@/server/db/actor-tx";
 import { formatAudit, ENTITY_LABEL, FIELD_LABEL } from "./audit-labels";
 
 const origins = ["usuario", "ia", "integracao", "automacao"];
@@ -24,9 +25,14 @@ export function auditFilters(params: URLSearchParams) {
 }
 
 /** A data do cursor preserva microssegundos e os ids bigint viajam como texto. */
-export async function auditQuery(sql: postgres.Sql, f: ReturnType<typeof auditFilters>) {
+export async function auditQuery(sql: postgres.Sql, f: ReturnType<typeof auditFilters>, opts?: { actorId?: string; enforceRls?: boolean }) {
   return sql.begin("isolation level repeatable read read only", async tx => {
     await tx`set local statement_timeout = '8s'`;
+    if (opts?.actorId && uuid.test(opts.actorId) && dbRlsEnabled(opts.enforceRls)) {
+      await tx`select set_config('request.jwt.claim.sub', ${opts.actorId}, true)`;
+      await tx`select set_config('request.jwt.claim.role', 'authenticated', true)`;
+      await tx.unsafe("set local role authenticated");
+    }
     const [result] = await tx`
       with cutoff as (
         select coalesce(${f.cut}::bigint, max(id), 0) as top_id from public.audit_events where organization_id=${org}
