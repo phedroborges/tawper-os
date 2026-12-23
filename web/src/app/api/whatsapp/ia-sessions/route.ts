@@ -24,7 +24,8 @@ import {
   loadLearnedRules,
   saveLearnedRules,
 } from "@/server/ai/whatsapp/learned-rules";
-import { jsonAuthError, withSession } from "@/server/auth/http";
+import { jsonAuthError } from "@/server/auth/http";
+import { requireManager } from "@/server/auth/manager";
 import { getStevoStatusCached } from "@/server/integrations/stevo-proof/client";
 
 export const dynamic = "force-dynamic";
@@ -241,6 +242,8 @@ function normalizeModelLabel(raw: string | null | undefined): string {
 let cachedResponseData: Record<string, unknown> | null = null;
 let cachedResponseAt = 0;
 const CACHE_TTL_MS = 8_000;
+/** Mesma regra da tela /conversas no menu: só gestor e administrador. */
+const DENIED = "Só gestor ou administrador acessa o Atendimento IA.";
 
 function formatPayloadSummary(payload?: Record<string, unknown> | null): string | undefined {
   if (!payload || typeof payload !== "object") return undefined;
@@ -434,6 +437,16 @@ function buildTopicsAndExamples(
 }
 
 export async function GET(request: Request) {
+  // Antes de tudo, inclusive da resposta guardada: o middleware só confere se o cookie existe.
+  try {
+    await requireManager(request, DENIED);
+  } catch (error) {
+    const denied = jsonAuthError(error);
+    if (denied) return denied;
+    console.error("[ia-sessions] falha ao validar a sessão", error);
+    return NextResponse.json({ error: "Não foi possível carregar os atendimentos." }, { status: 500 });
+  }
+
   if (cachedResponseData && Date.now() - cachedResponseAt < CACHE_TTL_MS) {
     return NextResponse.json(cachedResponseData);
   }
@@ -458,7 +471,6 @@ export async function GET(request: Request) {
   }
 
   try {
-    await withSession(request);
     const admin = getSupabaseAdmin();
 
     const [
@@ -853,9 +865,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(req: Request) {
-  cachedResponseData = null;
-  cachedResponseAt = 0;
   try {
+    await requireManager(req, DENIED);
+    cachedResponseData = null;
+    cachedResponseAt = 0;
     const body = (await req.json().catch(() => ({}))) as {
       sessionId?: string;
       action?:
@@ -928,10 +941,17 @@ export async function POST(req: Request) {
       if (process.env.DATABASE_URL) {
         const admin = getSupabaseAdmin();
         const phone = storedWhatsApp(body.callerPhone) ?? body.callerPhone.trim();
-        await admin
+        const { error } = await admin
           .from("profiles")
           .update({ phone_e164: phone })
           .eq("id", body.profileId);
+        if (error) {
+          console.error("[ia-sessions] falha ao vincular número", error);
+          return NextResponse.json(
+            { ok: false, error: `O banco recusou o vínculo: ${error.message}` },
+            { status: 500 },
+          );
+        }
       }
       return NextResponse.json({ ok: true });
     }
