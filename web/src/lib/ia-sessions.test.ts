@@ -107,6 +107,13 @@ describe("ia-sessions", () => {
     expect(teamCause.rootCause).toBe("pedido_incompleto_equipe");
   });
 
+  it("sem atendimento gravado não inventa nota nem tempo", () => {
+    const diag = classifySessionIntervention({ runs: [], messages: [] });
+    expect(diag).toMatchObject({ avgLatencyMs: 0 });
+    for (const valor of [diag.iaScorePct, diag.fluencyScorePct, diag.sellerOrderScorePct, diag.turnsPerClosure]) expect(valor).toBeUndefined();
+    expect(summarizeIaSessions([])).toMatchObject({ iaScorePct: null, fluencyScorePct: null, teamOrderQualityPct: null, avgLatencyMs: 0 });
+  });
+
   it("resume totais da equipe corretamente", () => {
     const sessions: IaSessionBlock[] = [
       {
