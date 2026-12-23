@@ -19,7 +19,7 @@ import {
   type Data,
 } from "./selectors";
 import { costsContext, type CostsData } from "./costs-report";
-import { goalsContext, recordsContext } from "./goals-report";
+import { goalsContext, recordsContext, weekContext } from "./goals-report";
 import type { Deal, DemoData, User } from "./types";
 import { money, normalize, quoteTotals } from "./utils";
 
@@ -118,6 +118,7 @@ export function systemContext(d: SystemData, user: User, now = new Date(), pergu
   const stats = manager ? sellerStats(d, now) : undefined;
   const metas = goalsContext(d, user, now);
   const registros = recordsContext(d, user, now);
+  const semanas = weekContext(d, user, now);
   const custos = costsContext(d, user, now);
   const alertas = alertsOf(d, { ownerId, now }).filter((a) => ids.has(a.companyId));
   const interacoes = d.interactions.filter((i) => ids.has(i.companyId)).sort((a, b) => b.at.localeCompare(a.at));
@@ -147,6 +148,7 @@ export function systemContext(d: SystemData, user: User, now = new Date(), pergu
       indicadores: Object.values(metrics).map((m) => clean({ indicador: m.label, valor: m.value, detalhe: m.sub })),
       metasEVendas: metas,
       metasDeRegistros: registros,
+      relatorioSemanal: semanas,
       custosDosRcas: custos,
       funilAquisicao: funil("aquisicao"),
       funilRecorrencia: funil("recorrencia"),

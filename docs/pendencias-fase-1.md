@@ -2,19 +2,23 @@
 
 Decidido por Phedro Borges em 23/12/2026. Estes itens saíram da lista da fase 2 e entram antes dela.
 
-## 1. Organizar os lembretes dos vendedores
-- **Pedido:** ligar os lembretes sem a IA disparar mensagem demais para todo mundo.
-- **Como está:** pronto e desligado. Cada pessoa recebe no máximo uma mensagem por dia útil, entre 7h30 e 10h, com até 3 tarefas de hoje e até 3 atrasadas; o resto vira contagem. Entre uma pessoa e outra há pausa de 20 a 40 segundos.
-- **Falta:** tratar o acúmulo de pendências antigas, definir o que merece aviso e começar com poucas pessoas (`TAWPER_REMINDERS_ONLY` já limita os números).
-- **Pronto quando:** o Phedro aprovar as mensagens da prévia (Configurações › Lembretes) e o teste com o primeiro grupo não gerar mensagem repetida nem sobre pendência velha.
+## 1. Lembretes dos vendedores: prontos e desligados
+- **Decisão (23/12/2026):** ficam desligados por ora. A configuração atual está aprovada: no máximo uma mensagem por pessoa por dia útil, entre 7h30 e 10h, com até 3 tarefas de hoje e 3 atrasadas, e pausa de 20 a 40 segundos entre uma pessoa e outra.
+- **Como ligar:** Configurações › Lembretes, só administrador. `TAWPER_REMINDERS_ONLY` limita os números no primeiro teste.
+- **Antes de ligar:** tratar o acúmulo de pendências antigas.
 
 ## 2. Relatório semanal de registros
-- **Pedido:** um relatório da semana com o que cada vendedor registrou.
-- **Como está:** a contagem de registros por vendedor já existe na tela Metas e agora chega à IA. Não existe relatório da semana nem envio.
-- **Falta:** por vendedor, registros contra a meta, visitas, ligações, clientes atendidos, tarefas feitas e atrasadas, e clientes sem registro na semana.
-- **A decidir:** quem recebe, em que dia e por onde (tela, WhatsApp ou os dois).
+- **Feito em 23/12/2026, ainda não publicado** (SM-2026-12-23-003): Metas › Relatório semanal. Por vendedor: registros contra a meta, visitas, ligações, clientes atendidos, tarefas feitas e atrasadas, e clientes ativos sem registro.
+- **Quem recebe:** todos veem na tela (vendedor, só a própria linha). O envio de segunda pelo WhatsApp vai só para gestores e começa desligado.
 - **Limite:** mede o que foi registrado. O relatório das conversas com o cliente é da fase 2.
 
 ## 3. A IA responder com todos os dados do sistema
 - **Feito em 23/12/2026, ainda não publicado:** metas, vendas, meta de registros e de atividades, gasto, orçamento, CAC, ROI e LTV (SM-2026-12-23-002). Custos só para gestor e administrador; o vendedor recebe só a própria meta.
 - **Falta:** conferir as respostas com o modelo real da OpenAI, depois de repor o crédito.
+
+## 4. Local do cliente pelo nome
+- **Feito em 23/12/2026, ainda não publicado** (SM-2026-12-23-003): botão "Achar pelo nome" em Nova empresa e Editar cadastro.
+- **Falta:** ativar a Places API (New) na chave do Google. Sem ela a busca usa o Google Geocoding e o OpenStreetMap, que não conhecem todos os lugares.
+
+## 5. Orçamento dos RCAs
+- **Confirmado:** R$ 2.500 por RCA por mês. Já é a base geral gravada na produção (conferido em 23/12/2026).

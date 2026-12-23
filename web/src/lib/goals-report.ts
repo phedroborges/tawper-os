@@ -5,6 +5,7 @@ import { isManager } from "./constants";
 import { annualGoalOf, elapsed, goalStartsIn, goalSummary, periodRange, recordGoalForSeller, recordRegressionPace, salesOf, sellerRecordsDone, sellersOf, sold, targetDone, TARGET_UNIT, TARGET_WINDOW, type GoalPeriod } from "./goals";
 import type { Activity, Deal, Interaction, User, Venda } from "./types";
 import { money, normalize } from "./utils";
+import { weeklyReport, weekLabel, weekOf } from "./weekly-report";
 
 export interface GoalsData {
   users: User[];
@@ -42,6 +43,17 @@ export function recordsContext(d: GoalsData & { activities: Activity[]; interact
         ...(goals?.atividades.length ? { atividades: goals.atividades.map((t) => `${t.tipo}: ${targetDone(t, activities, person.id, now)} ${TARGET_WINDOW[t.por]}, meta ${t.quantidade} ${TARGET_UNIT[t.por]}`) } : {}),
       };
     });
+}
+
+/** Relatório da semana passada e da atual, com os mesmos números da tela. Vendedor recebe só a própria linha. */
+export function weekContext(d: Parameters<typeof weeklyReport>[0], user: User, now = new Date()) {
+  return [weekOf(now, 1), weekOf(now)].map((week, i) => ({
+    semana: `${i ? "atual" : "passada"}, ${weekLabel(week)}`,
+    vendedores: weeklyReport(d, user, week, now).map((r) => ({
+      nome: r.user.short, registros: r.registros, meta: r.meta, situacao: r.situacao, visitas: r.visitas, ligacoes: r.ligacoes,
+      clientesAtendidos: r.clientes, tarefasAtrasadas: r.atrasadas, clientesAtivosSemRegistro: r.semRegistro.length,
+    })),
+  }));
 }
 
 /** Quem pergunta vê o que pode: gestor, a equipe toda; vendedor, só ele mesmo. */

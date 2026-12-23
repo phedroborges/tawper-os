@@ -1,0 +1,21 @@
+# SM-2026-12-23-003: relatório semanal de registros e local pelo nome
+
+- **ID:** SM-2026-12-23-003
+- **Data:** 23/12/2026
+- **Solicitante:** Phedro Borges
+- **Problema observado:** o gestor não tinha uma visão da semana por vendedor, e cliente de zona rural sem endereço ficava no centro da cidade.
+- **Decisão anterior afetada:** "local exato pelo nome" sai da fase 2 e entra agora. Lembretes diários continuam desligados.
+- **Fases e dados afetados:** Metas, cadastro de cliente, contexto da IA. Sem tabela nova; a chave `weeklyReportEnabled` usa a configuração que já existe (`reference_options`).
+- **Alternativas:** mandar o relatório aos vendedores (mensagem demais); gravar sozinho o primeiro local achado (há muitas fazendas com o mesmo nome).
+- **Opção escolhida:**
+  - Relatório de segunda a domingo, pelo dia de Brasília, com a mesma conta de registros da tela Metas. A meta da semana sai da meta configurada (mês: proporcional aos dias úteis). Semana em andamento compara com o esperado para hoje.
+  - "Sem registro" = cliente ativo em que ninguém da equipe registrou nada na semana. Cliente em espera não entra.
+  - Botão "Enviar para o meu WhatsApp" para gestor. Envio automático na segunda, das 8h às 10h (terça se a segunda for feriado), só para gestores, uma vez por semana, **desligado por padrão**; só o administrador liga.
+  - A IA recebe os números da semana passada e da atual ("relatorioSemanal"); vendedor, só os próprios.
+  - "Achar pelo nome" consulta Google Places (se ativada), OpenStreetMap e Google Geocoding. A pessoa escolhe na lista e confere o pino; nada é gravado antes de salvar. O ponto escolhido vale como exato, e o CEP deixa de ser obrigatório.
+  - Correção junto: passar pelo campo do CEP não troca mais o ponto marcado à mão.
+- **Plano de migration/backfill:** nenhum.
+- **Plano de teste:** `tsc`, `eslint`, `vitest` e `build`; banco local com Stevo simulada: relatório, permissões, envio que não se repete (semanal e diário), cadastro pelo nome. Busca real com nomes públicos de usinas e fazendas. **Não testado:** Places API (não ativada na chave), o pino no mapa do Google (o ambiente local não tem a chave) e a Stevo real.
+- **Limites conhecidos:** sem a Places API, parte das empresas não é encontrada (ex.: "Usina Colombo", Ariranha). O nome procurado vai para o Google e o OpenStreetMap, como já acontecia com CEP e endereço.
+- **Plano de rollback:** reverter o commit.
+- **Aprovador:** pendente (Phedro Borges).
