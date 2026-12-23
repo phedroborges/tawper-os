@@ -1,5 +1,7 @@
 "use server";
 
+import { isAdmin, isManager } from "@/lib/constants";
+import type { User } from "@/lib/types";
 import { requireSessionCookies, type Session } from "@/server/auth/session";
 import { activeMember } from "@/server/auth/team";
 import {
@@ -16,8 +18,10 @@ import {
   type StevoQr,
   type StevoStatus,
 } from "./client";
+import { agentPaused, pauseAgent, resumeAgent } from "./contacts";
 import { appPublicUrl, assertProofEnabled, proofEnabled, signMessages, stevoConfigured, stevoInstance, testNumber, webhookPublicUrl } from "./config";
 import { listMessages, recordSent, syncForwardedFlagsFromDebug, type ProofEventView } from "./events";
+import { filterLiveForSession } from "./live-scope";
 import {
   deleteLiveConversation,
   getLiveConversation,
@@ -36,7 +40,8 @@ import {
 async function agentFromSession(session: Session): Promise<Agent> {
   const user = await activeMember(session.userId);
   if (!user) throw new Error("Perfil da sessão inválido.");
-  return { id: user.id, name: user.name, role: user.role };
+  // Administrador pode ter a função de vendedor (permissão à parte): aqui vale o que ele pode fazer.
+  return { id: user.id, name: user.name, role: isAdmin(user) ? "admin" : user.role };
 }
 
 export type ProofSnapshot = {
@@ -59,14 +64,10 @@ export type ProofSnapshot = {
  * Atendente que está usando a tela. Sem login (Fase 3) o perfil vem do seletor do app:
  * organiza o atendimento, não é controle de acesso (ADR-003).
  */
-export type Agent = { id: string; name: string; role: string };
+export type Agent = { id: string; name: string; role: User["role"] };
 
 const emptyQr: StevoQr = { image: null, pairingCode: null, code: null };
 const pendingStatus: StevoStatus = { configured: true, connected: false, loggedIn: false, proxy: false, name: "", phone: "" };
-
-function isManagerRole(role: string) {
-  return role === "admin" || role === "gestor";
-}
 
 function checkAgent(agent: Agent) {
   if (!agent?.id || !agent.name) throw new Error("Escolha seu perfil de atendente no topo da tela.");
@@ -83,7 +84,7 @@ function peerOf(raw: string) {
  *   senão segue como pendente e a tela o busca depois, sem travar a abertura.
  */
 export async function loadProofSnapshot(selectedPeer = "", opts: { fast?: boolean } = {}): Promise<ProofSnapshot> {
-  await requireSessionCookies();
+  const session = await requireSessionCookies();
   const enabled = proofEnabled();
   const configured = stevoConfigured();
   if (!enabled || !configured) {
@@ -101,6 +102,7 @@ export async function loadProofSnapshot(selectedPeer = "", opts: { fast?: boolea
       conversations: [],
     };
   }
+  const agent = await agentFromSession(session);
   const known = opts.fast ? peekStevoStatus() : null;
   if (opts.fast && !known) getStevoStatusCached().catch(() => undefined); // aquece o cache para a consulta da tela
   const pending = Boolean(opts.fast && !known);
@@ -110,8 +112,9 @@ export async function loadProofSnapshot(selectedPeer = "", opts: { fast?: boolea
     listLiveConversations().catch(() => null),
   ]);
   const recent = previews ?? await listMessages();
-  const events = [...new Map([...recent, ...(history ?? [])].map((event) => [event.id, event])).values()]
+  const merged = [...new Map([...recent, ...(history ?? [])].map((event) => [event.id, event])).values()]
     .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+  const scoped = filterLiveForSession(merged, conversations ?? [], { userId: agent.id, role: agent.role });
   const qr = status.loggedIn || pending ? emptyQr : await getStevoQr().catch(() => emptyQr);
   // Em segundo plano: conferir o webhook na Stevo não pode atrasar a abertura da tela.
   if (status.loggedIn) ensureLiveWebhook().catch(() => false);
@@ -127,8 +130,7 @@ export async function loadProofSnapshot(selectedPeer = "", opts: { fast?: boolea
     instance: stevoInstance(),
     testNumber: testNumber(),
     webhook: null,
-    events,
-    conversations: conversations ?? [],
+    ...scoped,
   };
 }
 
@@ -159,6 +161,8 @@ export async function sendProofText(to: string, text: string, _agent?: Agent) {
   }
   const outgoing = signMessages() ? `*${agent.name}:*\n${body}` : body;
   const sent = await sendStevoText(peer, outgoing);
+  // A mensagem já saiu: falhar aqui não pode virar "não enviada". A tela mostra o estado real da IA.
+  await pauseAgent(peer, agent.name).catch((error) => console.warn("[conversas] a IA não foi pausada", error instanceof Error ? error.message : error));
   await recordSent(sent.number, outgoing, { id: agent.id, name: agent.name }, sent.messageId);
   return sent;
 }
@@ -172,12 +176,14 @@ export async function assignProofConversation(peerRaw: string, target: { id: str
   const peer = peerOf(peerRaw);
   const conversation = await getLiveConversation(peer);
   const owner = conversation?.ownerId ?? null;
-  const manager = isManagerRole(agent.role);
+  const manager = isManager(agent);
   const mine = owner === agent.id;
   const claimingFree = !owner && target?.id === agent.id;
   if (!manager && !mine && !claimingFree) {
     throw new Error(owner ? `Esta conversa está com ${conversation?.ownerName || "outro atendente"}. Só o responsável ou um gestor pode mudar.` : "Assuma a conversa antes de transferir.");
   }
+  if (target) await pauseAgent(peer, target.name);
+  else if (await agentPaused(peer)) await resumeAgent(peer);
   await setLiveOwner(peer, target);
   return { peer, owner: target };
 }
@@ -196,7 +202,7 @@ export async function markProofRead(peerRaw: string, _agent?: Agent) {
 async function checkCanEdit(peer: string, agent: Agent) {
   checkAgent(agent);
   const conversation = await getLiveConversation(peer);
-  if (isManagerRole(agent.role) || !conversation?.ownerId || conversation.ownerId === agent.id) return;
+  if (isManager(agent) || !conversation?.ownerId || conversation.ownerId === agent.id) return;
   throw new Error(`Esta conversa está com ${conversation.ownerName || "outro atendente"}. Só o responsável ou um gestor pode apagar.`);
 }
 

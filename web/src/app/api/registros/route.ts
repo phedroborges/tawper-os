@@ -4,6 +4,7 @@ import type { AgentRecord } from "@/lib/registros";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { AuthError } from "@/server/auth/session";
 import { supabaseOn } from "@/server/auth/team";
+import { isUuid } from "@/server/uuid";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,14 +23,19 @@ export async function GET(request: Request) {
     }
     if (!supabaseOn()) return NextResponse.json({ records: [] });
     const since = new Date(Date.now() - 120 * 86_400_000).toISOString();
-    const rows = await getSupabaseAdmin()
+    // ?user= traz só uma pessoa (ficha do vendedor no painel Conversas).
+    const user = new URL(request.url).searchParams.get("user");
+    if (user && !isUuid(user)) return NextResponse.json({ records: [] });
+    let query = getSupabaseAdmin()
       .from("ai_agent_runs")
       .select("id, actor_profile_id, company_id, created_at, input_summary, output_summary")
       .eq("organization_id", TAWPER_ORG_ID)
       .eq("agent_key", "whatsapp_agent")
       .gte("created_at", since)
       .order("created_at", { ascending: false })
-      .limit(1000);
+      .limit(user ? 5 : 1000);
+    if (user) query = query.eq("actor_profile_id", user);
+    const rows = await query;
     if (rows.error) throw new Error(rows.error.message);
     const records: AgentRecord[] = (rows.data ?? []).map((row) => {
       const input = obj(row.input_summary);

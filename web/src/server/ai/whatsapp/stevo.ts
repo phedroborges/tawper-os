@@ -1,21 +1,12 @@
 import "server-only";
 
 import { canonicalWhatsApp } from "@/lib/br-ids";
+import { AGENT_AUTHOR } from "@/lib/whatsapp-panel";
+import { messageIdOf } from "@/server/integrations/stevo-proof/client";
+import { stevoApiKey } from "@/server/integrations/stevo-proof/config";
+import { recordSent } from "@/server/integrations/stevo-proof/events";
 import { whatsappAgentStevoConfig } from "./config";
 import { recordOf } from "./inbound";
-
-function findString(value: unknown, keys: string[], depth = 0): string {
-  if (depth > 5 || !value || typeof value !== "object") return "";
-  const wanted = new Set(keys.map((key) => key.toLowerCase()));
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if (wanted.has(key.toLowerCase()) && typeof child === "string" && child) return child;
-  }
-  for (const child of Object.values(value as Record<string, unknown>)) {
-    const found = findString(child, keys, depth + 1);
-    if (found) return found;
-  }
-  return "";
-}
 
 export async function sendWhatsAppAgentText(to: string, text: string) {
   const { baseUrl, apiKey } = whatsappAgentStevoConfig();
@@ -42,8 +33,10 @@ export async function sendWhatsAppAgentText(to: string, text: string) {
     const message = typeof error?.message === "string" ? error.message : `Stevo respondeu ${response.status}`;
     throw new Error(message);
   }
-  return {
-    number,
-    messageId: findString(body, ["messageId", "MessageID", "ID", "Id", "id"]),
-  };
+  const messageId = messageIdOf(body);
+  // Painel Conversas: a resposta entra na conversa bruta com a IA como autora (só quando o número é o mesmo da central).
+  if (apiKey === stevoApiKey()) {
+    await recordSent(number, text, AGENT_AUTHOR, messageId).catch((error) => console.warn("[agente] a resposta não entrou no painel Conversas", error instanceof Error ? error.message : error));
+  }
+  return { number, messageId };
 }

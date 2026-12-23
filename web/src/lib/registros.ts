@@ -17,6 +17,7 @@ export interface AgentRecord {
 /** Nome de cada ação gravada, do jeito que o gestor fala. */
 export const ACTION_LABEL: Record<string, string> = {
   registrar_atividade: "atividade registrada",
+  guardar_foto: "foto guardada",
   criar_tarefa: "tarefa criada",
   concluir_tarefa: "tarefa concluída",
   reagendar_tarefa: "tarefa reagendada",

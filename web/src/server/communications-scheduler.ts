@@ -1,6 +1,7 @@
 import "server-only";
 import { processVisitCommunications } from "./visit-confirmations";
 import { sendDailyReminders } from "./reminders";
+import { sendWeeklyReport } from "./weekly-report";
 import { isBusinessDay } from "@/lib/route-schedule";
 const holder = globalThis as typeof globalThis & {
   __tawperCommunications?: {
@@ -25,6 +26,7 @@ export function startCommunicationsScheduler() {
     });
   let busy = false;
   let reminderSlot = "";
+  let weeklySlot = "";
   const tick = async () => {
     if (busy) return;
     busy = true;
@@ -61,6 +63,15 @@ export function startCommunicationsScheduler() {
         const result = await sendDailyReminders();
         if (result.failed.length)
           console.error("[lembretes] falhas", result.failed);
+      }
+      // Relatório da semana passada: segunda, das 8h às 10h (terça quando a segunda é feriado).
+      const monday = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1, 12);
+      const weeklyDay = day.getDay() === 1 || (day.getDay() === 2 && !isBusinessDay(monday));
+      if (slot !== weeklySlot && weeklyDay && isBusinessDay(day) && hour >= 8 && hour < 10) {
+        weeklySlot = slot;
+        const result = await sendWeeklyReport();
+        if (result.failed.length)
+          console.error("[relatorio semanal] falhas", result.failed);
       }
     } catch (e) {
       state.ok = false;

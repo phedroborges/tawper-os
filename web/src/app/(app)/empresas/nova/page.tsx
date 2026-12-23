@@ -1,11 +1,13 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, Check, GitMerge, LocateFixed, MessageCircle, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, GitMerge, LocateFixed, MessageCircle, Search, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { AIBadge, AIPanel, AIThinking } from "@/components/ai/ai";
 import { StagePill } from "@/components/crm/crm";
+import { PinPicker } from "@/components/maps/PinPicker";
+import { PlaceSearch } from "@/components/maps/PlaceSearch";
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, Textarea } from "@/components/ui/primitives";
 import { extractLead } from "@/lib/ai";
 import { aiExtractLead } from "@/server/ai/actions";
@@ -49,7 +51,8 @@ function NovaEmpresa() {
   const [saving, setSaving] = useState(false);
   const [cepStatus, setCepStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [cepHint, setCepHint] = useState("");
-  const { gpsLoading, fromGps, setFromGps, fillCurrentLocation } = useCurrentLocation({ setF, setCepStatus, setCepHint });
+  const { gpsLoading, fromGps, setFromGps, fillCurrentLocation, applyPlace, pickKey } = useCurrentLocation({ setF, setCepStatus, setCepHint });
+  const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
     if (!conv || filled) return;
@@ -126,7 +129,7 @@ function NovaEmpresa() {
   // Diz exatamente o que falta (antes a mensagem não citava o CEP, que também é obrigatório).
   const faltando = [
     !f.nome.trim() && "nome fantasia",
-    !hasLocation && (f.cidade.trim() ? "CEP válido (ou Preencher com localização atual)" : "CEP e cidade (ou Preencher com localização atual)"),
+    !hasLocation && (f.cidade.trim() ? "CEP válido (ou a localização atual, ou Achar pelo nome)" : "CEP e cidade (ou a localização atual, ou Achar pelo nome)"),
     !ct.nome.trim() && "nome do contato",
     !next.titulo.trim() && "próximo passo",
   ].filter(Boolean);
@@ -211,11 +214,11 @@ function NovaEmpresa() {
     setTouched(true);
     if (!valid || needsDecision) return;
     if (!hasCoords) {
-      toast("Localização pendente", { sub: "Informe um CEP válido ou use “Preencher com localização atual”.", tone: "warn" });
+      toast("Localização pendente", { sub: "Informe um CEP válido, use a localização atual ou “Achar pelo nome”.", tone: "warn" });
       return;
     }
     if (!fromGps && !isValidCEP(f.cep)) {
-      toast("CEP ou GPS", { sub: "Informe o CEP ou clique em Preencher com localização atual.", tone: "warn" });
+      toast("CEP ou GPS", { sub: "Informe o CEP, use a localização atual ou “Achar pelo nome”.", tone: "warn" });
       return;
     }
     if (f.cnpj.trim() && !isValidCNPJ(f.cnpj)) {
@@ -350,7 +353,7 @@ function NovaEmpresa() {
                 label="CEP"
                 required={!fromGps}
                 className="lg:col-span-2"
-                hint={cepHint || (fromGps ? "GPS ativo — CEP opcional" : "preenche cidade, UF e região")}
+                hint={cepHint || (fromGps ? "ponto no mapa definido: CEP opcional" : "preenche cidade, UF e região")}
               >
                 <Input
                   value={f.cep}
@@ -372,7 +375,7 @@ function NovaEmpresa() {
                     if (normalizeCEP(cep).length === 8) void resolveCep(cep);
                   }}
                   onBlur={() => {
-                    if (normalizeCEP(f.cep).length === 8) void resolveCep(f.cep);
+                    if (normalizeCEP(f.cep).length === 8 && !fromGps) void resolveCep(f.cep);
                   }}
                 />
               </Field>
@@ -396,6 +399,27 @@ function NovaEmpresa() {
                   {gpsLoading ? "Localizando…" : "Preencher com localização atual"}
                 </Button>
               </div>
+              <div className="sm:col-span-2 lg:col-span-6">
+                <Button type="button" size="sm" variant={searchOpen ? "primary" : "outline"} aria-expanded={searchOpen} onClick={() => setSearchOpen((v) => !v)}>
+                  <Search size={14} /> Achar pelo nome
+                </Button>
+                <span className="ml-2 text-[12px] text-muted">sem endereço nem CEP: o sistema procura o nome no mapa</span>
+              </div>
+              {searchOpen && (
+                <div className="sm:col-span-2 lg:col-span-6">
+                  <PlaceSearch nome={f.nome} cidade={f.cidade.trim()} uf={f.cidade.trim() ? f.uf : ""} onPick={(place) => { applyPlace(place); setSearchOpen(false); }} />
+                </div>
+              )}
+              {pickKey > 0 && fromGps && hasCoords && (
+                <div className="sm:col-span-2 lg:col-span-6">
+                  <PinPicker
+                    key={pickKey}
+                    value={{ lat: f.latitude!, lng: f.longitude! }}
+                    hint={[f.cidade, f.uf].filter(Boolean).join(", ")}
+                    onChange={(pos) => setF((x) => ({ ...x, latitude: pos.lat, longitude: pos.lng, geoPrecisao: "manual" }))}
+                  />
+                </div>
+              )}
               <Field label="Cidade" required hint="preenchida pelo CEP" className="lg:col-span-3">
                 <Input value={f.cidade} onChange={(e) => setF({ ...f, cidade: e.target.value })} onBlur={retryByCity} className={cn(req(f.cidade) && "border-brand")} placeholder="Ex.: Rio Verde" />
               </Field>

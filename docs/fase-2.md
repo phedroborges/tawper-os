@@ -1,72 +1,40 @@
-# Tawper OS — Fase 2 (depois da entrega de 18/12/2026)
+# Tawper OS 2.0: fase 2
 
-Lista do que ficou para a próxima atualização, combinada na reunião de 17/11/2026 com o Murilo e na revisão de 18/12/2026.
-Cada item diz o que é, do que precisa, do que depende e o risco. Nada aqui está pronto.
+Escopo revisto por Phedro Borges em 23/12/2026. Substitui a lista de 18/12/2026. A versão para apresentar está em `docs/fase-2/Tawper_OS_2.0_Fase_2.pdf`.
+Lembretes dos vendedores, relatório semanal de registros, local pelo nome e perguntas de gestão à IA passaram para a fase 1: ver `docs/pendencias-fase-1.md`.
 
-## 1. Proposta no modelo do Murilo
-- **O que é:** o gerador de propostas no formato que a Tawper usa hoje.
-- **Precisa:** o modelo final enviado pelo Murilo (arquivo e regras de preço, prazo e condição).
-- **Depende de:** só do modelo. A tela de propostas já existe e já exige o cadastro completo do cliente.
-- **Risco:** baixo. Muda só o layout e os campos do documento.
+## Mudança central
+Na fase 1 o RCA conta o que fez para um número único e a IA registra. Na 2.0 o número de cada RCA fica conectado ao sistema pela API oficial, e o registro nasce da própria conversa com o cliente.
 
-## 2. API oficial do WhatsApp (Meta)
-- **O que é:** trocar o envio pelo número atual (Stevo) pela API oficial da Meta, com modelos de mensagem aprovados.
-- **Precisa:** conta Business verificada, número dedicado, modelos aprovados pela Meta e cartão para a cobrança por conversa.
-- **Depende de:** a verificação da empresa na Meta (pode levar dias).
-- **Risco:** médio. A Meta reprova modelo e cobra por conversa. O ganho é não ter o número bloqueado, o que hoje mantém os lembretes desligados.
+## 1. API oficial do WhatsApp, com o número de cada RCA
+- **Caminho:** coexistência (o RCA continua no aplicativo WhatsApp Business e a conversa é espelhada no sistema).
+- **Precisa:** WhatsApp Business 2.24.17 ou mais novo em cada celular; empresa verificada na Meta; parceiro habilitado (Tech Provider ou Solution Partner), que pode ser a Metricz ou um fornecedor.
+- **Quantos números:** 2 no início; até 20 quando a empresa é verificada ou chega ao limite de 2.000 mensagens. O aumento é automático. Hoje a equipe tem 11 pessoas no sistema (7 vendedores).
+- **Histórico:** até 6 meses de conversas individuais, se o RCA autorizar; a sincronização tem de ocorrer em até 24 horas após a conexão.
+- **Não chega pela API:** grupos e ligações de voz e vídeo.
+- **Muda no celular do RCA:** lista de transmissão deixa de funcionar; mensagens temporárias, de visualização única e localização ao vivo ficam desligadas; o WhatsApp para Windows não é aceito.
+- **Cobrança:** o que o RCA manda pelo aplicativo é grátis. O que o sistema manda é cobrado por mensagem entregue. Desde 01/10/2026 cada número tem 1.000 mensagens de atendimento grátis por mês; modelos aprovados são cobrados à parte.
+- **Risco:** o RCA pode desconectar pelo próprio aplicativo: o sistema tem de avisar o gestor. LGPD: conectar só números da empresa e avisar a equipe por escrito.
+- **Fontes:** developers.facebook.com, "Onboard WhatsApp Business app users", "Business phone numbers" e "Pricing on the WhatsApp Business Platform", lidas em 23/12/2026.
 
-## 3. Lembretes ligados para os vendedores
-- **O que é:** o lembrete diário já está pronto e desligado (Configurações › Lembretes).
-- **Precisa:** decidir ligar no número atual (com pausa de 20 a 40 s entre envios) ou esperar o item 2.
-- **Risco:** com o número atual, o WhatsApp pode bloquear o número se tratar os envios como spam.
+## 2. Painel e relatório das conversas por vendedor
+Mensagens enviadas e recebidas por dia, conversas iniciadas, tempo de resposta, clientes sem resposta, follow-ups feitos e vencidos, e resumo semanal por RCA.
 
-## 4. Lembretes para os clientes
-- **O que é:** aviso de recompra, de visita e de orçamento vencendo, direto para o cliente.
-- **Precisa:** WhatsApp e consentimento dos contatos e o item 2.
-- **Risco:** alto sem a API oficial (bloqueio do número) e LGPD (consentimento).
+## 3. Agentes de IA
+Registro, avaliação de conversa, vendedor (roteiro de venda), follow-up, orçamento, pós-venda, cadastro e gestão. A avaliação depende de um roteiro de venda aprovado pela Tawper.
 
-## 5. Relatório semanal das conversas
-- **O que é:** resumo por vendedor do que foi conversado no WhatsApp na semana, com pendências e oportunidades.
-- **Precisa:** as conversas chegando ao sistema (webhook já existe) e uma rotina semanal da IA.
-- **Risco:** custo de IA por volume de mensagens; o resumo pode errar o tom de uma conversa.
+## 4. Contato de recompra feito pela IA
+Aprovado pelo Phedro para a fase 2. Só com cliente que autorizou, por modelo aprovado pela Meta, começando por poucos clientes de classe C; quando há pedido, passa para o RCA. Lembretes ao cliente seguem a mesma regra.
 
-## 6. Ligações acima de 20 a 30 segundos
-- **O que é:** contar como contato só a ligação que passou de 20 a 30 segundos, para o registro valer de verdade.
-- **Precisa:** o registro das ligações (telefonia com API ou o aplicativo do celular informando a duração).
-- **Risco:** depende da operadora ou do aparelho de cada vendedor; sem integração, fica manual.
+## 5. Aplicativo iOS e Android
+Instalado nos celulares da empresa: agenda, rota, registro por voz e foto, notificações e aviso ao passar perto de um cliente. Precisa de conta de desenvolvedor na Apple e no Google e dos locais dos clientes no mapa. Localização só no expediente e com aviso claro.
 
-## 7. Perguntas gerenciais à IA
-- **O que é:** o gestor pergunta ("quem está abaixo da meta?", "quais clientes A estão sem visita?") e a IA responde com os números do CRM.
-- **Precisa:** liberar para os agentes as consultas de metas, indicadores e orçamento (hoje fechados para gestor).
-- **Risco:** a IA não pode mostrar orçamento ou vendas de um RCA para outro: as permissões têm de ir junto.
+## 6. Proposta no modelo do Murilo
+Precisa do modelo final e das regras de preço, prazo e condição. Risco baixo: pode ser a primeira entrega.
 
-## 8. Recorrência automática com "pode conversar com IA"
-- **O que é:** o cliente marcado com "pode conversar com IA" recebe o contato de recompra feito pela IA, e o vendedor só entra quando há pedido.
-- **Precisa:** a marcação no cadastro, o item 2 e regras de quando a IA fala e quando passa para o vendedor.
-- **Risco:** alto para a relação com o cliente; começar com poucos clientes de classe C.
+## 7. Vendas integradas ao WinThor
+Precisa de acesso de leitura (banco ou exportação diária). Hoje a importação da planilha cobre isso.
 
-## 9. Agentes especializados
-- **O que é:** agentes separados para orçamento, pós-venda e cadastro, em vez de um agente geral.
-- **Precisa:** a definição de cada papel e os dados que cada um pode ler e gravar.
-- **Risco:** médio; mais agentes, mais custo e mais pontos para conferir.
-
-## 10. Alerta por localização
-- **O que é:** o vendedor passa perto de um cliente da carteira (principalmente conta foco ou classe A sem visita) e recebe o aviso.
-- **Precisa:** o local real dos clientes (botão "Localizar clientes" em Rotas › Gerenciar e o ajuste no mapa) e a localização do celular, com permissão do vendedor.
-- **Risco:** bateria e privacidade; a localização só pode ser usada durante o expediente e com aviso claro.
-
-## 11. Aniversários de clientes
-- **O que é:** lembrete do aniversário do contato e da data em que o cliente começou a comprar.
-- **Precisa:** a data de nascimento no cadastro do contato (campo novo).
-- **Risco:** baixo; depende de os vendedores preencherem.
-
-## 12. Vendas integradas ao WinThor
-- **O que é:** as vendas entram sozinhas, sem planilha.
-- **Precisa:** acesso de leitura ao WinThor (banco ou exportação diária).
-- **Hoje:** a importação da aba "Vendas" (Configurações › Importar vendas) cobre isso de forma manual e não duplica a mesma venda.
-- **Risco:** depende do fornecedor do WinThor liberar o acesso.
-
-## 13. Local exato pelo nome do cliente
-- **O que é:** achar a fazenda ou a empresa pelo nome no Google (Places API).
-- **Precisa:** ativar a Places API na mesma chave do Google (hoje a Geocoding funciona e a Places está negada).
-- **Risco:** baixo; custo por busca no Google.
+## 8. Itens menores
+- Aniversários de clientes: precisa da data no cadastro do contato.
+- Ligações acima de 20 a 30 segundos: o iPhone não deixa um aplicativo ler o registro de chamadas; depende de telefonia com integração.

@@ -70,7 +70,7 @@ interface Actions {
   logout: () => void;
   hydrateCrm: (snapshot: Partial<DemoData>) => void;
   /** Grava uma parte da configuração (no banco quando ligado) e aplica na hora. */
-  saveConfig: <K extends "stageRules" | "activityRules" | "goals" | "proposalStandard" | "remindersEnabled" | "carteira">(key: K, value: AppConfig[K], revision?: string | null) => Promise<void>;
+  saveConfig: <K extends "stageRules" | "activityRules" | "goals" | "proposalStandard" | "remindersEnabled" | "weeklyReportEnabled" | "carteira">(key: K, value: AppConfig[K], revision?: string | null) => Promise<void>;
   setReminder: (enabled: boolean) => Promise<void>;
   adoptSaved: (saved: { company: Company; contacts: Contact[]; deal: Deal; activity: Activity }) => void;
   removeCompany: (id: string) => void;
@@ -216,8 +216,34 @@ export function goToLogin() {
 
 /** Versão (ETag) do último CRM recebido: a releitura periódica só baixa de novo quando algo mudou. */
 let snapshotEtag: string | null = null;
+let lastPulseRev: string | null = null;
 export function rememberSnapshotEtag(etag: string | null) {
   if (etag) snapshotEtag = etag;
+}
+
+/**
+ * Sincronização leve a cada 15 s: consulta `/api/crm/pulse` (~150 bytes) e só dispara
+ * `/api/crm/snapshot` quando a revisão do banco ou das notificações realmente mudou.
+ */
+export async function syncCrmIfChanged(): Promise<boolean> {
+  if (!USE_SUPABASE || typeof window === "undefined" || inflight > 0) return false;
+  const res = await fetch("/api/crm/pulse", { cache: "no-store" });
+  if (res.status === 401) {
+    goToLogin();
+    return false;
+  }
+  if (!res.ok) throw new Error(`Pulso respondeu ${res.status}`);
+  const pulse = (await res.json()) as { ok?: boolean; rev?: string };
+  if (!pulse.ok || !pulse.rev) return refreshCrm({ ifChanged: true });
+  if (lastPulseRev === null) {
+    // Primeiro pulso após o carregamento inicial: memoriza a revisão sem baixar o snapshot de novo.
+    lastPulseRev = pulse.rev;
+    return true;
+  }
+  if (pulse.rev === lastPulseRev) return true;
+  const ok = await refreshCrm({ ifChanged: true });
+  if (ok) lastPulseRev = pulse.rev;
+  return ok;
 }
 
 /**
@@ -235,6 +261,7 @@ export async function refreshCrm(opts: { ifChanged?: boolean } = {}): Promise<bo
   }
   if (res.status === 304) return true;
   rememberSnapshotEtag(res.headers.get("ETag"));
+  if (!opts.ifChanged) lastPulseRev = null;
   const body = (await res.json()) as { health?: { ok: boolean; detail?: string; reason?: string }; snapshot?: Partial<DemoData> | null; actorMap?: Record<string, string> | null; config?: AppConfig };
   if (!body.health?.ok || !body.snapshot) throw new Error(body.health?.detail || "O banco não respondeu.");
   if (body.actorMap) setActorAliases(body.actorMap);

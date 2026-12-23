@@ -31,6 +31,9 @@ import type {
   Prioridade,
   User,
 } from "./types";
+import { asksAboutCosts, costsAnswer, type CostsData } from "./costs-report";
+import { asksAboutGoals, goalsAnswer } from "./goals-report";
+import { salesOf } from "./goals";
 import { money, normalize } from "./utils";
 import type { AssistantActionProposal } from "./assistant-actions";
 
@@ -802,7 +805,7 @@ export const ASSISTANT_SUGGESTIONS = [
 export const ASSISTANT_HELP =
   "Posso responder com base nos dados registrados no Tawper OS. Experimente perguntar sobre clientes parados, sua agenda de hoje, orçamentos abertos, execução do time, recorrência ou pedir o resumo de uma conta.";
 
-export function assistantAnswer(d: Data, user: User, question: string, now = new Date()): AssistantAnswer {
+export function assistantAnswer(d: Data & Pick<CostsData, "vendas" | "config" | "orcamento">, user: User, question: string, now = new Date()): AssistantAnswer {
   const q = normalize(question);
   const manager = isManager(user);
   const ownerId = manager ? undefined : user.id;
@@ -839,15 +842,18 @@ export function assistantAnswer(d: Data, user: User, question: string, now = new
     };
   }
 
+  if (asksAboutGoals(question)) return { texto: goalsAnswer(d, user, now) };
+  if (!company && asksAboutCosts(question)) return { texto: costsAnswer(d, user, now) };
+
   if (/vendeu|vendas?|fatur|resultado.*(hoje|dia)|como.*dia/.test(q)) {
-    const won = d.deals.filter((x) => x.status === "ganha" && x.closedAt && (!ownerId || x.ownerId === ownerId));
+    const won = salesOf(d.deals, d.vendas).filter((x) => !ownerId || x.ownerId === ownerId);
     const totalAt = (minDays: number, maxDays: number) =>
       won
         .filter((x) => {
-          const age = -dayDiff(x.closedAt!, now);
+          const age = -dayDiff(x.at.toISOString(), now);
           return age >= minDays && age <= maxDays;
         })
-        .reduce((sum, x) => sum + (x.valorRealizado ?? x.valor ?? 0), 0);
+        .reduce((sum, x) => sum + x.valor, 0);
     const today = totalAt(0, 0);
     const yesterday = totalAt(1, 1);
     const week = totalAt(0, 6);

@@ -137,6 +137,8 @@ export interface AppConfig {
    * mensagem em massa pelo número do agente pode fazer o WhatsApp bloquear o número.
    */
   remindersEnabled: boolean;
+  /** Envia o relatório da semana aos gestores toda segunda, pelo WhatsApp. Começa desligado. */
+  weeklyReportEnabled: boolean;
   /** Limites da classe A/B/C (potencial mensal) e prazo da conta foco. */
   carteira: CarteiraConfig;
   /** Padrão oficial da Proposta Comercial (alterado somente pelo Administrador). */
@@ -149,6 +151,7 @@ export const EMPTY_CONFIG: AppConfig = {
   goals: null,
   remindersOff: [],
   remindersEnabled: false,
+  weeklyReportEnabled: false,
   carteira: DEFAULT_CARTEIRA,
   proposalStandard: null,
 };
@@ -261,6 +264,7 @@ export function parseConfig(raw: Partial<Record<keyof AppConfig, unknown>>): App
         : null,
     remindersOff: Array.isArray(raw.remindersOff) ? raw.remindersOff.filter((x): x is string => typeof x === "string") : [],
     remindersEnabled: raw.remindersEnabled === true,
+    weeklyReportEnabled: raw.weeklyReportEnabled === true,
     carteira: parseCarteira(raw.carteira),
     proposalStandard: (() => {
       const ps = obj(raw.proposalStandard);
