@@ -7,6 +7,7 @@ import { TAWPER_ORG_ID as org } from "@/lib/supabase/admin";
 import { withActorTx } from "@/server/db/actor-tx";
 
 const MIGRATION_0036 = resolve(process.cwd(), "../supabase/migrations/20261222200000_0036_rls_alinhamento_is_admin_e_rotas.sql");
+const MIGRATION_0039 = resolve(process.cwd(), "../supabase/migrations/20261223170000_0039_corrige_protecao_responsavel.sql");
 const socket = process.env.TAWPER_QA_SOCKET;
 
 it.skipIf(!socket)("matriz RLS allow/deny com migration 0036 (is_admin, rotas N:N, owner_id e seller_budgets)", async () => {
@@ -125,6 +126,7 @@ it.skipIf(!socket)("matriz RLS allow/deny com migration 0036 (is_admin, rotas N:
     `);
 
     await sql.unsafe(readFileSync(MIGRATION_0036, "utf8"));
+    await sql.unsafe(readFileSync(MIGRATION_0039, "utf8"));
     await sql.unsafe(`grant execute on all functions in schema app to authenticated;`);
 
     // Seed: Murilo (vendedor + is_admin=true), Gestor, Vendedor A e Vendedor B
@@ -180,6 +182,15 @@ it.skipIf(!socket)("matriz RLS allow/deny com migration 0036 (is_admin, rotas N:
       withActorTx(
         sellerA,
         async (tx) => tx`update public.companies set owner_id = ${sellerA} where id = ${compRoute}`,
+        { sql, enforceRls: true },
+      ),
+    ).rejects.toThrow(/Apenas gestor ou administrador pode transferir/);
+
+    // 4b. Nem passar a própria empresa para outro vendedor (falhava só com a 0036).
+    await expect(
+      withActorTx(
+        sellerA,
+        async (tx) => tx`update public.companies set owner_id = ${sellerB} where id = ${compA}`,
         { sql, enforceRls: true },
       ),
     ).rejects.toThrow(/Apenas gestor ou administrador pode transferir/);
