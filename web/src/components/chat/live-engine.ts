@@ -182,7 +182,8 @@ export function useLiveChat({ initial, enabled = true, intervalMs = 3000, select
   useEffect(() => {
     if (!enabled || loaded) return;
     let alive = true;
-    loadProofSnapshot().then(
+    // Rápida: abre com o que está no banco; o status da Stevo chega depois (statusPending).
+    loadProofSnapshot("", { fast: true }).then(
       (next) => alive && setSnap(next),
       (e: unknown) => alive && setLoadError(e instanceof Error ? e.message : "Não foi possível abrir o WhatsApp."),
     );

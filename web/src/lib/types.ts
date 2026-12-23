@@ -433,6 +433,17 @@ export interface Venda {
   descricao?: string;
 }
 
+/** Foto que a equipe mandou no WhatsApp. Sem `companyId`, ainda falta dizer de qual cliente é. */
+export interface Photo {
+  id: string;
+  companyId?: string;
+  senderName: string;
+  caption: string;
+  description: string;
+  sentAt: string;
+  createdAt: string;
+}
+
 export interface DemoData {
   version: number;
   seededAt: string;

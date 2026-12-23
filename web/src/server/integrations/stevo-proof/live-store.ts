@@ -3,6 +3,7 @@ import "server-only";
 import postgres from "postgres";
 import { canonicalWhatsApp } from "@/lib/br-ids";
 import { TAWPER_ORG_ID } from "@/lib/supabase/admin";
+import { AGENT_AUTHOR } from "@/lib/whatsapp-panel";
 import { decideConversationRoute } from "@/server/ai/conversation-routing";
 import type { InboundMedia, MediaKind, MessageReceipt, ProofEventView } from "./events";
 
@@ -133,7 +134,8 @@ async function touchConversation(item: ProofEventView) {
       last_message_at = greatest(public.whatsapp_live_conversations.last_message_at, excluded.last_message_at),
       updated_at = now()
   `;
-  if (item.direction === "out" && item.authorId) {
+  // Resposta da IA não torna a IA responsável: a conversa segue livre para uma pessoa assumir.
+  if (item.direction === "out" && item.authorId && item.authorId !== AGENT_AUTHOR.id) {
     await client`
       update public.whatsapp_live_conversations
       set owner_id = ${item.authorId}, owner_name = ${item.authorName ?? ""}, assigned_at = now(), updated_at = now()
@@ -201,10 +203,12 @@ export async function saveLiveMessage(raw: ProofEventView, externalId = "", medi
     }
   }
   if (item.direction === "out") {
+    // Só é a mesma mensagem se um dos lados ainda não tem o id do WhatsApp; ids diferentes são dois envios de verdade.
     const duplicate = await client<{ id: string }[]>`
       select id from public.whatsapp_live_messages
       where direction = 'out' and peer in ${client(peerVariants(item.peer))} and body = ${item.preview}
         and sent_at > now() - interval '20 seconds'
+        and (${externalId} = '' or coalesce(external_id, '') = '')
       limit 1
     `;
     if (duplicate.length) {
@@ -239,6 +243,8 @@ export async function saveLiveMessage(raw: ProofEventView, externalId = "", medi
     returning id
   `;
   if (inserted.length) await setMedia(item.id, media);
+  // O aviso da Stevo pode gravar a mesma mensagem entre a busca acima e este insert: guarda ao menos o autor.
+  else if (externalId && item.authorId) await client`update public.whatsapp_live_messages set author_id = ${item.authorId}, author_name = ${item.authorName ?? ""} where external_id = ${externalId} and author_id is null`;
   if (item.name) {
     await client`
       update public.whatsapp_live_messages

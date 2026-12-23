@@ -27,9 +27,10 @@ import {
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { DealTab } from "@/components/company/DealTab";
+import { PhotosTab, PhotoThumb, useCompanyPhotos } from "@/components/company/PhotosTab";
 import { CopilotCard, StrategyTab } from "@/components/company/StrategyTab";
 import { ClasseBadge, CompanyLink, NextStepCard, StagePill, StageStepper, StatusBadge, TaskRow, Timeline, UrgencyBadge, UserAvatar, userName } from "@/components/crm/crm";
 import { MenuItem, Popover } from "@/components/ui/overlay";
@@ -39,14 +40,14 @@ import { fmtAgo, fmtDate, fmtDateTime } from "@/lib/dates";
 import { cadastroOfCompany, canSeeCompany, criterionMet, currentDealOf, daysInStage, inSupport, lastInteractionAt, openDealOf, pendingOf, timelineOf } from "@/lib/selectors";
 import { CadastroResumo } from "@/components/crm/CadastroResumo";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
-import { peerOf } from "@/lib/contact-match";
+import { openChat, peerOf } from "@/lib/contact-match";
 import { useUI } from "@/lib/ui-store";
 import { useAdvanceDeal } from "@/lib/use-advance";
-import { canonicalWhatsApp, formatCNPJ, formatCPF, formatWhatsApp } from "@/lib/br-ids";
+import { formatCNPJ, formatCPF, formatWhatsApp } from "@/lib/br-ids";
 import { cn, money } from "@/lib/utils";
 import { useVoiceText } from "@/lib/use-voice-text";
 
-type Tab = "timeline" | "atividades" | "negocio" | "estrategia" | "contatos" | "auditoria";
+type Tab = "timeline" | "atividades" | "negocio" | "estrategia" | "contatos" | "auditoria" | "fotos";
 type TimelineFilter = "todos" | "notas" | "atividades" | "cobrancas";
 
 function EmpresaView() {
@@ -54,7 +55,8 @@ function EmpresaView() {
   const params = useSearchParams();
   const s = useStore();
   const user = useCurrentUser();
-  const { open, toast, openInbox } = useUI();
+  const { open, toast } = useUI();
+  const router = useRouter();
   const { advance } = useAdvanceDeal();
   const initialTab = params.get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(initialTab && initialTab !== ("conversa" as Tab) ? initialTab : "timeline");
@@ -65,6 +67,8 @@ function EmpresaView() {
     retryHint: "Escreva a nota ou tente gravar de novo.",
     onText: (said) => setNote((prev) => [prev.trim(), said].filter(Boolean).join(" ")),
   });
+
+  const fotos = useCompanyPhotos(id);
 
   const company = s.companies.find((c) => c.id === id);
   const deal = company ? openDealOf(s, company.id) : undefined;
@@ -106,7 +110,7 @@ function EmpresaView() {
     if (deal) advance(deal, company);
   };
 
-  /** Abre o WhatsApp na lateral, já na conversa do contato (o principal, se nenhum for escolhido). */
+  /** Abre a conversa do contato (o principal, se nenhum for escolhido). */
   const startConversation = (contact = contacts.find((c) => c.whatsapp && c.ativo) ?? contacts.find((c) => c.whatsapp)) => {
     const peer = peerOf(contact);
     if (!peer) {
@@ -114,8 +118,7 @@ function EmpresaView() {
       open({ kind: "contact", companyId: company.id });
       return;
     }
-    if (isManager(user)) openInbox(peer);
-    else window.open(`https://wa.me/${canonicalWhatsApp(contact?.whatsapp)}`, "_blank", "noopener");
+    openChat(peer, isManager(user), router.push);
   };
 
   const addNote = () => {
@@ -144,6 +147,7 @@ function EmpresaView() {
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "timeline", label: "Histórico" },
     { id: "atividades", label: "Tarefas", count: pending.length },
+    { id: "fotos", label: "Fotos", count: fotos.photos?.length },
     { id: "negocio", label: "Negócio" },
     { id: "estrategia", label: "Estratégia" },
     { id: "contatos", label: "Contatos" },
@@ -211,7 +215,7 @@ function EmpresaView() {
                 </Button>
               )}
               {!archived && <>
-              <Button variant="success" size="sm" onClick={() => startConversation()} title="Abre a conversa na lateral, sem sair da empresa">
+              <Button variant="success" size="sm" onClick={() => startConversation()} title="Abre a conversa com o contato">
                 <MessageCircle size={14} /> WhatsApp
               </Button>
               <Button variant="outline" size="sm" onClick={() => open({ kind: "quick", companyId: company.id })}>
@@ -492,6 +496,16 @@ function EmpresaView() {
                   </button>
                 ))}
               </div>
+              {timelineFilter === "todos" && Boolean(fotos.photos?.length) && (
+                <div className="flex items-center gap-2 overflow-x-auto border-b border-line/50 px-4 py-2.5">
+                  {fotos.photos!.slice(0, 6).map((photo) => (
+                    <PhotoThumb key={photo.id} photo={photo} className="block size-14 shrink-0 overflow-hidden rounded-[5px] border border-line bg-soft" />
+                  ))}
+                  <Button size="xs" variant="outline" onClick={() => setTab("fotos")}>
+                    Ver fotos ({fotos.photos!.length})
+                  </Button>
+                </div>
+              )}
               <Timeline items={filteredTimeline} />
             </div>
           )}
@@ -521,6 +535,7 @@ function EmpresaView() {
             </div>
           )}
 
+          {tab === "fotos" && <PhotosTab {...fotos} />}
           {tab === "negocio" && <DealTab company={company} />}
           {tab === "estrategia" && <StrategyTab company={company} />}
 

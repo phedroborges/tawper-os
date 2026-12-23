@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   Clock,
   MessageSquare,
+  MessagesSquare,
   Mic,
   Pencil,
   Plus,
@@ -22,7 +23,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { showMediaText } from "@/server/ai/whatsapp/photo";
 import { RegistrosPanel } from "@/components/chat/RegistrosPanel";
+import { WhatsAppText } from "@/components/chat/WhatsAppText";
 import { UserAvatar } from "@/components/crm/crm";
 import { Modal } from "@/components/ui/overlay";
 import {
@@ -40,6 +43,7 @@ import {
   Textarea,
 } from "@/components/ui/primitives";
 import { isAdmin, ROLE_LABEL } from "@/lib/constants";
+import { canonicalWhatsApp } from "@/lib/br-ids";
 import { fmtAgo, fmtDateTime } from "@/lib/dates";
 import { autoEvaluateNotice, sendIaSessionAction } from "@/lib/ia-session-actions";
 import {
@@ -58,7 +62,7 @@ import { isSupabaseEnabled } from "@/lib/supabase/browser";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 
-type MainTab = "equipe" | "registros" | "acesso" | "treinamento";
+type MainTab = "conversas" | "equipe" | "registros" | "acesso" | "treinamento";
 type FilterTab =
   | "todos"
   | "alerta_ia"
@@ -200,7 +204,7 @@ function PulseCard({
   );
 }
 
-export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equipe" | "registros" }) {
+export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainTab; conversas: ReactNode }) {
   const me = useCurrentUser();
   const users = useStore((s) => s.users);
   const companies = useStore((s) => s.companies);
@@ -439,9 +443,17 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
     },
   });
 
+  /** Da auditoria para a conversa bruta da mesma pessoa. */
+  const openRaw = (phone: string) => {
+    window.history.replaceState(null, "", `/conversas?c=${canonicalWhatsApp(phone)}`);
+    setSelectedSessionId(null);
+    setMainTab("conversas");
+  };
+  const raw = mainTab === "conversas";
+
   return (
     <div>
-      <PageHeader
+      {!raw && <PageHeader
         kicker="Gestão e auditoria do agente no WhatsApp · gpt-5.6-luna"
         title="Atendimento IA"
         subtitle="Acompanhe o que cada vendedor está tratando com a IA, clique no atendimento para ler a conversa completa e gerencie a lista de acesso e as regras do prompt."
@@ -466,10 +478,10 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
             </Button>
           </div>
         }
-      />
+      />}
 
       {/* Pulso de Inteligência (mesmo padrão visual de Registros e Gestão) */}
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {!raw && <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <PulseCard
           {...filterCard("alinhado")}
           label="Fechamento vs. Aberto"
@@ -508,14 +520,23 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
         >
           {activeRulesCount} regras aprendidas ativas · {allowlist.length} na lista de acesso
         </PulseCard>
-      </div>
+      </div>}
 
       {/* Barra de Navegação (Segmented padrão do sistema) + Busca */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className={cn("flex flex-wrap items-center justify-between gap-3", raw ? "-mt-3 mb-2" : "mb-4")}>
         <Segmented<MainTab>
           value={mainTab}
           onChange={setMainTab}
           options={[
+            {
+              value: "conversas",
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <MessagesSquare size={14} />
+                  Conversas
+                </span>
+              ),
+            },
             {
               value: "equipe",
               label: (
@@ -611,7 +632,9 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
       {/* =====================================================================
           ABA 1: ATENDIMENTOS DA EQUIPE (BLOCOS ENXUTOS -> CLIQUE ABRE A CONVERSA)
          ===================================================================== */}
-      {loadError && (
+      {raw && conversas}
+
+      {loadError && !raw && (
         <p role="alert" className="text-[13px] text-red-500">
           {loadError}
         </p>
@@ -924,7 +947,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                           <span className="text-[11px] font-medium text-muted">
                             [{formatClock(m.at)}]{" "}
                           </span>
-                          {m.body}
+                          <WhatsAppText text={showMediaText(m.body)} />
                         </div>
                       ))}
                     </div>
@@ -1235,7 +1258,10 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
               <span className="text-[12px] text-muted">
                 {selectedSession.topicsSummary}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" size="sm" onClick={() => openRaw(selectedSession.phone)}>
+                  <MessagesSquare size={14} /> Abrir conversa bruta
+                </Button>
                 <Button
                   variant="ai"
                   size="sm"
@@ -1325,7 +1351,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                           <span>{formatClock(m.at)}</span>
                         </div>
 
-                        <p className="whitespace-pre-wrap text-ink">{m.body}</p>
+                        <WhatsAppText text={showMediaText(m.body)} className="block text-ink" />
 
                         {m.gravou && m.gravou.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1 border-t border-line/60 pt-1.5">

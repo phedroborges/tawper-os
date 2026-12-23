@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { USERS } from "@/lib/constants";
 import type { User } from "@/lib/types";
+import { secureEqual } from "@/server/secure-equal";
 import { isUuid } from "@/server/uuid";
 
 export const SESSION_COOKIE = "tawper_session";
@@ -67,6 +68,16 @@ export function decodeSession(token: string | undefined | null): Session | null 
   } catch {
     return null;
   }
+}
+
+/** Autorização de curta duração para um único arquivo, para a Stevo baixar a mídia sem login. */
+export function mediaToken(id: string, exp = Date.now() + 15 * 60_000) {
+  return `${exp}.${sign(`media:${id}:${exp}`)}`;
+}
+
+export function validMediaToken(id: string, token: string | null) {
+  const exp = Number(token?.split(".")[0]);
+  return Boolean(token) && exp > Date.now() && secureEqual(token!, mediaToken(id, exp));
 }
 
 function cookieValue(header: string | null) {

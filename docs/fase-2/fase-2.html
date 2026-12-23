@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Tawper OS 2.0: escopo da segunda fase</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+:root{--verde:#33CC82;--verde-esc:#127A4A;--verde-claro:#EAF9F1;--tinta:#12201A;--texto:#2B3A33;--cinza:#5E6B65;--linha:#DDE5E1}
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;color:var(--texto);font:10.6pt/1.55 'Manrope','Helvetica Neue',Arial,sans-serif}
+.pag{width:210mm;height:297mm;padding:19mm 20mm 24mm;position:relative;overflow:hidden;break-after:page;background:#fff}
+.pag:last-child{break-after:auto}
+.pe{position:absolute;left:20mm;right:20mm;bottom:11mm;display:flex;justify-content:space-between;align-items:center;font-size:8.5pt;color:var(--cinza)}
+.pe img{height:4mm;display:block}
+h2{font-size:21pt;line-height:1.15;letter-spacing:-.02em;font-weight:800;color:var(--tinta);margin:0 0 3.5mm;text-wrap:balance}
+h3{font-size:12pt;line-height:1.3;font-weight:800;color:var(--tinta);margin:7mm 0 2mm}
+p{margin:0 0 3mm}
+b{color:var(--tinta);font-weight:700}
+.lead{font-size:11.8pt;line-height:1.55;margin-bottom:6mm}
+ul{margin:0 0 3mm;padding-left:5mm}
+li{margin-bottom:1.5mm}
+li::marker{color:var(--verde)}
+table{width:100%;border-collapse:collapse;font-size:10pt;line-height:1.45}
+th{text-align:left;font-weight:700;color:var(--tinta);padding:0 4mm 2mm 0;border-bottom:.6mm solid var(--verde)}
+td{padding:2.5mm 4mm 2.5mm 0;border-bottom:.25mm solid var(--linha);vertical-align:top}
+td:first-child{font-weight:700;color:var(--tinta)}
+td:last-child,th:last-child{padding-right:0}
+.caixa{background:var(--verde-claro);border-radius:3mm;padding:4.5mm 5.5mm;margin-top:6mm}
+.caixa p:last-child,.caixa ul:last-child{margin-bottom:0}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:9mm}
+.duas h3{margin-top:0}
+
+.capa{background:var(--verde);color:var(--tinta);display:flex;flex-direction:column;padding:22mm 20mm}
+.capa img{height:9mm;align-self:flex-start}
+.capa h1{font-size:58pt;line-height:.98;letter-spacing:-.04em;font-weight:800;margin:auto 0 8mm}
+.capa .sub{font-size:17pt;line-height:1.35;font-weight:600;max-width:142mm;margin:0 0 26mm}
+.capa .meta{font-size:10.5pt;font-weight:600;margin:0}
+
+.fluxo{border:.3mm solid var(--linha);border-radius:3mm;padding:5mm 5.5mm;margin-bottom:4mm}
+.fluxo.novo{border:.6mm solid var(--verde)}
+.fluxo .nome{font-weight:800;color:var(--tinta);margin:0 0 3.5mm;font-size:11pt}
+.linha{display:grid;grid-template-columns:1fr 7mm 1fr 7mm 1fr;align-items:stretch}
+.no{background:#F3F6F4;border-radius:2mm;padding:3mm;font-size:9.4pt;line-height:1.4;text-align:center;display:flex;flex-direction:column;justify-content:center}
+.no b{display:block;font-size:10pt}
+.novo .no{background:var(--verde-claro)}
+.novo .no.centro{background:var(--verde)}
+.novo .no.centro{color:var(--tinta)}
+.seta{display:flex;align-items:center;justify-content:center}
+.seta svg{width:5mm;height:5mm;stroke:var(--verde-esc);fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+
+.etapas{list-style:none;padding:0;margin:0;counter-reset:e}
+.etapas li{counter-increment:e;display:grid;grid-template-columns:11mm 1fr;padding:3mm 0;margin:0;border-bottom:.25mm solid var(--linha)}
+.etapas li::before{content:counter(e);font-weight:800;font-size:15pt;line-height:1.2;color:var(--verde-esc)}
+.etapas b{display:block}
+.fontes{font-size:8.6pt;line-height:1.5;color:var(--cinza);margin-top:5mm}
+.fontes a{color:inherit}
+</style>
+</head>
+<body>
+
+<section class="pag capa">
+  <img src="{{LOGO_BRANCO}}" alt="Metricz">
+  <h1>Tawper<br>OS 2.0</h1>
+  <p class="sub">Na segunda fase, o sistema passa a acompanhar as conversas de cada RCA com os clientes.</p>
+  <p class="meta">Escopo da fase 2 · Dezembro de 2026</p>
+</section>
+
+<section class="pag">
+  <h2>O que muda no sistema</h2>
+  <p class="lead">Hoje o RCA conta ao sistema o que fez. Na 2.0, o sistema vê a conversa acontecer e monta o registro a partir dela.</p>
+
+  <div class="fluxo">
+    <p class="nome">Fase 1: todos escrevem para um número</p>
+    <div class="linha">
+      <div class="no"><b>RCA</b>atende o cliente e depois relata</div>
+      <div class="seta"><svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></div>
+      <div class="no"><b>Número da Tawper</b>recebe o relato de todos</div>
+      <div class="seta"><svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></div>
+      <div class="no"><b>Tawper OS</b>guarda o que foi relatado</div>
+    </div>
+  </div>
+  <div class="fluxo novo">
+    <p class="nome">Fase 2: cada RCA tem o próprio número conectado</p>
+    <div class="linha">
+      <div class="no"><b>Cliente e RCA</b>conversam pelo WhatsApp, como sempre</div>
+      <div class="seta"><svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></div>
+      <div class="no centro"><b>Tawper OS</b>recebe as conversas de todos os números</div>
+      <div class="seta"><svg viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></div>
+      <div class="no"><b>Agentes de IA</b>registram, avaliam e avisam RCA e gestor</div>
+    </div>
+  </div>
+
+  <h3>Na prática</h3>
+  <table>
+    <tr><th style="width:36mm"></th><th style="width:62mm">Fase 1</th><th>Tawper OS 2.0</th></tr>
+    <tr><td>Registro</td><td>Depende de o RCA lembrar de contar</td><td>Sai da conversa, e o RCA confere e corrige</td></tr>
+    <tr><td>Gestão</td><td>Mede registros, visitas e vendas</td><td>Mede também o atendimento: volume, resposta e follow-up</td></tr>
+    <tr><td>Relatório semanal</td><td>O que foi registrado</td><td>O que foi conversado com cada cliente</td></tr>
+    <tr><td>Papel da IA</td><td>Registra e responde perguntas</td><td>Avalia conversas e orienta a próxima ação</td></tr>
+  </table>
+  <div class="caixa">
+    <p><b>Um exemplo.</b> O cliente pede o preço de dez mangueiras e diz que decide na sexta. O sistema registra o pedido, marca o retorno para sexta e prepara a proposta para o RCA revisar. Se a sexta passar sem contato, o RCA recebe o lembrete e o gestor vê o follow-up vencido.</p>
+  </div>
+  <div class="pe"><img src="{{LOGO_VERDE}}" alt="Metricz"><span>2</span></div>
+</section>
+
+<section class="pag">
+  <h2>Os números dos RCAs dentro do sistema</h2>
+  <p class="lead">Cada número é ligado pela API oficial do WhatsApp. O RCA continua usando o WhatsApp Business no celular, e as mensagens aparecem também no Tawper OS.</p>
+
+  <h3>O que o gestor passa a acompanhar, por RCA</h3>
+  <div class="duas">
+    <ul>
+      <li>Mensagens enviadas e recebidas por dia</li>
+      <li>Conversas iniciadas e clientes atendidos</li>
+      <li>Tempo até a primeira resposta</li>
+    </ul>
+    <ul>
+      <li>Clientes que ficaram sem resposta</li>
+      <li>Follow-ups feitos e vencidos</li>
+      <li>Conversas que viraram orçamento e venda</li>
+    </ul>
+  </div>
+
+  <h3>Como a conexão é feita</h3>
+  <ul>
+    <li>Cada RCA precisa do <b>WhatsApp Business</b> atualizado e conecta o número uma vez, com um código.</li>
+    <li>O sistema pode trazer até <b>6 meses</b> de conversas individuais, se o RCA autorizar na conexão.</li>
+    <li>A Meta libera <b>2 números no início e até 20</b> depois que verifica a empresa. Cabe toda a equipe.</li>
+    <li>Se um número for desconectado, o gestor recebe um aviso.</li>
+  </ul>
+
+  <h3>Os limites da API oficial</h3>
+  <table>
+    <tr><th style="width:52mm">Ponto</th><th>Como funciona</th></tr>
+    <tr><td>Grupos e ligações</td><td>Não chegam ao sistema. Só as conversas individuais são acompanhadas.</td></tr>
+    <tr><td>Listas de transmissão</td><td>Param de funcionar no celular conectado. O envio para vários clientes passa a ser feito pelo sistema.</td></tr>
+    <tr><td>WhatsApp no computador</td><td>O aplicativo para Windows não é aceito. O RCA usa o WhatsApp Web.</td></tr>
+    <tr><td>Cobrança da Meta</td><td>O que o RCA envia pelo celular é grátis. O que o sistema envia é cobrado por mensagem, com 1.000 mensagens de atendimento grátis por mês em cada número. Avisos e campanhas usam modelos aprovados e têm preço próprio.</td></tr>
+  </table>
+
+  <div class="caixa">
+    <p><b>Privacidade.</b> Só entram números de uso profissional. A equipe precisa saber, por escrito, que as conversas desses números são acompanhadas, como pede a LGPD.</p>
+  </div>
+  <div class="pe"><img src="{{LOGO_VERDE}}" alt="Metricz"><span>3</span></div>
+</section>
+
+<section class="pag">
+  <h2>Agentes de IA, cada um com uma função</h2>
+  <p class="lead">Todos leem as mesmas conversas, cada um com um olhar. A decisão comercial continua com o RCA e com o gestor.</p>
+  <table>
+    <tr><th style="width:33mm">Agente</th><th>O que faz</th><th style="width:33mm">Quem usa</th></tr>
+    <tr><td>Registro</td><td>Transforma a conversa em histórico, próxima tarefa e etapa do funil</td><td>RCA</td></tr>
+    <tr><td>Avaliação</td><td>Mostra o que foi bem e o que faltou no atendimento, com o trecho da conversa</td><td>Gestor e RCA</td></tr>
+    <tr><td>Vendedor</td><td>Compara a conversa com o roteiro de venda e sugere a próxima pergunta ou resposta</td><td>RCA</td></tr>
+    <tr><td>Follow-up</td><td>Acha quem ficou sem retorno, lembra o RCA e deixa a mensagem pronta</td><td>RCA</td></tr>
+    <tr><td>Orçamento</td><td>Junta o que o cliente pediu e prepara a proposta para revisão</td><td>RCA</td></tr>
+    <tr><td>Pós-venda</td><td>Acompanha entrega, aplicação e satisfação depois da compra</td><td>RCA</td></tr>
+    <tr><td>Cadastro</td><td>Completa contato, cargo e equipamentos com o que apareceu na conversa</td><td>RCA</td></tr>
+    <tr><td>Gestão</td><td>Responde perguntas sobre equipe, conversas, vendas e custos</td><td>Gestor</td></tr>
+  </table>
+
+  <div class="duas" style="margin-top:8mm">
+    <div>
+      <h3>Relatório semanal por RCA</h3>
+      <p>Resumo do que foi conversado, oportunidades abertas, clientes sem retorno, pontos do roteiro que faltaram e comparação com a semana anterior.</p>
+    </div>
+    <div>
+      <h3>Recompra com ajuda da IA</h3>
+      <p>A IA procura o cliente na época de comprar de novo. Quando ele responde com um pedido, o RCA assume. Começa com poucos clientes, e só com quem autorizou o contato.</p>
+    </div>
+  </div>
+
+  <div class="caixa">
+    <p><b>Quem vê o quê.</b> O gestor vê a equipe toda. Cada RCA vê as próprias conversas e a própria avaliação.</p>
+  </div>
+  <div class="pe"><img src="{{LOGO_VERDE}}" alt="Metricz"><span>4</span></div>
+</section>
+
+<section class="pag">
+  <h2>Aplicativo para iPhone e Android</h2>
+  <p class="lead">O Tawper OS instalado nos celulares da empresa, feito para quem está na estrada.</p>
+  <div class="duas">
+    <ul>
+      <li>Agenda e tarefas do dia</li>
+      <li>Rota de visitas no mapa</li>
+      <li>Registro por voz e foto na ficha do cliente</li>
+    </ul>
+    <ul>
+      <li>Avisos no celular, sem gastar mensagem de WhatsApp</li>
+      <li>Consulta de cliente, orçamento e meta</li>
+    </ul>
+  </div>
+  <h3>Aviso quando o RCA passa perto de um cliente</h3>
+  <p>O aplicativo avisa que há um cliente da carteira por perto, com prioridade para conta foco e para quem está há mais tempo sem visita. A localização é usada só no horário de trabalho e com a permissão do RCA.</p>
+
+  <h2 style="margin-top:13mm">Outras entregas da fase</h2>
+  <table>
+    <tr><th style="width:52mm">Entrega</th><th>O que é</th></tr>
+    <tr><td>Proposta no modelo da Tawper</td><td>O sistema gera a proposta no formato pedido pelo Murilo, com as regras de preço, prazo e condição.</td></tr>
+    <tr><td>Integração com o WinThor</td><td>As vendas entram sozinhas, sem planilha. Metas, CAC e recompra ficam sempre em dia.</td></tr>
+    <tr><td>Aniversários</td><td>Lembra o RCA do aniversário do contato e da data em que o cliente começou a comprar.</td></tr>
+    <tr><td>Ligações com duração mínima</td><td>Contar só ligações acima de 20 a 30 segundos. Precisa de telefonia integrada, porque o iPhone não libera o registro de chamadas para aplicativos.</td></tr>
+  </table>
+  <div class="pe"><img src="{{LOGO_VERDE}}" alt="Metricz"><span>5</span></div>
+</section>
+
+<section class="pag">
+  <h2>Ordem de entrega</h2>
+  <p>As etapas 1, 2 e 3 dependem uma da outra. O aplicativo, a proposta e o WinThor podem andar em paralelo.</p>
+  <ol class="etapas">
+    <li><div><b>Conta na Meta e um número de teste</b>Verificar a empresa e conectar um RCA, para conferir tudo antes de levar à equipe.</div></li>
+    <li><div><b>Todos os RCAs conectados</b>Conversas no sistema, painel por RCA e registro a partir da conversa.</div></li>
+    <li><div><b>Agentes e relatório semanal</b>Avaliação, roteiro de venda, follow-up e resumo da semana. Depois, os demais agentes.</div></li>
+    <li><div><b>Aplicativo</b>Versão para iPhone e Android nos celulares da empresa.</div></li>
+    <li><div><b>Recompra com a IA</b>Só depois que as conversas e as avaliações estiverem confiáveis.</div></li>
+  </ol>
+
+  <h2 style="margin-top:12mm">O que precisamos da Tawper</h2>
+  <div class="duas">
+    <ul>
+      <li>Documentos da empresa para a verificação na Meta e um cartão para a cobrança das mensagens</li>
+      <li>Lista dos RCAs e dos números de trabalho, com o WhatsApp Business instalado</li>
+      <li>Aviso por escrito à equipe sobre o acompanhamento das conversas</li>
+    </ul>
+    <ul>
+      <li>Roteiro de venda aprovado, que é a base da avaliação</li>
+      <li>Modelo final da proposta, com as regras comerciais</li>
+      <li>Acesso de leitura ao WinThor ou uma exportação diária</li>
+      <li>Marca e modelo dos celulares da empresa</li>
+    </ul>
+  </div>
+  <p class="fontes">Regras do WhatsApp conferidas em 23/12/2026 na documentação da Meta:
+  <a href="https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users">conexão de números do WhatsApp Business</a> e
+  <a href="https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing">preços da plataforma</a>. A Meta pode rever preços a cada trimestre.</p>
+  <div class="pe"><img src="{{LOGO_VERDE}}" alt="Metricz"><span>6</span></div>
+</section>
+</body>
+</html>

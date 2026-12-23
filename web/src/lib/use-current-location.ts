@@ -4,6 +4,7 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 import { reverseGeocode } from "@/server/geo/geocode";
 import { getCurrentPosition } from "./browser-geo";
 import { formatCEP } from "./cep";
+import type { PlaceHit } from "./place-search";
 import { regionForUf } from "./regions";
 import type { Company } from "./types";
 import { useUI } from "./ui-store";
@@ -18,7 +19,7 @@ export function useCurrentLocation<F extends LocationFields>({ setF, setCepStatu
 }) {
   const toast = useUI((s) => s.toast);
   const [gpsLoading, setGpsLoading] = useState(false);
-  /** Localização veio do GPS — CEP deixa de ser obrigatório. */
+  /** Ponto veio do GPS ou da busca pelo nome: o CEP deixa de ser obrigatório. */
   const [fromGps, setFromGps] = useState(false);
 
   const fillCurrentLocation = async () => {
@@ -61,5 +62,23 @@ export function useCurrentLocation<F extends LocationFields>({ setF, setCepStatu
     }
   };
 
-  return { gpsLoading, fromGps, setFromGps, fillCurrentLocation };
+  /** Muda a cada lugar escolhido: usado como `key` do mapa, para ele abrir no ponto novo. */
+  const [pickKey, setPickKey] = useState(0);
+
+  /** Lugar escolhido na busca pelo nome. A cidade digitada fica; só preenche quando está vazia. */
+  const applyPlace = (place: PlaceHit) => {
+    setFromGps(true);
+    setPickKey((k) => k + 1);
+    setF((x) => ({
+      ...x,
+      ...(!x.cidade?.trim() && place.cidade ? { cidade: place.cidade, ...(place.uf ? { uf: place.uf, regiao: regionForUf(place.uf) } : {}) } : {}),
+      latitude: place.lat,
+      longitude: place.lng,
+      geoPrecisao: "manual",
+    }));
+    setCepStatus("ok");
+    setCepHint(`${place.nome} · confira o pino no mapa`);
+  };
+
+  return { gpsLoading, fromGps, setFromGps, fillCurrentLocation, applyPlace, pickKey };
 }

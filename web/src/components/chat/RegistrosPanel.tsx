@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { WhatsAppText } from "@/components/chat/WhatsAppText";
 import { CompanyLink, PeriodFilter, UserAvatar } from "@/components/crm/crm";
 import { Badge, Button, Card, CardHeader, Empty, Input, Progress, Select } from "@/components/ui/primitives";
 import { isManager } from "@/lib/constants";
@@ -28,6 +29,7 @@ import {
 import { useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
 import { cn, normalize } from "@/lib/utils";
+import { plainWhatsApp } from "@/lib/whatsapp-format";
 
 const RESULT_BADGE: Record<"gravado" | "consulta" | "erro", { label: string; tone: "green" | "outline" | "red" }> = {
   gravado: { label: "gravado", tone: "green" },
@@ -381,7 +383,7 @@ export function RegistrosPanel() {
                               <Mic size={11} /> Áudio
                             </span>
                           )}
-                          {r.pergunta || "—"}
+                          {plainWhatsApp(r.pergunta) || "—"}
                         </span>
                       </td>
                       <td className="px-3 py-2.5">
@@ -415,7 +417,7 @@ export function RegistrosPanel() {
                                 </span>
                                 <span className="text-[11px] text-muted">{fmtDateTime(r.at)}</span>
                               </div>
-                              <p className="text-[13px] whitespace-pre-wrap text-ink">{r.pergunta || "—"}</p>
+                              <WhatsAppText text={r.pergunta || "—"} className="block text-[13px] text-ink" />
                             </div>
 
                             <div className="rounded-[8px] border border-line bg-white p-3">
@@ -432,7 +434,7 @@ export function RegistrosPanel() {
                                   </Link>
                                 )}
                               </div>
-                              <p className="text-[12.5px] whitespace-pre-wrap text-ink/85">{r.resposta || "—"}</p>
+                              <WhatsAppText text={r.resposta || "—"} className="block text-[12.5px] text-ink/85" />
                               {r.marcas.length > 0 && (
                                 <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-line/70 pt-2">
                                   {r.marcas.map((m, idx) => (

@@ -9,7 +9,7 @@ const stages = new Map(Object.values(FUNNELS).flatMap(f => f.stages.map(s => [st
 const stageNames = new Map(Object.values(FUNNELS).flatMap(f => f.stages.map(s => [stageRuleKey(s.funnel,s.id), s.nome] as const)));
 
 export function validateConfig(key: keyof AppConfig, v: unknown): string | null {
-  if (key === "remindersEnabled") return typeof v === "boolean" ? null : "Opção inválida.";
+  if (key === "remindersEnabled" || key === "weeklyReportEnabled") return typeof v === "boolean" ? null : "Opção inválida.";
   if (!object(v)) return "Configuração inválida.";
   if (key === "carteira") {
     const {classeA:a,classeB:b,focoDias} = v;
