@@ -221,6 +221,15 @@ export function rememberSnapshotEtag(etag: string | null) {
   if (etag) snapshotEtag = etag;
 }
 
+/** Limpa estado e revisões em memória ao sair ou trocar de conta, evitando herdar dados da sessão anterior. */
+export function resetClientSessionCache() {
+  snapshotEtag = null;
+  lastPulseRev = null;
+  refreshSeq += 1;
+  actorAlias.clear();
+  useStore.setState(emptyCrm());
+}
+
 /**
  * Sincronização leve a cada 15 s: consulta `/api/crm/pulse` (~150 bytes) e só dispara
  * `/api/crm/snapshot` quando a revisão do banco ou das notificações realmente mudou.
@@ -262,10 +271,13 @@ export async function refreshCrm(opts: { ifChanged?: boolean } = {}): Promise<bo
   if (res.status === 304) return true;
   rememberSnapshotEtag(res.headers.get("ETag"));
   if (!opts.ifChanged) lastPulseRev = null;
-  const body = (await res.json()) as { health?: { ok: boolean; detail?: string; reason?: string }; snapshot?: Partial<DemoData> | null; actorMap?: Record<string, string> | null; config?: AppConfig };
+  const body = (await res.json()) as { health?: { ok: boolean; detail?: string; reason?: string }; snapshot?: Partial<DemoData> | null; actorMap?: Record<string, string> | null; config?: AppConfig; sessionUserId?: string };
   if (!body.health?.ok || !body.snapshot) throw new Error(body.health?.detail || "O banco não respondeu.");
   if (body.actorMap) setActorAliases(body.actorMap);
   if (mine === refreshSeq && inflight === 0) {
+    if (body.sessionUserId && useStore.getState().currentUserId !== body.sessionUserId) {
+      useStore.setState({ currentUserId: body.sessionUserId });
+    }
     useStore.getState().hydrateCrm(body.snapshot);
     if (body.config) adoptConfig(body.config);
   }

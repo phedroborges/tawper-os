@@ -4,6 +4,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
+import { resetSnapshotCache } from "@/components/shell/SupabaseBridge";
 import { useStore } from "@/lib/store";
 
 // Login com Google desligado até o OAuth ser configurado no Supabase.
@@ -92,6 +93,7 @@ function EnterForm() {
           throw new Error(body.error || "Não foi possível entrar com o Google.");
         }
         if (cancelled) return;
+        resetSnapshotCache();
         const id = body.profileId || body.user?.id;
         if (id) loginLocal(id);
         router.replace(next);
@@ -125,6 +127,7 @@ function EnterForm() {
         profileId?: string;
       };
       if (!res.ok) throw new Error(body.error || "Não foi possível entrar.");
+      resetSnapshotCache();
       const id = body.profileId || body.user?.id;
       if (id) loginLocal(id);
       router.replace(next);

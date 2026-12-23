@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import type { AppConfig } from "@/lib/config";
-import { adoptConfig, goToLogin, rememberSnapshotEtag, setActorAliases, syncCrmIfChanged, useStore } from "@/lib/store";
+import { adoptConfig, goToLogin, rememberSnapshotEtag, resetClientSessionCache, setActorAliases, syncCrmIfChanged, useStore } from "@/lib/store";
 import type { DemoData } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
 
@@ -15,6 +15,14 @@ type SnapshotBody = {
 };
 
 let snapshotRequest: Promise<SnapshotBody> | null = null;
+
+/** Descarta a promessa do snapshot e limpa o estado do cliente ao sair ou trocar de conta. */
+export function resetSnapshotCache() {
+  snapshotRequest = null;
+  resetClientSessionCache();
+  useUI.getState().setSessionReady(false);
+  useUI.getState().setDbHealth(null);
+}
 
 function loadSnapshot(): Promise<SnapshotBody> {
   if (!snapshotRequest) {

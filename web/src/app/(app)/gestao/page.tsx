@@ -83,7 +83,7 @@ export default function GestaoPage() {
       <Empty
         icon={<ShieldCheck size={20} />}
         title="Área do gestor"
-        text="Troque para o perfil do Murilo no topo para ver a gestão da carteira."
+        text="A gestão da carteira está disponível somente para gestores e administradores."
       />
     );
   }
