@@ -278,7 +278,7 @@ export function MoveStageModal({ dealId, toStageId, preChecks, nota: initialNota
                   <li key={c.id} className="border-b border-line/70 px-3.5 py-2.5 last:border-b-0">
                     <div className="flex items-center gap-2 text-[13px]">
                       {ok ? <CircleCheck size={16} className="text-ok" /> : <AlertTriangle size={16} className="text-warn" />}
-                      <span className={cn("font-medium", ok ? "text-ink" : "text-ink")}>{c.label}</span>
+                      <span className="font-medium text-ink">{c.label}</span>
                       {c.hint && <span className="text-[11.5px] text-muted">({c.hint})</span>}
                       {ok && preChecks?.[c.id] && <AIBadge label="reconhecido pela IA" />}
                     </div>

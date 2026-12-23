@@ -5,7 +5,9 @@ import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import type { ActivityType, Company, Contact, Prioridade } from "@/lib/types";
 import { nextBusinessDay } from "@/lib/route-schedule";
+import { activityTypes, CONTACT_CHANNEL_TO_DB, LEVEL_TO_DB, ROLE_TO_DB } from "@/server/activity-map";
 import { ensureOperators, updateCompanyRecord } from "@/server/persist";
+import { isUuid } from "@/server/uuid";
 
 /** Os comandos de negócio rodam no banco (funções crm_*): cada um é uma transação só. */
 
@@ -13,34 +15,6 @@ const CHANNEL_TO_DB: Record<string, string> = { WhatsApp: "whatsapp", Ligação:
 const KIND_TO_DB: Record<string, string> = {
   create: "create", stage: "stage", win: "win", loss: "loss", standby: "standby", quote: "quote", task: "task", note: "note", ai: "ai", contact: "contact", merge: "merge", import: "import", cobranca: "nudge", strategy: "strategy",
 };
-const ROLE_TO_DB: Record<string, string> = {
-  Decisor: "decision_maker",
-  Comprador: "buyer",
-  Técnico: "technical",
-  Mecânico: "mechanic",
-  Financeiro: "financial",
-  Almoxarifado: "warehouse",
-  Influenciador: "influencer",
-  Outro: "other",
-};
-const ACTIVITY_TO_DB: Record<string, string> = {
-  Ligação: "call",
-  WhatsApp: "whatsapp",
-  "E-mail": "email",
-  Visita: "visit",
-  Reunião: "meeting",
-  Cotação: "quote",
-  Homologação: "homologation",
-  Cadastro: "registration",
-  Suporte: "support",
-  Outro: "other",
-};
-const LEVEL_TO_DB: Record<string, string> = { Alta: "high", Média: "medium", Baixa: "low", Alto: "high", Médio: "medium", Baixo: "low" };
-const CHANNEL_PREF: Record<string, string> = { WhatsApp: "whatsapp", Ligação: "phone", "E-mail": "email", Presencial: "in_person" };
-
-function isUuid(id: unknown): id is string {
-  return typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-}
 
 function friendly(error: { message: string; code?: string }): string {
   switch (error.code) {
@@ -221,7 +195,7 @@ async function mergeCompany(cmd: Extract<Command, { command: "mergeCompany" }>) 
         const email: string | null = contact.email || null;
         const role = ROLE_TO_DB[contact.papel] ?? "other";
         const influence = contact.influencia ?? 2;
-        const preferred = CHANNEL_PREF[contact.canal] ?? "whatsapp";
+        const preferred = CONTACT_CHANNEL_TO_DB[contact.canal] ?? "whatsapp";
         const allowed = contact.autorizaContato !== false;
         const active = contact.ativo !== false;
         await tx`
@@ -287,7 +261,7 @@ async function mergeCompany(cmd: Extract<Command, { command: "mergeCompany" }>) 
           organization_id, company_id, opportunity_id, type, title, description, owner_id, due_at, priority, status, origin, created_by
         ) values (
           ${TAWPER_ORG_ID}::uuid, ${cmd.existingId}::uuid, ${dealId}::uuid,
-          ${ACTIVITY_TO_DB[cmd.firstActivity.tipo] ?? "other"}, ${cmd.firstActivity.titulo}, ${cmd.firstActivity.descricao || null},
+          ${activityTypes[cmd.firstActivity.tipo] ?? "other"}, ${cmd.firstActivity.titulo}, ${cmd.firstActivity.descricao || null},
           ${activityOwner}::uuid, ${cmd.firstActivity.dueAt}::timestamptz,
           ${LEVEL_TO_DB[cmd.firstActivity.prioridade ?? "Média"] ?? "medium"}, 'pending', 'manual', ${actor}::uuid
         ) returning id::text

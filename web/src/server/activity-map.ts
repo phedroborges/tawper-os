@@ -6,6 +6,14 @@ export const activityTypes: Record<ActivityType,string> = {
 };
 export const activityPriority = { Alta:"high", Média:"medium", Baixa:"low" };
 
+export const LEVEL_TO_DB: Record<string, string> = { Alta: "high", Média: "medium", Baixa: "low", Alto: "high", Médio: "medium", Baixo: "low" };
+export const ROLE_TO_DB: Record<string, string> = {
+  Decisor: "decision_maker", Comprador: "buyer", Técnico: "technical", Mecânico: "mechanic",
+  Financeiro: "financial", Almoxarifado: "warehouse", Influenciador: "influencer", Outro: "other",
+};
+/** Canal preferido do contato (o canal de uma interação tem mapa próprio em commands.ts). */
+export const CONTACT_CHANNEL_TO_DB: Record<string, string> = { WhatsApp: "whatsapp", Ligação: "phone", "E-mail": "email", Presencial: "in_person" };
+
 export const activityOrigins: Record<Activity["origem"], string> = {
   manual:"manual", regra:"rule", ia:"ai", integracao:"integration",
 };

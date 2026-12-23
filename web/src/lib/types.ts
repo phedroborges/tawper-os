@@ -316,7 +316,6 @@ export interface Conversation {
   lastAt: string;
 }
 
-export type ProductKind = "produto" | "equipamento" | "servico" | "kit";
 export type Modalidade = "venda" | "locacao" | "cortesia";
 
 export interface KitComponent {
@@ -327,30 +326,6 @@ export interface KitComponent {
   qtd: number;
   /** Preço unitário de venda do componente (só informativo; vem do catálogo). */
   preco?: number;
-}
-
-export interface Product {
-  id: string;
-  sku: string;
-  descricao: string;
-  unidade: string;
-  /** Preço de venda. Em kit com preço "soma", é calculado a partir dos componentes. */
-  preco: number;
-  /** Valor mensal de locação/comodato pago, para quem aceita essa modalidade. */
-  precoLocacao?: number;
-  linha: string;
-  tipo: ProductKind;
-  modalidades: Modalidade[];
-  kitPreco: "soma" | "fixo";
-  componentes: KitComponent[];
-  ativo: boolean;
-  marca?: string;
-  bitola?: string;
-  norma?: string;
-  pressaoBar?: number;
-  compatibilidade?: string;
-  ncm?: string;
-  observacoes?: string;
 }
 
 export interface QuoteItem {

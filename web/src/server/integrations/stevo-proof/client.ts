@@ -17,7 +17,7 @@ export type StevoQr = {
   code: string | null;
 };
 
-function asRecord(value: unknown): Record<string, unknown> | null {
+export function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
@@ -138,10 +138,6 @@ export function clearStevoStatusCache() {
 
 export async function getStevoQr(): Promise<StevoQr> {
   return parseQr(await stevoFetch("/instance/qr"));
-}
-
-export async function refreshStevoQr(): Promise<StevoQr> {
-  return getStevoQr();
 }
 
 export function toStevoNumber(raw: string) {

@@ -8,7 +8,9 @@ import { stageKeyToDb } from "@/lib/crm-map";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { isValidEmail, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import { operatorAccounts } from "@/server/auth/operators";
+import { CONTACT_CHANNEL_TO_DB, LEVEL_TO_DB, ROLE_TO_DB } from "@/server/activity-map";
 import { setCompanyRoutes } from "@/server/sales-routes";
+import { isUuid } from "@/server/uuid";
 import type { Activity, ActivityType, Company, Contact, Deal, Papel, Prensa, Prioridade, Urgencia } from "@/lib/types";
 
 const PRESS_TO_DB: Record<string, string> = {
@@ -16,26 +18,6 @@ const PRESS_TO_DB: Record<string, string> = {
   "Comodato Tawper": "tawper_loan",
   "Comodato concorrente": "competitor_loan",
   "Não possui": "none",
-};
-
-const LEVEL_TO_DB: Record<string, string> = { Alta: "high", Média: "medium", Baixa: "low", Alto: "high", Médio: "medium", Baixo: "low" };
-
-const ROLE_TO_DB: Record<string, string> = {
-  Decisor: "decision_maker",
-  Comprador: "buyer",
-  Técnico: "technical",
-  Mecânico: "mechanic",
-  Financeiro: "financial",
-  Almoxarifado: "warehouse",
-  Influenciador: "influencer",
-  Outro: "other",
-};
-
-const CHANNEL_TO_DB: Record<string, string> = {
-  WhatsApp: "whatsapp",
-  Ligação: "phone",
-  "E-mail": "email",
-  Presencial: "in_person",
 };
 
 let operatorCache: Record<string, string> | null = null;
@@ -168,7 +150,7 @@ export async function registerCompany(input: {
         influence: c.influencia ?? 2,
         whatsapp_e164: whatsapp(c.whatsapp),
         email: contactEmail(c.email),
-        preferred_channel: CHANNEL_TO_DB[c.canal] ?? "whatsapp",
+        preferred_channel: CONTACT_CHANNEL_TO_DB[c.canal] ?? "whatsapp",
         contact_allowed: c.autorizaContato,
         is_active: c.ativo,
       })
@@ -274,10 +256,6 @@ export async function registerCompany(input: {
   };
 
   return { company, contacts, deal, activity };
-}
-
-function isUuid(id: string) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 }
 
 export async function updateCompanyRecord(id: string, patch: Partial<Company>, actorId?: string) {
@@ -387,7 +365,7 @@ export async function addContactRecord(contact: Omit<Contact, "id">, actorId?: s
       influence: contact.influencia ?? 2,
       whatsapp_e164: whatsapp(contact.whatsapp),
       email: contactEmail(contact.email),
-      preferred_channel: CHANNEL_TO_DB[contact.canal] ?? "whatsapp",
+      preferred_channel: CONTACT_CHANNEL_TO_DB[contact.canal] ?? "whatsapp",
       contact_allowed: contact.autorizaContato,
       relationship_owner_id: actorId ? await resolveOwner(actorId, actors) : null,
       is_active: contact.ativo,

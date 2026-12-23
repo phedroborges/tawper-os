@@ -5,6 +5,7 @@ import type { KitComponent, Modalidade, Quote, QuoteStatus } from "@/lib/types";
 import { checkBudgetPdf } from "./proposal-check";
 import { quoteTotals } from "@/lib/utils";
 import { ensureOperators, resolveOwner } from "@/server/persist";
+import { isUuid } from "@/server/uuid";
 
 type Row = Record<string, unknown>;
 
@@ -24,10 +25,6 @@ const STATUS_TO_DB: Record<QuoteStatus, string> = {
 };
 
 const MODE_FROM_DB: Record<string, Modalidade> = { sale: "venda", rental: "locacao", courtesy: "cortesia" };
-
-function isUuid(id: unknown): id is string {
-  return typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-}
 
 function fromRows(row: Row, items: Row[]): Quote {
   const via = row.sent_via === "whatsapp" || row.sent_via === "manual" ? row.sent_via : undefined;

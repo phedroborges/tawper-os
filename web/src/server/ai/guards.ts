@@ -1,10 +1,7 @@
 import type { CopilotResult } from "@/lib/ai";
+import { fold } from "@/lib/utils";
 
 type KnownContact = { nome: string; papel: string; cargo?: string };
-
-function fold(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
 
 function contactsFrom(context: unknown): KnownContact[] {
   if (!context || typeof context !== "object") return [];

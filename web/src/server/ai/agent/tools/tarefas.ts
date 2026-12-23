@@ -1,6 +1,6 @@
 import { ACTIVITY_TYPES } from "@/lib/constants";
 import type { Activity, ActivityType, Company, Contact, Deal } from "@/lib/types";
-import { normalize } from "@/lib/utils";
+import { fold, normalize } from "@/lib/utils";
 import { runCommand } from "@/server/commands";
 import { invalidateCrmReadCache } from "@/server/crm";
 import { addActivityRecord, completeActivityRecord } from "@/server/persist";
@@ -75,17 +75,24 @@ export const criarTarefa: AgentTool = {
 
 /** O verbo do próprio usuário manda mais que o campo que o modelo preencheu: "adia" nunca vai para antes, "antecipa" nunca vai para depois. */
 export function sentidoDito(question: string): "adiar" | "antecipar" | undefined {
-  const text = question.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const text = fold(question);
   if (/\b(antecip\w*|adiant\w*|puxa\w*|traz\w*)/.test(text)) return "antecipar";
   if (/\b(adi\w*|empurr\w*|posterg\w*|joga\w* pra depois)/.test(text)) return "adiar";
   return undefined;
 }
 
+function openTask(id: unknown, base: Base, visible: Set<string>) {
+  const task = isUuid(id) ? base.activities.find((item) => item.id === id) : undefined;
+  if (!task) return { erro: "tarefa_id inválido. Use o id de tarefas_pendentes do buscar_cliente." } as const;
+  if (!visible.has(task.companyId)) return { erro: "Essa tarefa não está na sua carteira." } as const;
+  if (task.status !== "pendente") return { erro: `A tarefa "${task.titulo}" já não está pendente.` } as const;
+  return { task } as const;
+}
+
 export function planReagendar(args: Record<string, unknown>, base: Base, visible: Set<string>, now = new Date()) {
-  const task = isUuid(args.tarefa_id) ? base.activities.find((item) => item.id === args.tarefa_id) : undefined;
-  if (!task) return { ok: false as const, erro: "tarefa_id inválido. Use o id de tarefas_pendentes do buscar_cliente." };
-  if (!visible.has(task.companyId)) return { ok: false as const, erro: "Essa tarefa não está na sua carteira." };
-  if (task.status !== "pendente") return { ok: false as const, erro: `A tarefa "${task.titulo}" já não está pendente.` };
+  const found = openTask(args.tarefa_id, base, visible);
+  if ("erro" in found) return { ok: false as const, erro: found.erro };
+  const { task } = found;
   const due = dueFrom(args.data, args.hora);
   if ("erro" in due) return { ok: false as const, erro: due.erro };
   if (isPastDay(due.iso, now)) return { ok: false as const, erro: pastDayError(due.iso, now) };
@@ -177,10 +184,9 @@ export function planFechar(
   said?: Pick<AgentContext, "question" | "history">,
   now = new Date(),
 ) {
-  const task = isUuid(args.tarefa_id) ? base.activities.find((item) => item.id === args.tarefa_id) : undefined;
-  if (!task) return { ok: false as const, erro: "tarefa_id inválido. Use o id de tarefas_pendentes do buscar_cliente." };
-  if (!visible.has(task.companyId)) return { ok: false as const, erro: "Essa tarefa não está na sua carteira." };
-  if (task.status !== "pendente") return { ok: false as const, erro: `A tarefa "${task.titulo}" já não está pendente.` };
+  const found = openTask(args.tarefa_id, base, visible);
+  if ("erro" in found) return { ok: false as const, erro: found.erro };
+  const { task } = found;
   const outro = said ? otherContactInTask(task, base.contacts ?? [], said) : undefined;
   if (outro) return { ok: false as const, erro: `A tarefa "${task.titulo}" é com ${outro}, e o usuário não falou de ${outro.split(" ")[0]}. Não conclua: pergunte se ela foi feita.` };
   const company = base.companies.find((item) => item.id === task.companyId)!;
@@ -208,12 +214,29 @@ export function planFechar(
   return { ok: true as const, task, company, dealId: deal?.id, next };
 }
 
-async function addNext(plan: Extract<ReturnType<typeof planFechar>, { ok: true }>, ctx: Parameters<AgentTool["run"]>[1], suffix: string) {
+type ClosePlan = Extract<ReturnType<typeof planFechar>, { ok: true }>;
+
+async function addNext(plan: ClosePlan, ctx: Parameters<AgentTool["run"]>[1], suffix: string) {
   if (!plan.next) return null;
   return addActivityRecord(
     { ...plan.next, companyId: plan.company.id, dealId: plan.dealId, ownerId: plan.company.ownerId, origem: "ia" },
     { actorId: ctx.actor.id, actorType: "ai", requestId: ctx.requestId ? `${ctx.requestId}:${suffix}:${plan.task.id}` : undefined },
   );
+}
+
+/** Resposta de concluir e de cancelar: só mudam as palavras. */
+function closed({ company, task, next }: ClosePlan, nextId: string | null | undefined, words: { recibo: string; memo: string; resumo: string; chave: string }) {
+  invalidateCrmReadCache();
+  const ops: UndoOp[] = [{ op: "reabrir_tarefa", id: task.id }];
+  if (nextId) ops.push({ op: "cancelar_tarefa", id: nextId });
+  return {
+    wrote: true,
+    empresaId: company.id,
+    recibo: `${words.recibo} ${company.nome}: ${task.titulo}.${next ? `\n📅 Próximo passo: ${next.titulo} (${next.tipo}), ${fmtWhen(next.dueAt)}.` : ""}`,
+    memo: `${company.nome} empresa_id=${company.id}: ${words.memo} tarefa_id=${task.id} "${task.titulo}"${nextId ? `; próximo passo tarefa_id=${nextId}` : ""}`,
+    desfazer: { ops, resumo: `${words.resumo} de "${task.titulo}"` },
+    data: { ok: true, [words.chave]: task.titulo, proximo_passo: next ? { id: nextId, titulo: next.titulo, quando: fmtWhen(next.dueAt) } : undefined },
+  };
 }
 
 export const concluirTarefa: AgentTool = {
@@ -237,21 +260,7 @@ export const concluirTarefa: AgentTool = {
     if (!plan.ok) return { data: plan };
     const resultado = str(args.resultado, 500) || "Feito";
     await completeActivityRecord(plan.task.id, resultado, undefined, { actorId: ctx.actor.id, actorType: "ai", requestId: ctx.requestId ? `${ctx.requestId}:concluir:${plan.task.id}` : undefined });
-    const nextId = await addNext(plan, ctx, "depois");
-    invalidateCrmReadCache();
-    const ops: UndoOp[] = [{ op: "reabrir_tarefa", id: plan.task.id }];
-    if (nextId) ops.push({ op: "cancelar_tarefa", id: nextId });
-    return {
-      wrote: true,
-      empresaId: plan.company.id,
-      recibo: [
-        `✅ Tarefa concluída na ${plan.company.nome}: ${plan.task.titulo}.`,
-        plan.next && `📅 Próximo passo: ${plan.next.titulo} (${plan.next.tipo}), ${fmtWhen(plan.next.dueAt)}.`,
-      ].filter(Boolean).join("\n"),
-      memo: `${plan.company.nome} empresa_id=${plan.company.id}: concluída tarefa_id=${plan.task.id} "${plan.task.titulo}"${nextId ? `; próximo passo tarefa_id=${nextId}` : ""}`,
-      desfazer: { ops, resumo: `conclusão de "${plan.task.titulo}"` },
-      data: { ok: true, concluida: plan.task.titulo, proximo_passo: plan.next ? { id: nextId, titulo: plan.next.titulo, quando: fmtWhen(plan.next.dueAt) } : undefined },
-    };
+    return closed(plan, await addNext(plan, ctx, "depois"), { recibo: "✅ Tarefa concluída na", memo: "concluída", resumo: "conclusão", chave: "concluida" });
   },
 };
 
@@ -279,20 +288,6 @@ export const cancelarTarefa: AgentTool = {
     if (!plan.ok) return { data: plan };
     const motivo = str(args.motivo, 300) || "Removida a pedido do usuário";
     await cancelActivityRow(ctx.actor.id, plan.task.id, `Removida: ${motivo}`);
-    const nextId = await addNext(plan, ctx, "substitui");
-    invalidateCrmReadCache();
-    const ops: UndoOp[] = [{ op: "reabrir_tarefa", id: plan.task.id }];
-    if (nextId) ops.push({ op: "cancelar_tarefa", id: nextId });
-    return {
-      wrote: true,
-      empresaId: plan.company.id,
-      recibo: [
-        `🗑️ Tirei da agenda da ${plan.company.nome}: ${plan.task.titulo}.`,
-        plan.next && `📅 Próximo passo: ${plan.next.titulo} (${plan.next.tipo}), ${fmtWhen(plan.next.dueAt)}.`,
-      ].filter(Boolean).join("\n"),
-      memo: `${plan.company.nome} empresa_id=${plan.company.id}: cancelada tarefa_id=${plan.task.id} "${plan.task.titulo}"${nextId ? `; próximo passo tarefa_id=${nextId}` : ""}`,
-      desfazer: { ops, resumo: `remoção de "${plan.task.titulo}"` },
-      data: { ok: true, removida: plan.task.titulo, proximo_passo: plan.next ? { id: nextId, titulo: plan.next.titulo, quando: fmtWhen(plan.next.dueAt) } : undefined },
-    };
+    return closed(plan, await addNext(plan, ctx, "substitui"), { recibo: "🗑️ Tirei da agenda da", memo: "cancelada", resumo: "remoção", chave: "removida" });
   },
 };

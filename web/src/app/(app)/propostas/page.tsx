@@ -45,7 +45,7 @@ import {
   Select,
   Textarea,
 } from "@/components/ui/primitives";
-import { DEFAULT_PROPOSAL_STANDARD, type ProposalStandardConfig } from "@/lib/config";
+import { proposalStandardOf, type ProposalStandardConfig } from "@/lib/config";
 import { isAdmin as checkIsAdmin, papelRotulo } from "@/lib/constants";
 import {
   buildInitialProposalInput,
@@ -63,6 +63,14 @@ import { useUI } from "@/lib/ui-store";
 import { cn, normalize } from "@/lib/utils";
 
 const TAWPER_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 198.28 52.38" width="396" height="104"><path fill="#FFFFFF" d="M29.41,0L0,0l0,9.56l9.65,0l0,26.6l10.12,0l0,-26.6l9.64,0l0,-9.56Z"/><polygon fill="#E31C3F" points="10.97,52.38 0.25,52.38 11.4,40.31 22.13,40.31 10.97,52.38"/><path fill="#FFFFFF" d="M40.82,16.92c2.1,-2.22 5.29,-3.34 9.57,-3.34c4.32,0 7.51,1.03 9.58,3.08c2.07,2.06 3.1,5.02 3.1,8.88l0,16.57l-9.42,0l0,-3.44c-1.69,2.52 -4.38,3.79 -8.07,3.79c-2.99,0 -5.37,-0.8 -7.15,-2.41c-1.78,-1.6 -2.67,-3.72 -2.67,-6.35c0,-2.84 1.04,-5.02 3.11,-6.52c2.07,-1.5 5.14,-2.25 9.21,-2.25l5.42,0l0,-0.69c0,-1.44 -0.42,-2.54 -1.26,-3.3c-0.84,-0.76 -2.12,-1.14 -3.84,-1.14c-2.55,0 -4.29,0.99 -5.22,2.96l-8.46,-2.34c0.63,-1.35 1.33,-2.52 2.1,-3.5Zm10.02,16.65c1.1,0 2.02,-0.34 2.74,-1.02c0.73,-0.68 1.1,-1.56 1.1,-2.65l0,-1.28l-4.23,0c-2.79,0 -4.18,0.89 -4.18,2.67c0,0.72 0.29,1.29 0.87,1.7c0.58,0.41 1.35,0.58 2.7,0.58Z"/></svg>`;
+
+/** Opções da lista; o valor já escolhido aparece primeiro quando saiu do padrão. */
+const textOptions = (options: string[], current: string) =>
+  (options.includes(current) ? options : [current, ...options]).map((opt) => (
+    <option key={opt} value={opt}>
+      {opt}
+    </option>
+  ));
 
 async function getLogoPngBytes(): Promise<Uint8Array | undefined> {
   if (typeof window === "undefined") return undefined;
@@ -271,26 +279,7 @@ function PropostasInner() {
     : user.id;
   const activeSeller = s.users.find((u) => u.id === activeSellerId) ?? user;
 
-  const standard = useMemo<ProposalStandardConfig>(() => {
-    const raw = s.config.proposalStandard;
-    if (!raw) return DEFAULT_PROPOSAL_STANDARD;
-    return {
-      ...DEFAULT_PROPOSAL_STANDARD,
-      ...raw,
-      condicoesPagamento: raw.condicoesPagamento?.length
-        ? raw.condicoesPagamento
-        : DEFAULT_PROPOSAL_STANDARD.condicoesPagamento,
-      validadesDias: raw.validadesDias?.length
-        ? raw.validadesDias
-        : DEFAULT_PROPOSAL_STANDARD.validadesDias,
-      opcoesFrete: raw.opcoesFrete?.length
-        ? raw.opcoesFrete
-        : DEFAULT_PROPOSAL_STANDARD.opcoesFrete,
-      opcoesEntrega: raw.opcoesEntrega?.length
-        ? raw.opcoesEntrega
-        : DEFAULT_PROPOSAL_STANDARD.opcoesEntrega,
-    };
-  }, [s.config.proposalStandard]);
+  const standard = useMemo(() => proposalStandardOf(s.config.proposalStandard), [s.config.proposalStandard]);
 
   const baseDraft = useMemo(() => {
     if (!company) return null;
@@ -1136,14 +1125,7 @@ function PropostasInner() {
                       value={draft.termos.condicaoPagamento}
                       onChange={(e) => patchTermos({ condicaoPagamento: e.target.value })}
                     >
-                      {!standard.condicoesPagamento.includes(draft.termos.condicaoPagamento) && (
-                        <option value={draft.termos.condicaoPagamento}>{draft.termos.condicaoPagamento}</option>
-                      )}
-                      {standard.condicoesPagamento.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
+                      {textOptions(standard.condicoesPagamento, draft.termos.condicaoPagamento)}
                     </Select>
                   </Field>
 
@@ -1165,14 +1147,7 @@ function PropostasInner() {
 
                   <Field label="Frete & Logística">
                     <Select value={draft.termos.frete} onChange={(e) => patchTermos({ frete: e.target.value })}>
-                      {!standard.opcoesFrete.includes(draft.termos.frete) && (
-                        <option value={draft.termos.frete}>{draft.termos.frete}</option>
-                      )}
-                      {standard.opcoesFrete.map((f) => (
-                        <option key={f} value={f}>
-                          {f}
-                        </option>
-                      ))}
+                      {textOptions(standard.opcoesFrete, draft.termos.frete)}
                     </Select>
                   </Field>
 
@@ -1181,14 +1156,7 @@ function PropostasInner() {
                       value={draft.termos.prazoEntrega}
                       onChange={(e) => patchTermos({ prazoEntrega: e.target.value })}
                     >
-                      {!standard.opcoesEntrega.includes(draft.termos.prazoEntrega) && (
-                        <option value={draft.termos.prazoEntrega}>{draft.termos.prazoEntrega}</option>
-                      )}
-                      {standard.opcoesEntrega.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
+                      {textOptions(standard.opcoesEntrega, draft.termos.prazoEntrega)}
                     </Select>
                   </Field>
                 </div>

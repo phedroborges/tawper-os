@@ -72,12 +72,6 @@ export interface SellerActivity {
   diasSemRegistrar?: number;
 }
 
-/** Resumo por pessoa numa janela de dias: quem mais reporta e quem parou de reportar. */
-export function sellerActivity(records: AgentRecord[], userIds: string[], now: Date, days = 7): SellerActivity[] {
-  const from = now.getTime() - days * 86_400_000;
-  return sellerActivityInRange(records, userIds, now, (at) => new Date(at).getTime() >= from);
-}
-
 /** Resumo por pessoa respeitando qualquer filtro de período, mantendo o cálculo real de dias sem registrar até `now`. */
 export function sellerActivityInRange(
   records: AgentRecord[],

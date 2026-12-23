@@ -43,7 +43,6 @@ export default function GestaoPage() {
   const alerts = useMemo(() => alertsOf(s, { now }), [s, now]);
   const stats = useMemo(() => sellerStats(s, now), [s, now]);
   const metrics = useMemo(() => computeMetrics(s, { now }), [s, now]);
-  const activeStats = stats;
   const [highOnly, setHighOnly] = useState(false);
 
   const cobrancas = useMemo(
@@ -57,11 +56,11 @@ export default function GestaoPage() {
 
   // Dados visuais para o Pulso da equipe (zero texto corrido)
   const pulse = useMemo(() => {
-    const byExec = activeStats.filter(st => st.execucao.rate !== null).sort((a, b) => (b.execucao.rate ?? 0) - (a.execucao.rate ?? 0));
+    const byExec = stats.filter(st => st.execucao.rate !== null).sort((a, b) => (b.execucao.rate ?? 0) - (a.execucao.rate ?? 0));
     const leader = byExec[0] ?? null;
     const laggard = byExec.length > 1 ? byExec[byExec.length - 1] : null;
 
-    const bottlenecks = activeStats
+    const bottlenecks = stats
       .map((st) => {
         const sellerAlerts = alerts.filter((a) => a.ownerId === st.user.id);
         const atrasos = sellerAlerts.filter((a) => a.tipo === "atraso").length;
@@ -72,12 +71,12 @@ export default function GestaoPage() {
 
     const focus = bottlenecks[0] ?? null;
     const totalFeitas = Number(metrics.feitas.value);
-    const totalAvancos = activeStats.reduce((sum, st) => sum + st.avancos, 0);
-    const totalGanhos = activeStats.reduce((sum, st) => sum + st.ganhos, 0);
-    const totalValor = activeStats.reduce((sum, st) => sum + st.valorGanho, 0);
+    const totalAvancos = stats.reduce((sum, st) => sum + st.avancos, 0);
+    const totalGanhos = stats.reduce((sum, st) => sum + st.ganhos, 0);
+    const totalValor = stats.reduce((sum, st) => sum + st.valorGanho, 0);
 
     return { leader, laggard, focus, totalFeitas, totalAvancos, totalGanhos, totalValor };
-  }, [activeStats, alerts, metrics.feitas.value]);
+  }, [stats, alerts, metrics.feitas.value]);
 
   if (!isManager(user)) {
     return (
@@ -402,7 +401,7 @@ export default function GestaoPage() {
             }
           />
           <div className="scrollbar-thin min-h-0 flex-1 divide-y divide-line/70 overflow-y-auto">
-            {activeStats.map((st) => {
+            {stats.map((st) => {
               const isSelected = ownerFilter === st.user.id;
               return (
                 <div

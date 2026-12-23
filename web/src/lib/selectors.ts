@@ -13,28 +13,50 @@ export type Data = Pick<
   "companies" | "contacts" | "deals" | "activities" | "interactions" | "quotes" | "suggestions" | "strategies" | "users" | "conversations"
 >;
 
+type OfCompany = { companyId: string };
+const companyIndex = new WeakMap<readonly OfCompany[], { size: number; rows: Map<string, OfCompany[]> }>();
+
+/**
+ * Itens de uma empresa, na ordem da lista. O índice é montado uma vez por lista: as telas trocam a lista a cada
+ * mudança, e o tamanho cobre quem acrescenta itens nela. Não altere o retorno.
+ */
+export function ofCompany<T extends OfCompany>(list: readonly T[], companyId: string): readonly T[] {
+  let index = companyIndex.get(list);
+  if (!index || index.size !== list.length) {
+    const rows = new Map<string, OfCompany[]>();
+    for (const item of list) {
+      const same = rows.get(item.companyId);
+      if (same) same.push(item);
+      else rows.set(item.companyId, [item]);
+    }
+    index = { size: list.length, rows };
+    companyIndex.set(list, index);
+  }
+  return (index.rows.get(companyId) as T[] | undefined) ?? [];
+}
+
 export const byDueAsc = (a: Activity, b: Activity) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime();
 
 export function openDealOf(d: Data, companyId: string): Deal | undefined {
-  return d.deals
-    .filter((x) => x.companyId === companyId && x.status === "aberta")
+  return ofCompany(d.deals, companyId)
+    .filter((x) => x.status === "aberta")
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
 }
 
 export function currentDealOf(d: Data, companyId: string): Deal | undefined {
   return (
     openDealOf(d, companyId) ??
-    d.deals.filter((x) => x.companyId === companyId).sort((a, b) => new Date(b.closedAt ?? b.createdAt).getTime() - new Date(a.closedAt ?? a.createdAt).getTime())[0]
+    [...ofCompany(d.deals, companyId)].sort((a, b) => new Date(b.closedAt ?? b.createdAt).getTime() - new Date(a.closedAt ?? a.createdAt).getTime())[0]
   );
 }
 
 export function pendingOf(d: Data, companyId: string) {
-  return d.activities.filter((a) => a.companyId === companyId && a.status === "pendente").sort(byDueAsc);
+  return ofCompany(d.activities, companyId).filter((a) => a.status === "pendente").sort(byDueAsc);
 }
 
 /** Cliente "em suporte": tem chamado aberto (atividade pendente do tipo Suporte). Não é etapa de funil. */
 export function inSupport(d: Pick<Data, "activities">, companyId: string) {
-  return d.activities.some((a) => a.companyId === companyId && a.status === "pendente" && a.tipo === "Suporte");
+  return ofCompany(d.activities, companyId).some((a) => a.status === "pendente" && a.tipo === "Suporte");
 }
 
 export function nextStepOf(d: Data, companyId: string) {
@@ -79,8 +101,8 @@ export function stagnationLevel(deal: Deal, now = new Date()): "ok" | "atencao" 
 
 export function lastInteractionAt(d: Data, companyId: string) {
   const times = [
-    ...d.interactions.filter((i) => i.companyId === companyId && i.kind !== "ai").map((i) => i.at),
-    ...d.activities.filter((a) => a.companyId === companyId && a.status === "concluida" && a.completedAt).map((a) => a.completedAt!),
+    ...ofCompany(d.interactions, companyId).filter((i) => i.kind !== "ai").map((i) => i.at),
+    ...ofCompany(d.activities, companyId).filter((a) => a.status === "concluida" && a.completedAt).map((a) => a.completedAt!),
   ];
   return times.sort().at(-1);
 }
@@ -96,12 +118,12 @@ export function companiesWithPhone(d: Pick<Data, "contacts">) {
 
 /** Os 8 itens do cadastro mínimo (ver lib/cadastro.ts). */
 export function cadastroOfCompany(d: Pick<Data, "contacts"> & { salesRoutes?: SalesRoute[] }, c: Company, withPhone?: Set<string>) {
-  const hasPhone = withPhone ? withPhone.has(c.id) : d.contacts.some((x) => x.companyId === c.id && x.ativo && hasRegistrationPhone(x.whatsapp));
+  const hasPhone = withPhone ? withPhone.has(c.id) : ofCompany(d.contacts, c.id).some((x) => x.ativo && hasRegistrationPhone(x.whatsapp));
   return cadastroOf(c, hasPhone, d.salesRoutes?.map((r) => r.nome));
 }
 
 export function qualityOf(d: Data, c: Company) {
-  const contacts = d.contacts.filter((x) => x.companyId === c.id && x.ativo);
+  const contacts = ofCompany(d.contacts, c.id).filter((x) => x.ativo);
   const checks: [string, boolean][] = [
     ["CNPJ", Boolean(c.cnpj)],
     ["Cidade/UF", Boolean(c.cidade && c.uf)],
@@ -130,7 +152,7 @@ export function criterionMet(d: Data, deal: Deal, c: Company, crit: StageDef["cr
       return v !== undefined && v !== null && v !== "" && v !== 0;
     }
     case "contact":
-      return d.contacts.some((x) => x.companyId === c.id && x.ativo);
+      return ofCompany(d.contacts, c.id).some((x) => x.ativo);
     case "quote":
       // Legado: orçamento no app OU proposta comercial marcada como enviada.
       return (
@@ -258,7 +280,7 @@ export function alertsOf(d: Data & { salesRoutes?: SalesRoute[]; config?: { cart
       out.push({ id: `al-esp-${c.id}`, tipo: "espera_vencida", severidade: "media", companyId: c.id, ownerId: c.ownerId, titulo: "Data de reavaliação passou", texto: c.standby.motivo });
     }
     if (deal?.funnel === "recorrencia" && deal.stageId === "previsao" && deal.previsaoFechamento && dayDiff(deal.previsaoFechamento, now) < 0) {
-      const lastWin = d.deals.filter((x) => x.companyId === c.id && x.status === "ganha").map((x) => x.closedAt!).sort().at(-1);
+      const lastWin = ofCompany(d.deals, c.id).filter((x) => x.status === "ganha").map((x) => x.closedAt!).sort().at(-1);
       out.push({
         id: `al-rec-${c.id}`, tipo: "recorrencia", severidade: "alta", companyId: c.id, ownerId: c.ownerId, titulo: "Recorrente sem compra",
         texto: `Janela prevista passou há ${-dayDiff(deal.previsaoFechamento, now)} dias${lastWin ? ` · último pedido há ${daysSince(lastWin, now)} dias` : ""}`,
@@ -302,9 +324,9 @@ export interface TimelineItem {
 }
 
 export function timelineOf(d: Data, companyId: string): TimelineItem[] {
-  const interactions = d.interactions.filter((i) => i.companyId === companyId);
-  const doneActivities = d.activities.filter((a) => {
-    if (a.companyId !== companyId || a.status !== "concluida" || !a.completedAt) return false;
+  const interactions = ofCompany(d.interactions, companyId);
+  const doneActivities = ofCompany(d.activities, companyId).filter((a) => {
+    if (a.status !== "concluida" || !a.completedAt) return false;
     const actTime = new Date(a.completedAt).getTime();
     const actTitle = a.titulo.trim().toLowerCase();
     // Evita mostrar dois itens idênticos quando a conclusão da atividade gera uma interação espelhada no mesmo instante.
@@ -350,7 +372,7 @@ const NEGOTIATION_STAGES = new Set(["orcamento", "negociacao", "orcamento_r"]);
 export function operationalUsers(d: Data, period: Period) {
   const ids = new Set(d.companies.filter(c => c.status === "ativa" || c.status === "espera").map(c => c.ownerId));
   for (const a of d.activities) {
-    if (a.status !== "cancelada" && (inPeriod(a.dueAt, period) || inPeriod(a.completedAt, period))) ids.add(a.ownerId);
+    if (a.status !== "cancelada" && !ids.has(a.ownerId) && (inPeriod(a.dueAt, period) || inPeriod(a.completedAt, period))) ids.add(a.ownerId);
   }
   for (const deal of d.deals) if (deal.status === "ganha" && inPeriod(deal.closedAt, period)) ids.add(deal.ownerId);
   return d.users.filter(u => u.role === "vendedor" || u.role === "representante" || ids.has(u.id));
@@ -370,7 +392,7 @@ export function executionRate(d: Data, ownerId: string | undefined, now = new Da
 }
 
 export function completedIn(d: Data, period: Period, now: Date, ownerId?: string) {
-  return d.activities.filter(a => a.status === "concluida" && !!a.completedAt && new Date(a.completedAt) <= now && inPeriod(a.completedAt, period) && (!ownerId || a.ownerId === ownerId));
+  return d.activities.filter(a => a.status === "concluida" && !!a.completedAt && (!ownerId || a.ownerId === ownerId) && new Date(a.completedAt) <= now && inPeriod(a.completedAt, period));
 }
 
 export function computeMetrics(d: Data, opts: { ownerId?: string; now?: Date } = {}) {
@@ -433,12 +455,9 @@ export function computeMetrics(d: Data, opts: { ownerId?: string; now?: Date } =
 
 export function stageDistribution(d: Data, funnel: "aquisicao" | "recorrencia", opts: { ownerId?: string } = {}) {
   const stages = FUNNELS[funnel].stages.filter((s) => !s.terminal);
+  const ids = new Set(d.companies.filter((c) => (c.status === "ativa" || c.status === "espera") && (!opts.ownerId || c.ownerId === opts.ownerId)).map((c) => c.id));
   return stages.map((st) => {
-    const deals = d.deals.filter((x) => {
-      if (x.status !== "aberta" || x.funnel !== funnel || x.stageId !== st.id) return false;
-      const c = d.companies.find((cc) => cc.id === x.companyId);
-      return c && (c.status === "ativa" || c.status === "espera") && (!opts.ownerId || c.ownerId === opts.ownerId);
-    });
+    const deals = d.deals.filter((x) => x.status === "aberta" && x.funnel === funnel && x.stageId === st.id && ids.has(x.companyId));
     return { stage: st, count: deals.length, valor: deals.reduce((a, x) => a + (x.valor ?? 0), 0), companyIds: deals.map((x) => x.companyId) };
   });
 }
@@ -466,10 +485,13 @@ export function avgTimeByStage(d: Data, funnel: "aquisicao" | "recorrencia") {
 
 export function sellerStats(d: Data, now = new Date()) {
   const period = presetPeriod("30", now);
+  // O alerta conta para o dono da conta (na tarefa atrasada, alert.ownerId é o dono da tarefa).
+  const accountOwner = new Map(d.companies.map((c) => [c.id, c.ownerId]));
+  const alerts = alertsOf(d, { now });
   return operationalUsers(d, period)
     .map((u) => {
       const companies = d.companies.filter((c) => c.ownerId === u.id && (c.status === "ativa" || c.status === "espera"));
-      const al = alertsOf(d, { ownerId: u.id, now });
+      const al = alerts.filter((a) => accountOwner.get(a.companyId) === u.id);
       const exec = executionRate(d, u.id, now);
       const done = completedIn(d, period, now, u.id).length;
       const advances = d.deals

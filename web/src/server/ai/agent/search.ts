@@ -65,6 +65,10 @@ export function stageName(deal: Deal) {
   return FUNNELS[deal.funnel]?.stages.find((stage) => stage.id === deal.stageId)?.nome ?? deal.stageId;
 }
 
+export function pendingTasks(base: { activities: Activity[] }, companyId: string) {
+  return base.activities.filter((item) => item.companyId === companyId && item.status === "pendente").sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+}
+
 /** Resumo de uma empresa para o modelo: o suficiente para identificar e decidir o próximo passo. */
 export function companyBrief(
   company: Company,
@@ -72,9 +76,7 @@ export function companyBrief(
   ownerName: (id: string) => string,
 ) {
   const deal = base.deals.find((item) => item.companyId === company.id && item.status === "aberta");
-  const pending = base.activities
-    .filter((activity) => activity.companyId === company.id && activity.status === "pendente")
-    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+  const pending = pendingTasks(base, company.id);
   return {
     id: company.id,
     codigo: company.codigo,

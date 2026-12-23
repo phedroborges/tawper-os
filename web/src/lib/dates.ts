@@ -69,18 +69,24 @@ export function weekdayName(iso: string) {
   return WEEKDAYS[asDate(iso).getDay()];
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Montado à mão: toLocaleDateString cria um formatador por chamada, e as listas chamam milhares de vezes. */
+function fmtLocal(d: Date, build: (d: Date) => string) {
+  return Number.isNaN(+d) ? "Invalid Date" : build(d);
+}
+const dayMonth = (d: Date) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+
 export function fmtDate(iso?: string) {
-  if (!iso) return "—";
-  return asDate(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return iso ? fmtLocal(asDate(iso), (d) => `${dayMonth(d)}/${d.getFullYear()}`) : "—";
 }
 
 export function fmtDateShort(iso?: string) {
-  if (!iso) return "—";
-  return asDate(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  return iso ? fmtLocal(asDate(iso), dayMonth) : "—";
 }
 
 export function fmtTime(iso: string) {
-  return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return fmtLocal(new Date(iso), (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`);
 }
 
 export function fmtDateTime(iso: string) {
@@ -113,8 +119,7 @@ export function fmtAgo(iso: string, now = new Date()) {
 
 export function toInputDate(iso: string) {
   const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function fromInputDate(v: string, hour = 9) {
@@ -163,9 +168,16 @@ function validDay(day: string) {
   return Number.isFinite(+d) && d.toISOString().slice(0, 10) === day;
 }
 
+/** Último período conferido: os filtros testam a lista inteira contra o mesmo período. */
+let checked = { ...NO_PERIOD, error: "" };
+
 export function periodError({ from, to }: Period) {
-  if (!validDay(from) || !validDay(to)) return "Confira as datas informadas.";
-  return from && to && from > to ? "A data inicial deve ser anterior ou igual à final." : "";
+  if (checked.from !== from || checked.to !== to) {
+    const error = !validDay(from) || !validDay(to) ? "Confira as datas informadas."
+      : from && to && from > to ? "A data inicial deve ser anterior ou igual à final." : "";
+    checked = { from, to, error };
+  }
+  return checked.error;
 }
 
 export function inPeriod(iso: string | undefined, p: Period): boolean {

@@ -153,6 +153,20 @@ export const EMPTY_CONFIG: AppConfig = {
   proposalStandard: null,
 };
 
+/** Padrão da proposta com cópias próprias das listas; lista vazia volta para as opções originais. */
+export function proposalStandardOf(raw?: ProposalStandardConfig | null): ProposalStandardConfig {
+  const base = DEFAULT_PROPOSAL_STANDARD;
+  const list = <T,>(own: T[] | undefined, fallback: T[]) => [...(own?.length ? own : fallback)];
+  return {
+    ...base,
+    ...raw,
+    validadesDias: list(raw?.validadesDias, base.validadesDias),
+    condicoesPagamento: list(raw?.condicoesPagamento, base.condicoesPagamento),
+    opcoesFrete: list(raw?.opcoesFrete, base.opcoesFrete),
+    opcoesEntrega: list(raw?.opcoesEntrega, base.opcoesEntrega),
+  };
+}
+
 export const stageRuleKey = (funnel: FunnelId, stageId: string) => `${funnel}:${stageId}`;
 
 /** Regra padrão: resultado livre, próximo passo obrigatório (toda conta ativa tem um próximo passo). */

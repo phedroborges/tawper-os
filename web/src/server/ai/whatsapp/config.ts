@@ -1,5 +1,6 @@
 import { canonicalWhatsApp, storedWhatsApp } from "@/lib/br-ids";
 import { loadTeam, supabaseOn } from "@/server/auth/team";
+import { isUuid } from "@/server/uuid";
 
 export type WhatsAppAgentRole = "admin" | "gestor" | "vendedor";
 
@@ -12,8 +13,6 @@ export type WhatsAppAgentIdentity = {
 };
 
 type RawIdentity = { phone?: unknown; name?: unknown; role?: unknown; profileId?: unknown };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function roleOf(value: unknown): WhatsAppAgentRole | null {
   if (value === "admin" || value === "gestor" || value === "vendedor") return value;
@@ -38,7 +37,7 @@ export function parseWhatsAppAgentUsers(raw: string | undefined): WhatsAppAgentI
     const role = roleOf(item?.role);
     if (!phone || !name || !role) throw new Error("Cada usuário do agente precisa de phone, name e role válidos.");
     const profileId = typeof item?.profileId === "string" ? item.profileId.trim() : "";
-    if (profileId && !UUID.test(profileId)) throw new Error("profileId do agente precisa ser o UUID do perfil no Tawper.");
+    if (profileId && !isUuid(profileId)) throw new Error("profileId do agente precisa ser o UUID do perfil no Tawper.");
     identities.set(canonicalWhatsApp(phone), { phone: canonicalWhatsApp(phone), name, role, ...(profileId ? { profileId } : {}) });
   }
   return [...identities.values()];

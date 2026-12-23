@@ -564,25 +564,13 @@ export async function markLiveReceipts(ids: string[], status: Exclude<MessageRec
   if (!client) return 0;
   await ensure();
   const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
-  if (unique.length) {
-    const rows = await client<{ id: string; receipt: string }[]>`
-      select id, receipt from public.whatsapp_live_messages
-      where direction = 'out' and hidden_at is null
-        and (external_id in ${client(unique)} or id in ${client(unique)})
-    `;
-    const targets = rows.filter((row) => canUpgradeReceipt(row.receipt, status)).map((row) => row.id);
-    if (targets.length) {
-      await client`
-        update public.whatsapp_live_messages set receipt = ${status}
-        where id in ${client(targets)}
-      `;
-    }
-    return targets.length;
-  }
-  if (!peer) return 0;
+  if (!unique.length && !peer) return 0;
+  const match = unique.length
+    ? client`(external_id in ${client(unique)} or id in ${client(unique)})`
+    : client`peer in ${client(peerVariants(peer))}`;
   const rows = await client<{ id: string; receipt: string }[]>`
     select id, receipt from public.whatsapp_live_messages
-    where direction = 'out' and hidden_at is null and peer in ${client(peerVariants(peer))}
+    where direction = 'out' and hidden_at is null and ${match}
   `;
   const targets = rows.filter((row) => canUpgradeReceipt(row.receipt, status)).map((row) => row.id);
   if (!targets.length) return 0;

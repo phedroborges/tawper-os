@@ -19,9 +19,9 @@ import {
   Trash2,
   Users,
   Zap,
+  type LucideIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ConversasReady } from "@/components/chat/ConversasLoading";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RegistrosPanel } from "@/components/chat/RegistrosPanel";
 import { UserAvatar } from "@/components/crm/crm";
 import { Modal } from "@/components/ui/overlay";
@@ -139,6 +139,67 @@ function initialsOf(name: string) {
   return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
 }
 
+const EMPTY_RULE = { rule: "", beforeQuestion: "", beforeError: "", afterResolution: "" };
+
+/** Avatar da pessoa da equipe; sem perfil no sistema, só as iniciais. */
+function SellerAvatar({ userId, name, size }: { userId?: string; name: string; size: number }) {
+  return userId ? <UserAvatar userId={userId} size={size} /> : <Avatar name={name} initials={initialsOf(name)} size={size} />;
+}
+
+function SessionAlert({ tone, icon: Icon, title, children }: { tone: string; icon: LucideIcon; title: string; children: ReactNode }) {
+  return (
+    <div className={cn("flex items-start gap-2 rounded-[6px] px-3 py-2 text-[12.5px]", tone)}>
+      <Icon size={15} className="mt-0.5 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <span className="font-semibold">{title} </span>
+        <span>{children}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Cartão do pulso: número, complemento e rodapé; o toque filtra a lista. */
+function PulseCard({
+  active,
+  onClick,
+  label,
+  icon,
+  value,
+  valueClass = "text-ink",
+  aside,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  icon: ReactNode;
+  value: ReactNode;
+  valueClass?: string;
+  aside: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "rounded-[8px] border bg-white p-3.5 text-left transition hover:border-navy/40",
+        active ? "border-navy ring-1 ring-navy/20" : "border-line",
+      )}
+    >
+      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted">
+        <span>{label}</span>
+        {icon}
+      </div>
+      <div className="mt-1 flex items-baseline gap-2">
+        <span className={cn("text-[24px] font-bold leading-none tabular-nums", valueClass)}>{value}</span>
+        <span className="text-[12px] text-muted">{aside}</span>
+      </div>
+      <div className="mt-1 text-[11.5px] text-muted">{children}</div>
+    </button>
+  );
+}
+
 export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equipe" | "registros" }) {
   const me = useCurrentUser();
   const users = useStore((s) => s.users);
@@ -178,10 +239,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
   // Rule form state
   const [editingRule, setEditingRule] = useState<LearnedRule | null>(null);
   const [showNewRuleForm, setShowNewRuleForm] = useState(false);
-  const [ruleText, setRuleText] = useState("");
-  const [ruleBeforeQuestion, setRuleBeforeQuestion] = useState("");
-  const [ruleBeforeError, setRuleBeforeError] = useState("");
-  const [ruleAfterResolution, setRuleAfterResolution] = useState("");
+  const [ruleForm, setRuleForm] = useState(EMPTY_RULE);
 
   // Authorize caller state
   const [authorizingPeer, setAuthorizingPeer] = useState<string | null>(null);
@@ -334,34 +392,24 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
   };
 
   const handleSaveRule = async () => {
-    if (!ruleText.trim()) {
+    if (!ruleForm.rule.trim()) {
       toast("Escreva a instrução que deve entrar no prompt.", { tone: "warn" });
       return;
     }
     const payload: Partial<LearnedRule> = editingRule
-      ? {
-          id: editingRule.id,
-          rule: ruleText,
-          beforeQuestion: ruleBeforeQuestion,
-          beforeError: ruleBeforeError,
-          afterResolution: ruleAfterResolution,
-          active: editingRule.active,
-        }
+      ? { id: editingRule.id, ...ruleForm, active: editingRule.active }
       : {
-          rule: ruleText,
-          beforeQuestion: ruleBeforeQuestion || "Diretriz cadastrada pelo gestor",
-          beforeError: ruleBeforeError || "Prevenção de falha operacional",
-          afterResolution: ruleAfterResolution || "Regra injetada no System Prompt da IA",
+          rule: ruleForm.rule,
+          beforeQuestion: ruleForm.beforeQuestion || "Diretriz cadastrada pelo gestor",
+          beforeError: ruleForm.beforeError || "Prevenção de falha operacional",
+          afterResolution: ruleForm.afterResolution || "Regra injetada no System Prompt da IA",
           active: true,
         };
 
     if (!(await post({ action: "save_rule", rule: payload }, "A regra não foi salva."))) return;
     setEditingRule(null);
     setShowNewRuleForm(false);
-    setRuleText("");
-    setRuleBeforeQuestion("");
-    setRuleBeforeError("");
-    setRuleAfterResolution("");
+    setRuleForm(EMPTY_RULE);
     toast(payload.active ? "Regra salva e ativa no prompt do WhatsApp." : "Regra salva. Ela continua inativa.");
   };
 
@@ -388,10 +436,17 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
     toast(`Número ${formatPhone(caller.peer)} vinculado à Lista de Acesso.`);
   };
 
+  /** Cartão que filtra os atendimentos; tocar de novo volta para todos. */
+  const filterCard = (id: FilterTab) => ({
+    active: filter === id && mainTab === "equipe",
+    onClick: () => {
+      setMainTab("equipe");
+      setFilter((f) => (f === id ? "todos" : id));
+    },
+  });
+
   return (
     <div>
-      <ConversasReady />
-
       <PageHeader
         kicker="Gestão e auditoria do agente no WhatsApp · gpt-5.6-luna"
         title="Atendimento IA"
@@ -421,140 +476,44 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
 
       {/* Pulso de Inteligência (mesmo padrão visual de Registros e Gestão) */}
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => {
-            setMainTab("equipe");
-            setFilter((f) => (f === "alinhado" ? "todos" : "alinhado"));
-          }}
-          className={cn(
-            "rounded-[8px] border bg-white p-3.5 text-left transition hover:border-navy/40",
-            filter === "alinhado" && mainTab === "equipe"
-              ? "border-navy ring-1 ring-navy/20"
-              : "border-line",
-          )}
+        <PulseCard
+          {...filterCard("alinhado")}
+          label="Fechamento vs. Aberto"
+          icon={<CheckCircle2 size={14} className="text-ok" />}
+          value={summary.closedWithRecordCount}
+          aside={<>fechadas · <b className="text-warn">{summary.openConversationsCount} em aberto</b></>}
         >
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted">
-            <span>Fechamento vs. Aberto</span>
-            <CheckCircle2 size={14} className="text-ok" />
-          </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-[24px] font-bold leading-none tabular-nums text-ink">
-              {summary.closedWithRecordCount}
-            </span>
-            <span className="text-[12px] text-muted">
-              fechadas ·{" "}
-              <b className="text-warn">{summary.openConversationsCount} em aberto</b>
-            </span>
-          </div>
-          <div className="mt-1 text-[11.5px] text-muted">
-            {summary.totalWrites} ações gravadas no CRM ({summary.totalMessages} mensagens)
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setMainTab("equipe");
-            setFilter((f) =>
-              f === "aguardando_vendedor" ? "todos" : "aguardando_vendedor",
-            );
-          }}
-          className={cn(
-            "rounded-[8px] border bg-white p-3.5 text-left transition hover:border-navy/40",
-            filter === "aguardando_vendedor" && mainTab === "equipe"
-              ? "border-navy ring-1 ring-navy/20"
-              : "border-line",
-          )}
+          {summary.totalWrites} ações gravadas no CRM ({summary.totalMessages} mensagens)
+        </PulseCard>
+        <PulseCard
+          {...filterCard("aguardando_vendedor")}
+          label="Pendências: IA vs. Equipe"
+          icon={<AlertTriangle size={14} className={summary.iaPendingCount > 0 ? "text-brand" : summary.teamPendingCount > 0 ? "text-warn" : "text-muted"} />}
+          value={`${summary.iaPendingCount} IA`}
+          valueClass={summary.iaPendingCount > 0 ? "text-brand" : undefined}
+          aside={<>· <b className="text-warn">{summary.teamPendingCount} vendedor</b></>}
         >
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted">
-            <span>Pendências: IA vs. Equipe</span>
-            <AlertTriangle
-              size={14}
-              className={
-                summary.iaPendingCount > 0
-                  ? "text-brand"
-                  : summary.teamPendingCount > 0
-                    ? "text-warn"
-                    : "text-muted"
-              }
-            />
-          </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span
-              className={cn(
-                "text-[24px] font-bold leading-none tabular-nums",
-                summary.iaPendingCount > 0 ? "text-brand" : "text-ink",
-              )}
-            >
-              {summary.iaPendingCount} IA
-            </span>
-            <span className="text-[12px] text-muted">
-              · <b className="text-warn">{summary.teamPendingCount} vendedor</b>
-            </span>
-          </div>
-          <div className="mt-1 text-[11.5px] text-muted">
-            {summary.teamPendingCount > 0
-              ? "Vendedor ainda não respondeu pergunta da IA"
-              : "Nenhuma pergunta aguardando retorno"}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setMainTab("equipe");
-            setFilter((f) => (f === "auto_corrigido" ? "todos" : "auto_corrigido"));
-          }}
-          className={cn(
-            "rounded-[8px] border bg-white p-3.5 text-left transition hover:border-navy/40",
-            filter === "auto_corrigido" && mainTab === "equipe"
-              ? "border-navy ring-1 ring-navy/20"
-              : "border-line",
-          )}
+          {summary.teamPendingCount > 0 ? "Vendedor ainda não respondeu pergunta da IA" : "Nenhuma pergunta aguardando retorno"}
+        </PulseCard>
+        <PulseCard
+          {...filterCard("auto_corrigido")}
+          label="IA Avaliadora (2ª Camada)"
+          icon={<Sparkles size={14} className="text-ai" />}
+          value={summary.autoHealedCount}
+          aside={<>auto-corrigidos · <b className={summary.iaErrorsCount > 0 ? "text-brand" : "text-ok"}>{summary.iaErrorsCount} erro(s) IA</b></>}
         >
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted">
-            <span>IA Avaliadora (2ª Camada)</span>
-            <Sparkles size={14} className="text-ai" />
-          </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-[24px] font-bold leading-none tabular-nums text-ink">
-              {summary.autoHealedCount}
-            </span>
-            <span className="text-[12px] text-muted">
-              auto-corrigidos ·{" "}
-              <b className={summary.iaErrorsCount > 0 ? "text-brand" : "text-ok"}>
-                {summary.iaErrorsCount} erro(s) IA
-              </b>
-            </span>
-          </div>
-          <div className="mt-1 text-[11.5px] text-muted">
-            Tempo médio {formatLatency(summary.avgLatencyMs)} · Fluidez {formatPct(summary.fluencyScorePct)}
-          </div>
-        </button>
-
-        <button
-          type="button"
+          Tempo médio {formatLatency(summary.avgLatencyMs)} · Fluidez {formatPct(summary.fluencyScorePct)}
+        </PulseCard>
+        <PulseCard
+          active={mainTab === "treinamento"}
           onClick={() => setMainTab("treinamento")}
-          className={cn(
-            "rounded-[8px] border bg-white p-3.5 text-left transition hover:border-navy/40",
-            mainTab === "treinamento" ? "border-navy ring-1 ring-navy/20" : "border-line",
-          )}
+          label="Qualidade & Prompt"
+          icon={<Zap size={14} className="text-ok" />}
+          value={formatPct(summary.teamOrderQualityPct)}
+          aside="clareza dos pedidos"
         >
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted">
-            <span>Qualidade & Prompt</span>
-            <Zap size={14} className="text-ok" />
-          </div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-[24px] font-bold leading-none tabular-nums text-ink">
-              {formatPct(summary.teamOrderQualityPct)}
-            </span>
-            <span className="text-[12px] text-muted">clareza dos pedidos</span>
-          </div>
-          <div className="mt-1 text-[11.5px] text-muted">
-            {activeRulesCount} regras aprendidas ativas · {allowlist.length} na lista de acesso
-          </div>
-        </button>
+          {activeRulesCount} regras aprendidas ativas · {allowlist.length} na lista de acesso
+        </PulseCard>
       </div>
 
       {/* Barra de Navegação (Segmented padrão do sistema) + Busca */}
@@ -709,15 +668,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                   {/* Linha 1: Vendedor + Telefone + Modelo + Status */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      {sellerUser ? (
-                        <UserAvatar userId={sellerUser.id} size={38} />
-                      ) : (
-                        <Avatar
-                          name={session.sellerName}
-                          initials={initialsOf(session.sellerName)}
-                          size={38}
-                        />
-                      )}
+                      <SellerAvatar userId={sellerUser?.id} name={session.sellerName} size={38} />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-[15px] font-semibold text-ink">
@@ -745,44 +696,26 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
 
                   {/* Alerta enxuto (só aparece quando teve problema, pendência do vendedor ou auto-correção) */}
                   {alertType === "erro_ia" && (
-                    <div className="flex items-start gap-2 rounded-[6px] bg-brand-soft px-3 py-2 text-[12.5px] text-brand">
-                      <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <span className="font-semibold">Alerta no atendimento: </span>
-                        <span>
-                          {session.evaluatorSummary?.iaErrorDetail ||
-                            session.interventionReasons[0] ||
-                            "Abra a conversa para ver o que aconteceu."}
-                        </span>
-                      </div>
-                    </div>
+                    <SessionAlert tone="bg-brand-soft text-brand" icon={AlertTriangle} title="Alerta no atendimento:">
+                      {session.evaluatorSummary?.iaErrorDetail ||
+                        session.interventionReasons[0] ||
+                        "Abra a conversa para ver o que aconteceu."}
+                    </SessionAlert>
                   )}
 
                   {alertType === "aguardando_vendedor" && (
-                    <div className="flex items-start gap-2 rounded-[6px] bg-warn-soft px-3 py-2 text-[12.5px] text-warn">
-                      <Clock size={15} className="mt-0.5 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <span className="font-semibold">Aguardando {session.sellerShort}: </span>
-                        <span>
-                          {session.evaluatorSummary?.teamIssueDetail ||
-                            session.interventionReasons[0] ||
-                            "A última mensagem da IA ainda não teve resposta."}
-                        </span>
-                      </div>
-                    </div>
+                    <SessionAlert tone="bg-warn-soft text-warn" icon={Clock} title={`Aguardando ${session.sellerShort}:`}>
+                      {session.evaluatorSummary?.teamIssueDetail ||
+                        session.interventionReasons[0] ||
+                        "A última mensagem da IA ainda não teve resposta."}
+                    </SessionAlert>
                   )}
 
                   {alertType === "auto_corrigido" && (
-                    <div className="flex items-start gap-2 rounded-[6px] bg-ai-soft px-3 py-2 text-[12.5px] text-ai">
-                      <Sparkles size={15} className="mt-0.5 shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <span className="font-semibold">IA Avaliadora atuou: </span>
-                        <span>
-                          {session.evaluatorSummary?.autoHealSummary ||
-                            "Um registro desta conversa foi corrigido no CRM."}
-                        </span>
-                      </div>
-                    </div>
+                    <SessionAlert tone="bg-ai-soft text-ai" icon={Sparkles} title="IA Avaliadora atuou:">
+                      {session.evaluatorSummary?.autoHealSummary ||
+                        "Um registro desta conversa foi corrigido no CRM."}
+                    </SessionAlert>
                   )}
 
                   {/* O que está sendo tratado neste atendimento (fonte clara e legível) */}
@@ -931,15 +864,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                     className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-soft/40"
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      {matchedUser ? (
-                        <UserAvatar userId={matchedUser.id} size={32} />
-                      ) : (
-                        <Avatar
-                          name={member.name}
-                          initials={initialsOf(member.name)}
-                          size={32}
-                        />
-                      )}
+                      <SellerAvatar userId={matchedUser?.id} name={member.name} size={32} />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="truncate text-[13.5px] font-semibold text-ink">
@@ -1079,10 +1004,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                   size="sm"
                   onClick={() => {
                     setEditingRule(null);
-                    setRuleText("");
-                    setRuleBeforeQuestion("");
-                    setRuleBeforeError("");
-                    setRuleAfterResolution("");
+                    setRuleForm(EMPTY_RULE);
                     setShowNewRuleForm(true);
                   }}
                 >
@@ -1102,8 +1024,8 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                       Gatilho / Exemplo de pedido do vendedor
                     </span>
                     <Input
-                      value={ruleBeforeQuestion}
-                      onChange={(e) => setRuleBeforeQuestion(e.target.value)}
+                      value={ruleForm.beforeQuestion}
+                      onChange={(e) => setRuleForm({ ...ruleForm, beforeQuestion: e.target.value })}
                       placeholder="Ex.: Vendedor relata visita e já diz o dia do retorno"
                     />
                   </div>
@@ -1112,8 +1034,8 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                       Falha que esta regra evita
                     </span>
                     <Input
-                      value={ruleBeforeError}
-                      onChange={(e) => setRuleBeforeError(e.target.value)}
+                      value={ruleForm.beforeError}
+                      onChange={(e) => setRuleForm({ ...ruleForm, beforeError: e.target.value })}
                       placeholder="Ex.: Esquecer de criar a tarefa correspondente"
                     />
                   </div>
@@ -1123,8 +1045,8 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                     Instrução injetada no prompt da IA
                   </span>
                   <Textarea
-                    value={ruleText}
-                    onChange={(e) => setRuleText(e.target.value)}
+                    value={ruleForm.rule}
+                    onChange={(e) => setRuleForm({ ...ruleForm, rule: e.target.value })}
                     placeholder="Escreva de forma direta como a IA deve agir..."
                   />
                 </div>
@@ -1196,10 +1118,12 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                         size="xs"
                         onClick={() => {
                           setEditingRule(rule);
-                          setRuleText(rule.rule);
-                          setRuleBeforeQuestion(rule.beforeQuestion ?? "");
-                          setRuleBeforeError(rule.beforeError ?? "");
-                          setRuleAfterResolution(rule.afterResolution ?? "");
+                          setRuleForm({
+                            rule: rule.rule,
+                            beforeQuestion: rule.beforeQuestion ?? "",
+                            beforeError: rule.beforeError ?? "",
+                            afterResolution: rule.afterResolution ?? "",
+                          });
                           setShowNewRuleForm(false);
                         }}
                       >
@@ -1236,15 +1160,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                   <div key={`qual-${s.id}`} className="bg-white p-4 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5">
-                        {sellerUser ? (
-                          <UserAvatar userId={sellerUser.id} size={32} />
-                        ) : (
-                          <Avatar
-                            name={s.sellerName}
-                            initials={initialsOf(s.sellerName)}
-                            size={32}
-                          />
-                        )}
+                        <SellerAvatar userId={sellerUser?.id} name={s.sellerName} size={32} />
                         <div>
                           <div className="text-[14px] font-semibold text-ink">
                             {s.sellerName}

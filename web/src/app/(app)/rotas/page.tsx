@@ -96,7 +96,8 @@ export default function RotasPage() {
   );
 
   const candidates = useMemo(() => {
-    const al = alertsOf(data, { now });
+    const alertTypes = new Map<string, Set<string>>();
+    for (const a of alertsOf(data, { now })) alertTypes.set(a.companyId, (alertTypes.get(a.companyId) ?? new Set()).add(a.tipo));
     const n = q.trim() ? normalize(q.trim()) : "";
     return mine
       .filter((c) => {
@@ -110,20 +111,20 @@ export default function RotasPage() {
       .map((c) => {
         const deal = openDealOf(data, c.id);
         const last = lastInteractionAt(data, c.id);
-        const myAlerts = al.filter((a) => a.companyId === c.id);
+        const myAlerts = alertTypes.get(c.id);
         let score = 0;
         const motivos: string[] = [];
         const semContato = last ? -dayDiff(last, now) : 999;
-        if (myAlerts.some((a) => a.tipo === "atraso")) { score += 3; motivos.push("atividade atrasada"); }
+        if (myAlerts?.has("atraso")) { score += 3; motivos.push("atividade atrasada"); }
         if (c.urgencia === "Alta") { score += 3; motivos.push("urgência alta"); }
         const classe = classeOf(c.potencialMensal, carteiraCfg);
         if (classe === "A") { score += 3; motivos.push("classe A"); }
         else if (classe === "B") { score += 1; motivos.push("classe B"); }
         else if (!classe && c.potencial === "Alto") { score += 2; motivos.push("potencial alto"); }
-        if (myAlerts.some((a) => a.tipo === "foco")) { score += 4; motivos.unshift("conta foco sem contato"); }
+        if (myAlerts?.has("foco")) { score += 4; motivos.unshift("conta foco sem contato"); }
         else if (c.foco) { score += 1; motivos.push("conta foco"); }
         if (deal && ["homologacao", "posvenda", "relacionamento", "negociacao"].includes(deal.stageId)) { score += 2; motivos.push(`etapa pede visita (${stageOf(deal).nome})`); }
-        if (myAlerts.some((a) => a.tipo === "estagnacao")) { score += 1; motivos.push("parada na etapa"); }
+        if (myAlerts?.has("estagnacao")) { score += 1; motivos.push("parada na etapa"); }
         // Quanto mais tempo sem contato, mais sobe: 1 ponto a cada 15 dias, até 4.
         if (semContato > 20) { score += Math.min(4, Math.floor(semContato / 15)); motivos.push(semContato >= 999 ? "nunca teve contato" : `${semContato} dias sem contato`); }
         return { c, deal, score, motivos, semContato };

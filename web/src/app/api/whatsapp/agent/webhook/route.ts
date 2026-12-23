@@ -1,4 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { agentToolsEnabled } from "@/server/ai/agent";
 import { aiConfigured } from "@/server/ai/openai";
@@ -10,6 +9,7 @@ import {
 } from "@/server/ai/whatsapp/config";
 import { ingestWhatsAppAgentPayload } from "@/server/ai/whatsapp/ingest";
 import { processWhatsAppAgentQueue } from "@/server/ai/whatsapp/runtime";
+import { secureEqual } from "@/server/secure-equal";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,12 +19,6 @@ function suppliedToken(request: Request) {
   const url = new URL(request.url);
   return request.headers.get("x-webhook-token") || url.searchParams.get("token") || "";
 }
-function secureEqual(left: string, right: string) {
-  const a = Buffer.from(left);
-  const b = Buffer.from(right);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
 function authorized(request: Request) {
   const expected = whatsappAgentWebhookToken();
   return Boolean(expected) && secureEqual(suppliedToken(request), expected);

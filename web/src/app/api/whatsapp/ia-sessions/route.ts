@@ -161,10 +161,13 @@ function messageFromDb(row: DbMessageRow): MessageRow {
 
 const RUN_STATUS: Record<string, RunRow["status"]> = { completed: "completed", failed: "failed", cancelled: "blocked", waiting_approval: "blocked" };
 
+function stringList(value: unknown) {
+  return Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : [];
+}
+
 function runFromDb(row: DbRunRow): RunRow & { marcasDb: string[]; gravouDb: string[]; audioDb: boolean } {
   const input = row.input_summary ?? {};
   const output = row.output_summary ?? {};
-  const list = (value: unknown) => (Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : []);
   const tokens = (row.input_tokens ?? 0) + (row.output_tokens ?? 0);
   return {
     id: row.id,
@@ -182,8 +185,8 @@ function runFromDb(row: DbRunRow): RunRow & { marcasDb: string[]; gravouDb: stri
     error_message: row.error_message,
     created_at: row.created_at,
     finished_at: row.finished_at,
-    marcasDb: list(output.marcas),
-    gravouDb: list(output.gravou),
+    marcasDb: stringList(output.marcas),
+    gravouDb: stringList(output.gravou),
     audioDb: input.audio === true,
   };
 }
@@ -444,6 +447,31 @@ function buildTopicsAndExamples(
   };
 }
 
+/** Indicadores, exemplos e trechos finais do bloco de um vendedor. `runs` vem da mais nova para a mais antiga. */
+function summarizeAttendance(runs: IaRunAudit[], messages: IaMessageItem[], companyNameById: Map<string, string>) {
+  const latestRun = runs.at(0);
+  const received = messages.filter((m) => m.direction === "in");
+  const sent = messages.filter((m) => m.direction === "out");
+  const classification = classifySessionIntervention({ runs, messages });
+  return {
+    modelLabel: normalizeModelLabel(latestRun?.model),
+    intervention: classification.level,
+    interventionReasons: classification.reasons,
+    ...classification,
+    messagesTotal: messages.length,
+    messagesFromSeller: received.length,
+    messagesFromIa: sent.length,
+    audioCount: messages.filter((m) => m.audio).length,
+    lastQuestion: latestRun?.pergunta ?? received.at(-1)?.body ?? "",
+    lastReply: latestRun?.resposta ?? sent.at(-1)?.body ?? "",
+    lastGravou: latestRun?.gravou ?? [],
+    ...buildTopicsAndExamples(runs, companyNameById),
+    evaluatorSummary: latestRun && (latestRun.evaluator ?? analyzeRunWithEvaluator(latestRun)),
+    runs: runs.slice(0, 15),
+    messages: messages.slice(-40),
+  };
+}
+
 export async function GET(request: Request) {
   // Antes de tudo, inclusive da resposta guardada: o middleware só confere se o cookie existe.
   try {
@@ -562,12 +590,8 @@ export async function GET(request: Request) {
       for (const row of ((stepsRes.data ?? []) as DbStepRow[]).map(stepFromDb)) {
         if (row.tool_name === "anotacao_interna") {
           const req = row.request_summary ?? {};
-          const gravou = Array.isArray(req.gravou)
-            ? req.gravou.filter((x): x is string => typeof x === "string")
-            : [];
-          const marcas = Array.isArray(req.marcas)
-            ? req.marcas.filter((x): x is string => typeof x === "string")
-            : [];
+          const gravou = stringList(req.gravou);
+          const marcas = stringList(req.marcas);
           if (gravou.length > 0) writesByRun.set(row.run_id, gravou);
           if (marcas.length > 0) marksByRun.set(row.run_id, marcas);
           continue;
@@ -609,9 +633,7 @@ export async function GET(request: Request) {
     for (const m of ((messagesRes.data ?? []) as DbMessageRow[]).map(messageFromDb)) {
       const list = messagesBySession.get(m.session_id) ?? [];
       const payload = m.raw_payload ?? {};
-      const gravou = Array.isArray(payload.gravou)
-        ? payload.gravou.filter((x): x is string => typeof x === "string")
-        : undefined;
+      const gravou = Array.isArray(payload.gravou) ? stringList(payload.gravou) : undefined;
       list.push({
         id: m.id,
         at: m.created_at,
@@ -700,21 +722,7 @@ export async function GET(request: Request) {
       const sessionMessages =
         rawMsgs.length > 0 ? rawMsgs : synthesizeMessagesFromRuns(sessionRuns);
 
-      const messagesFromSeller = sessionMessages.filter((m) => m.direction === "in").length;
-      const messagesFromIa = sessionMessages.filter((m) => m.direction === "out").length;
-      const audioCount = sessionMessages.filter((m) => m.audio).length;
-      const classification = classifySessionIntervention({
-        runs: sessionRuns,
-        messages: sessionMessages,
-      });
-
-      const { topicsSummary, companiesMentioned, goodOrderExamples, badOrderExamples } =
-        buildTopicsAndExamples(sessionRuns, companyNameById);
-
-      const latestRun = sessionRuns[0];
-      const latestEvaluator = latestRun
-        ? latestRun.evaluator ?? analyzeRunWithEvaluator(latestRun)
-        : undefined;
+      const summary = summarizeAttendance(sessionRuns, sessionMessages, companyNameById);
 
       blocks.push({
         id: s.id,
@@ -724,36 +732,13 @@ export async function GET(request: Request) {
         phone: s.sender_phone ?? profile?.phone_e164 ?? s.sender_key,
         status: s.status === "closed" ? "closed" : s.status === "expired" ? "expired" : "active",
         attendant:
-          classification.level === "intervencao"
+          summary.intervention === "intervencao"
             ? "IA WhatsApp · Requer Revisão"
-            : classification.autoHealedCount > 0
+            : summary.autoHealedCount > 0
               ? "IA WhatsApp + IA Avaliadora (Auto-Corrigido)"
               : "IA WhatsApp (Autônoma)",
-        modelLabel: normalizeModelLabel(latestRun?.model),
-        intervention: classification.level,
-        interventionReasons: classification.reasons,
-        ...classification,
-        messagesTotal: sessionMessages.length,
-        messagesFromSeller,
-        messagesFromIa,
-        audioCount,
         lastActivityAt: s.last_message_at,
-        lastQuestion:
-          latestRun?.pergunta ??
-          sessionMessages.filter((m) => m.direction === "in").at(-1)?.body ??
-          "",
-        lastReply:
-          latestRun?.resposta ??
-          sessionMessages.filter((m) => m.direction === "out").at(-1)?.body ??
-          "",
-        lastGravou: latestRun?.gravou ?? [],
-        topicsSummary,
-        companiesMentioned,
-        goodOrderExamples,
-        badOrderExamples,
-        evaluatorSummary: latestEvaluator,
-        runs: sessionRuns.slice(0, 15),
-        messages: sessionMessages.slice(-40),
+        ...summary,
       });
     }
 
@@ -764,17 +749,6 @@ export async function GET(request: Request) {
 
       const sortedRuns = [...profileRuns].sort((a, b) => b.at.localeCompare(a.at));
       const synthesizedMessages = synthesizeMessagesFromRuns(sortedRuns);
-      const classification = classifySessionIntervention({
-        runs: sortedRuns,
-        messages: synthesizedMessages,
-      });
-
-      const { topicsSummary, companiesMentioned, goodOrderExamples, badOrderExamples } =
-        buildTopicsAndExamples(sortedRuns, companyNameById);
-      const latestRun = sortedRuns[0];
-      const latestEvaluator = latestRun
-        ? latestRun.evaluator ?? analyzeRunWithEvaluator(latestRun)
-        : undefined;
 
       blocks.push({
         id: `profile-${profileId}`,
@@ -784,25 +758,8 @@ export async function GET(request: Request) {
         phone: profile.phone_e164 ?? "App / WhatsApp",
         status: "active",
         attendant: "IA WhatsApp (Autônoma)",
-        modelLabel: normalizeModelLabel(latestRun?.model),
-        intervention: classification.level,
-        interventionReasons: classification.reasons,
-        ...classification,
-        messagesTotal: synthesizedMessages.length,
-        messagesFromSeller: synthesizedMessages.filter((m) => m.direction === "in").length,
-        messagesFromIa: synthesizedMessages.filter((m) => m.direction === "out").length,
-        audioCount: synthesizedMessages.filter((m) => m.audio).length,
-        lastActivityAt: latestRun?.at ?? new Date().toISOString(),
-        lastQuestion: latestRun?.pergunta ?? "",
-        lastReply: latestRun?.resposta ?? "",
-        lastGravou: latestRun?.gravou ?? [],
-        topicsSummary,
-        companiesMentioned,
-        goodOrderExamples,
-        badOrderExamples,
-        evaluatorSummary: latestEvaluator,
-        runs: sortedRuns.slice(0, 15),
-        messages: synthesizedMessages.slice(-40),
+        lastActivityAt: sortedRuns[0].at,
+        ...summarizeAttendance(sortedRuns, synthesizedMessages, companyNameById),
       });
     }
 

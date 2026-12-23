@@ -26,7 +26,7 @@ export function salesOf(deals: Deal[], vendas: Venda[] = []): Sale[] {
  */
 export function goalStartOf(goals: Pick<Goals, "ano" | "inicioMes">, now: Date): number {
   if (goals.ano !== now.getFullYear()) return 12;
-  return goals.ano === now.getFullYear() ? Math.min(11, Math.max(0, goals.inicioMes ?? 0)) : 0;
+  return Math.min(11, Math.max(0, goals.inicioMes ?? 0));
 }
 
 /** Meta anual que vale para os meses contados (do mês de início até dezembro). */
@@ -103,12 +103,6 @@ export function goalSummary(goals: Goals, annual: number, sales: Sale[], period:
     attainment: baseTarget > 0 ? soldInPeriod / baseTarget : null,
     awardBasis: baseTarget, range: { from, to: range.to },
   };
-}
-
-/** Meta proporcional do período (anual dividida pelo número de períodos no ano). */
-export function basePeriodGoal(annual: number, period: GoalPeriod): number {
-  const size = MONTHS_IN[period];
-  return (annual * size) / 12;
 }
 
 /** Meta proporcional do período contando só os meses depois que a meta começa (0 antes do início). */
@@ -363,6 +357,7 @@ export function multidimensionalRanking(params: {
   const cfg: AwardWeightsConfig = { ...DEFAULT_AWARD_CONFIG, ...(goals.premiacao ?? {}) };
   const totalWeight = Math.max(1, cfg.pesoVendas + cfg.pesoAtividades + cfg.pesoRegistros + cfg.pesoQualidadeIA);
   const sellers = sellersOf(users, goals.participantes);
+  const { allocations } = allocateGoals(goals, sellers);
   const range = periodRange(period, now);
   const fromMs = range.from.getTime();
   const toMs = range.to.getTime();
@@ -380,7 +375,7 @@ export function multidimensionalRanking(params: {
 
   return sellers
     .map((user) => {
-      const annual = annualGoalOf(goals, sellers, user.id);
+      const annual = allocations.get(user.id) ?? 0;
       const { awardBasis: metaVenda, soldInPeriod: vendido } = goalSummary(goals, annual, sales, period, now, user.id);
       const vendasScore = metaVenda > 0 ? clamp100((vendido / metaVenda) * 100) : vendido > 0 ? 100 : 0;
 
@@ -454,29 +449,21 @@ export function sellerDailyActivityMatrix(params: {
   days?: number;
 }) {
   const { sellers, activities, interactions, now, days = 14 } = params;
-  const dayBuckets: { key: string; label: string; from: number; to: number }[] = [];
+  const dayBuckets: { key: string; label: string; from: Date; to: Date }[] = [];
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
     const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
     const key = d.toISOString().slice(0, 10);
     const label = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
-    dayBuckets.push({ key, label, from: d.getTime(), to: next.getTime() });
+    dayBuckets.push({ key, label, from: d, to: next });
   }
 
   return sellers.map((seller) => {
     let total = 0;
+    const ownActivities = activities.filter((a) => a.ownerId === seller.id);
+    const ownInteractions = interactions.filter((i) => i.autorId === seller.id);
     const cells = dayBuckets.map((b) => {
-      const actCount = activities.filter((a) => {
-        if (a.ownerId !== seller.id || a.status !== "concluida") return false;
-        const t = new Date(a.completedAt ?? a.dueAt).getTime();
-        return t >= b.from && t < b.to;
-      }).length;
-      const intCount = interactions.filter((i) => {
-        if (i.autorId !== seller.id || i.kind === "cobranca") return false;
-        const t = new Date(i.at).getTime();
-        return t >= b.from && t < b.to;
-      }).length;
-      const value = actCount + intCount;
+      const value = sellerRecordsDone(ownActivities, ownInteractions, seller.id, b);
       total += value;
       return { key: b.key, label: b.label, value };
     });

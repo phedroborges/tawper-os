@@ -19,9 +19,10 @@ export function scopeBootstrapForUser(body: CrmBootstrap, session: Pick<Session,
 
 export function scopeSnapshot(snap: Snapshot, userId: string): Snapshot {
   const myRoutes = new Set(snap.salesRoutes.filter((r) => r.ownerId === userId).map((r) => r.id));
+  const myDealCompanies = new Set(snap.deals.filter((d) => d.ownerId === userId).map((d) => d.companyId));
   const visible = new Set(
     snap.companies
-      .filter((c) => c.ownerId === userId || c.rotaIds?.some((id) => myRoutes.has(id)) || snap.deals.some((d) => d.companyId === c.id && d.ownerId === userId))
+      .filter((c) => c.ownerId === userId || c.rotaIds?.some((id) => myRoutes.has(id)) || myDealCompanies.has(c.id))
       .map((c) => c.id),
   );
   const seen = (companyId?: string) => Boolean(companyId && visible.has(companyId));

@@ -101,12 +101,12 @@ export function CompleteActivityModal({ activityId }: { activityId: string }) {
     }, 120);
   };
 
-  const opts: { v: After; label: string; icon: React.ReactNode; sub: string }[] = [
-    { v: "next", label: "próximo passo", icon: <Check size={13} />, sub: "" },
-    ...(rule.exigeProximo ? [] : [{ v: "none" as const, label: "sem próximo passo", icon: <Minus size={13} />, sub: "" }]),
-    { v: "standby", label: "espera", icon: <Pause size={13} />, sub: "" },
-    ...(deal ? [{ v: "win" as const, label: "venda", icon: <Trophy size={13} />, sub: "" },
-    { v: "lose" as const, label: "perda", icon: <XCircle size={13} />, sub: "" }] : []),
+  const opts: { v: After; label: string; icon: React.ReactNode }[] = [
+    { v: "next", label: "próximo passo", icon: <Check size={13} /> },
+    ...(rule.exigeProximo ? [] : [{ v: "none" as const, label: "sem próximo passo", icon: <Minus size={13} /> }]),
+    { v: "standby", label: "espera", icon: <Pause size={13} /> },
+    ...(deal ? [{ v: "win" as const, label: "venda", icon: <Trophy size={13} /> },
+    { v: "lose" as const, label: "perda", icon: <XCircle size={13} /> }] : []),
   ];
 
   return (
