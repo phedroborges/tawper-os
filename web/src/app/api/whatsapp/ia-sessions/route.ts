@@ -943,7 +943,10 @@ export async function POST(req: Request) {
         .update({ phone_e164: phone })
         .eq("id", body.profileId)
         .select("id");
-      throwOnError(linked);
+      if (linked.error) {
+        console.error("[ia-sessions] falha ao vincular número", linked.error);
+        return notDone(`O banco recusou o vínculo: ${linked.error.message}`, 500);
+      }
       if (!linked.data?.length) return notDone("Este membro da equipe não foi encontrado no cadastro.");
       return NextResponse.json({ ok: true });
     }
