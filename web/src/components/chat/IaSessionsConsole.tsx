@@ -184,7 +184,9 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
     try {
       const res = await fetch("/api/whatsapp/ia-sessions", { cache: "no-store" });
       if (!res.ok) {
-        setLoadError("Não foi possível carregar os atendimentos. Toque em Atualizar para tentar de novo.");
+        const denied = res.status === 401 || res.status === 403;
+        const json = denied ? ((await res.json().catch(() => null)) as { error?: string } | null) : null;
+        setLoadError(json?.error ?? "Não foi possível carregar os atendimentos. Toque em Atualizar para tentar de novo.");
         return;
       }
       setLoadError("");
@@ -436,7 +438,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
       toast("Selecione o membro da equipe para vincular.", { tone: "warn" });
       return;
     }
-    await fetch("/api/whatsapp/ia-sessions", {
+    const res = await fetch("/api/whatsapp/ia-sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -444,7 +446,15 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
         callerPhone: caller.peer,
         profileId: selectedProfileForCaller,
       }),
-    });
+    }).catch(() => null);
+    if (!res?.ok) {
+      const json = (await res?.json().catch(() => null)) as { error?: string } | null | undefined;
+      toast("O número não foi vinculado.", {
+        tone: "warn",
+        sub: json?.error ?? "Sem conexão com o servidor. Tente de novo.",
+      });
+      return;
+    }
     setAllowlist((prev) =>
       prev.map((member) =>
         member.profileId === selectedProfileForCaller
