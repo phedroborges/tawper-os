@@ -418,21 +418,21 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 
 #### Entregáveis
 
-- [ ] Estratégia de branches, revisão e releases definida.
+- [x] Estratégia de branches, revisão e releases definida (`docs/governanca-engenharia.md`).
 - [ ] Ambientes local, homologação e produção separados.
 - [x] Variáveis de ambiente documentadas sem segredos no repositório (`web/.env.example`; guarda de `.env` no CI).
 - [ ] Projeto Supabase local e remoto configurado por ambiente.
 - [x] CLI e bibliotecas com versões fixadas no lockfile (`web/package-lock.json`, `npm ci` no `Dockerfile` e CI).
-- [x] Migrations versionadas e reproduzíveis desde banco vazio (`supabase/migrations/`, 38 migrations até `0034` e `web/scripts/apply-migrations.mjs`).
+- [x] Migrations versionadas e reproduzíveis desde banco vazio (`supabase/migrations/`, 42 migrations até `0038` e `web/scripts/apply-migrations.mjs`).
 - [x] Pipeline de CI com instalação, lint, typecheck, testes e build (`.github/workflows/ci.yml` criado em 22/12/2026; aguardando primeira execução verde no GitHub).
-- [x] Framework de testes unitários configurado (`web/vitest.config.mts`, 56 arquivos de teste).
+- [x] Framework de testes unitários configurado (`web/vitest.config.mts`, 82 arquivos de teste).
 - [ ] Framework de testes end-to-end configurado.
-- [ ] Logs estruturados, correlação de requisição e captura de erros configurados.
+- [x] Logs estruturados, correlação de requisição e captura de erros configurados (`web/src/middleware.ts` com `x-request-id` + `web/src/server/observability/logger.ts`).
 - [x] Health check da aplicação e dependências (`web/src/app/api/health/route.ts`).
-- [ ] Estratégia de backup, restauração e retenção documentada.
-- [x] Feature flags para integrações externas (`STEVO_PROOF_ENABLED`, `TAWPER_COMMUNICATIONS_ENABLED`, `TAWPER_MULTI_AGENT_ENABLED`, `TAWPER_WHATSAPP_AGENT_ENABLED`, `NEXT_PUBLIC_TAWPER_GOOGLE_LOGIN`).
-- [ ] Convenção de módulos e fronteiras server/client documentada.
-- [ ] Páginas de erro, acesso negado, não encontrado e loading base.
+- [x] Estratégia de backup, restauração e retenção documentada (`docs/governanca-engenharia.md` + `docs/lgpd-politica-inicial.md`).
+- [x] Feature flags para integrações externas (`STEVO_PROOF_ENABLED`, `TAWPER_COMMUNICATIONS_ENABLED`, `TAWPER_MULTI_AGENT_ENABLED`, `TAWPER_WHATSAPP_AGENT_ENABLED`, `NEXT_PUBLIC_TAWPER_GOOGLE_LOGIN`, `TAWPER_ENFORCE_DB_RLS`).
+- [x] Convenção de módulos e fronteiras server/client documentada (`docs/governanca-engenharia.md` + `import "server-only"` em `admin.ts`).
+- [x] Páginas de erro, acesso negado, não encontrado e loading base (`error.tsx`, `not-found.tsx`, `(app)/error.tsx`, `(app)/loading.tsx`, `(app)/acesso-negado/page.tsx`).
 
 #### Testes e validações
 
@@ -1471,6 +1471,7 @@ Atualizar esta tabela sempre que uma fase mudar de estado.
 | 23/12/2026 | F1 | EM ANDAMENTO | EM ANDAMENTO | Antigravity | [SM-2026-12-23-001](docs/changes/SM-2026-12-23-001-escala-carteira-snapshot-pulse.md): Trilha 2 (performance da Carteira, snapshot enxuto e pulso leve de sincronização). Carteira convertida para fatiamento progressivo de 50 contas (`window-slice.ts`, `IntersectionObserver`, `content-visibility: auto` e pré-indexação de `supportIds`), snapshot em `crm.ts` enxugado com projeções explícitas + `audit_events` reduzido de 800 para 150 linhas recentes + TTL de 30 s, e criado endpoint leve `GET /api/crm/pulse` (~150 bytes) ligado ao `CrmSync` para eliminar leituras completas do CRM a cada 15 s quando nada mudou. Nenhum gate concluído. |
 | 23/12/2026 | F1 | EM ANDAMENTO | EM ANDAMENTO | Antigravity | [SM-2026-12-23-002](docs/changes/SM-2026-12-23-002-trilha-4-modularizacao-propostas.md): Trilha 4 (Parte 1) — decomposição pura de `web/src/lib/proposal.ts` (1.200 linhas) em 6 módulos coesos em `web/src/lib/proposals/` (`model.ts`, `pdf-primitives.ts`, `slides-intro.ts`, `slides-portfolio.ts`, `slides-commercial.ts`, `pdf-builder.ts`), preservando `proposal.ts` como fachada compatível e mantendo arquivos de IA intocados durante trabalho paralelo. Nenhum gate concluído. |
 | 23/12/2026 | F1 | EM ANDAMENTO | EM ANDAMENTO | Antigravity | [SM-2026-12-23-003](docs/changes/SM-2026-12-23-003-trilha-4-modularizacao-tela-propostas.md): Trilha 4 (Parte 2) — `web/src/app/(app)/propostas/page.tsx` (1.361 linhas) decomposto em componentes coesos sob `web/src/app/(app)/propostas/_components/` + testes unitários dos utilitários puros (`assets.test.ts`). Refatoração pura sem alterar comportamento, banco ou arquivos de IA. Nenhum gate concluído. |
+| 23/12/2026 | F1 | EM ANDAMENTO | EM ANDAMENTO | Antigravity | Entregáveis de código e governança da Fase 1 concluídos: páginas base (`error.tsx`, `not-found.tsx`, `(app)/error.tsx`, `(app)/loading.tsx`, `(app)/acesso-negado/page.tsx`), correlação `x-request-id` no `middleware.ts`, logger estruturado com redação de segredos (`server/observability/logger.ts` + testes) e `docs/governanca-engenharia.md`. Gate G1 segue aberto aguardando CI verde no GitHub (`workflow` scope), homologação dedicada e ensaio prático de restore. |
 
 ---
 
