@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { clearStevoStatusCache } from "./client";
+import { asRecord, clearStevoStatusCache } from "./client";
 import { deleteLiveConversation, hideLiveMessage, listLiveMessages, markLiveForwarded, markLiveReceipts, markLiveRevoked, saveLiveMessage } from "./live-store";
 import { webhookPublicUrl } from "./config";
 
@@ -27,10 +27,6 @@ export type ProofEventView = {
 
 const MAX = 200;
 const file = path.join("/tmp", "tawper-stevo-proof.json");
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-}
 
 function findString(value: unknown, keys: string[], depth = 0): string {
   if (depth > 6 || value == null) return "";
@@ -306,11 +302,22 @@ async function keep(item: ProofEventView, externalId = "", media: InboundMedia |
   return item;
 }
 
-export async function recordInbound(payload: unknown, accepted = true): Promise<ProofEventView> {
+/** As partes do evento da Stevo, que muda de formato entre versões. */
+function envelopeOf(payload: unknown) {
   const record = asRecord(payload);
   const data = asRecord(record?.data) ?? asRecord(record?.Data) ?? record;
   const info = asRecord(data?.Info) ?? asRecord(data?.info);
   const key = asRecord(data?.key);
+  const chatJid =
+    (typeof info?.Chat === "string" && info.Chat) ||
+    (typeof key?.remoteJid === "string" && key.remoteJid) ||
+    (typeof data?.jid === "string" && data.jid) ||
+    "";
+  return { record, data, info, key, chatJid };
+}
+
+export async function recordInbound(payload: unknown, accepted = true): Promise<ProofEventView> {
+  const { record, data, info, key, chatJid } = envelopeOf(payload);
   const event =
     (typeof record?.event === "string" && record.event) ||
     findString(payload, ["event", "Event", "type", "Type"]) ||
@@ -322,11 +329,6 @@ export async function recordInbound(payload: unknown, accepted = true): Promise<
     (typeof data?.jid === "string" && data.jid) ||
     findString(payload, ["from", "sender", "remoteJid", "sender_pn", "jid"]);
   const fromMe = info?.IsFromMe === true || info?.fromMe === true || key?.fromMe === true || event.toLowerCase() === "sendmessage";
-  const chatJid =
-    (typeof info?.Chat === "string" && info.Chat) ||
-    (typeof key?.remoteJid === "string" && key.remoteJid) ||
-    (typeof data?.jid === "string" && data.jid) ||
-    "";
   const peer = phoneOf(chatJid) || phoneOf(rawFrom) || phoneOf(typeof info?.Sender === "string" ? info.Sender : "");
   const name =
     (!fromMe && typeof info?.PushName === "string" && info.PushName) ||
@@ -398,18 +400,10 @@ export async function listMessages(): Promise<ProofEventView[]> {
 }
 
 function forwardHintOf(payload: unknown, receivedAt?: string) {
-  const record = asRecord(payload);
-  const data = asRecord(record?.data) ?? asRecord(record?.Data) ?? record;
-  const info = asRecord(data?.Info) ?? asRecord(data?.info);
-  const key = asRecord(data?.key);
+  const { data, info, key, chatJid } = envelopeOf(payload);
   if (!forwardedOf(data, info)) return null;
   const { text } = messageContent(data);
   if (!text) return null;
-  const chatJid =
-    (typeof info?.Chat === "string" && info.Chat) ||
-    (typeof key?.remoteJid === "string" && key.remoteJid) ||
-    (typeof data?.jid === "string" && data.jid) ||
-    "";
   const rawFrom =
     (typeof info?.Sender === "string" && info.Sender) ||
     (typeof info?.Chat === "string" && info.Chat) ||

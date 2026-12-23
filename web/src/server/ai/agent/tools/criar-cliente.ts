@@ -76,7 +76,7 @@ export function planNewClient(args: Record<string, unknown>, base: Base, actor: 
   }
 
   const papelRaw = str(args.contato_papel, 30);
-  const papel = PAPEIS.find((item) => normalize(item) === normalize(papelRaw)) ?? "Outro";
+  const papel = PAPEIS.find((item) => normalize(item) === normalize(papelRaw));
   const tipoRaw = str(args.proximo_passo_tipo, 30);
   const tipo = ACTIVITY_TYPES.find((item) => normalize(item) === normalize(tipoRaw)) ?? (phone ? "WhatsApp" : "Ligação");
   const dias = Math.min(60, Math.max(0, Math.round(Number(args.proximo_passo_prazo_dias ?? 1)) || 1));
@@ -92,8 +92,8 @@ export function planNewClient(args: Record<string, unknown>, base: Base, actor: 
   const contact: Omit<Contact, "id" | "companyId"> | null = !contatoNome ? null : {
     nome: contatoNome,
     cargo: str(args.contato_cargo, 80),
-    papel: papel as Papel,
-    influencia: PAPEIS.find((item) => normalize(item) === normalize(papelRaw)) ? influenciaDoPapel(papel) : 2,
+    papel: (papel ?? "Outro") as Papel,
+    influencia: influenciaDoPapel(papel),
     whatsapp: phone || undefined,
     email: str(args.contato_email, 120) || undefined,
     canal: phone ? "WhatsApp" : "Ligação",

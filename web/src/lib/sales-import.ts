@@ -1,4 +1,5 @@
 import { businessDate } from "./dates";
+import { normalize } from "./utils";
 // Importação da aba "Vendas" da planilha de migração: leitura das colunas, data, valor e checagem de cada linha.
 // Puro (sem banco) para ser testado; a gravação fica em server/sales-import.ts.
 
@@ -32,13 +33,7 @@ export interface LinhaVenda {
 }
 
 export function norm(s: string) {
-  return s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\(.*?\)/g, " ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+  return normalize(s.replace(/\(.*?\)/g, " "));
 }
 
 const COLS: [keyof Omit<LinhaVendaBruta, "linha">, string][] = [

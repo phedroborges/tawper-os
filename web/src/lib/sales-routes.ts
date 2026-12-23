@@ -1,14 +1,8 @@
 import type { Company, SalesRoute, User } from "./types";
+import { foldKey } from "./utils";
 
 /** Chave do nome da rota: sem acento, minúscula e com espaços únicos ("Goiás" = "Goias" = " goias "). */
-export function routeNameKey(nome: string) {
-  return String(nome ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+export const routeNameKey = foldKey;
 
 /** "Barretos · Renan": o mesmo nome pode existir para vendedores diferentes. */
 export function routeLabel(route: SalesRoute, users: Pick<User, "id" | "short">[]) {
@@ -18,10 +12,6 @@ export function routeLabel(route: SalesRoute, users: Pick<User, "id" | "short">[
 
 export function companiesOfRoute(companies: Company[], routeId: string) {
   return companies.filter((c) => c.rotaIds?.includes(routeId));
-}
-
-export function routesOfUser(routes: SalesRoute[], userId: string) {
-  return routes.filter((r) => r.ownerId === userId);
 }
 
 /** Nomes de rota distintos (sem repetir grafia), para filtros por nome. */

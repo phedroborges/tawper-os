@@ -1,17 +1,9 @@
 import "server-only";
 
 import { storedWhatsApp } from "@/lib/br-ids";
+import { normalize } from "@/lib/utils";
 
 type RawIdentity = { phone?: unknown; name?: unknown; profileId?: unknown };
-
-function norm(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
 
 /**
  * Fallback seguro para preencher o WhatsApp comercial do consultor a partir
@@ -34,7 +26,7 @@ export function buildAgentPhoneLookup(): (member: { id: string; name: string; sh
       const phone = typeof item?.phone === "string" ? storedWhatsApp(item.phone) : undefined;
       const name = typeof item?.name === "string" ? item.name.trim() : "";
       const profileId = typeof item?.profileId === "string" ? item.profileId.trim() : "";
-      return phone && name ? { phone, name, normName: norm(name), first: norm(name).split(" ")[0] ?? "", profileId } : null;
+      return phone && name ? { phone, name, normName: normalize(name), first: normalize(name).split(" ")[0] ?? "", profileId } : null;
     })
     .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
@@ -44,8 +36,8 @@ export function buildAgentPhoneLookup(): (member: { id: string; name: string; sh
     const byId = entries.find((e) => e.profileId && e.profileId === id);
     if (byId) return byId.phone;
 
-    const targetFull = norm(name);
-    const targetShort = norm(short || name.split(" ")[0] || "");
+    const targetFull = normalize(name);
+    const targetShort = normalize(short || name.split(" ")[0] || "");
     const exact = entries.find((e) => e.normName === targetFull || (targetShort && e.normName === targetShort));
     if (exact) return exact.phone;
 

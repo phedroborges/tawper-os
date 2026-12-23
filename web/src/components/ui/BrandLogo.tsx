@@ -13,8 +13,6 @@ export function BrandLogo({
   priority = false,
 }: {
   width?: number;
-  /** Mantido por compatibilidade; a altura segue a proporção da logo. */
-  height?: number;
   className?: string;
   priority?: boolean;
 }) {

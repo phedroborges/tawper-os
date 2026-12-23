@@ -1,3 +1,5 @@
+import { normalize } from "./utils";
+
 /** Coordenadas aproximadas do centro das cidades usadas na demo (WGS84). */
 
 export type LatLng = { lat: number; lng: number };
@@ -35,13 +37,7 @@ const CITY_COORDS: Record<string, LatLng> = {
 };
 
 function normalizeCityKey(cidade: string, uf: string) {
-  return `${cidade
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .replace(/\s+/g, " ")}|${uf.toLowerCase().trim()}`;
+  return `${normalize(cidade)}|${uf.toLowerCase().trim()}`;
 }
 
 export function isValidLatLng(pos?: Partial<LatLng> | null): pos is LatLng {
@@ -308,7 +304,7 @@ export function optimizeRouteOrder(
             : 0;
       const cost = distKm - urgencyPull;
       if (cost < bestCost) {
-        bestCost = distKm - urgencyPull;
+        bestCost = cost;
         bestNext = i;
       }
     });

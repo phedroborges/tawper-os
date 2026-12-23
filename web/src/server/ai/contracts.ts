@@ -6,18 +6,18 @@ const CANAIS = ["WhatsApp", "Ligação", "E-mail", "Visita", "Reunião", "Nota"]
 const PRIORIDADES: Prioridade[] = ["Alta", "Média", "Baixa"];
 export type StageOption = { id: string; nome: string };
 
-function str(value: unknown, fallback = "", max = 600) {
+export function str(value: unknown, fallback = "", max = 600) {
   if (typeof value !== "string" || !value.trim()) return fallback;
   return value.trim().slice(0, max);
 }
-function num(value: unknown, fallback: number, min: number, max: number) {
+export function num(value: unknown, fallback: number, min: number, max: number) {
   const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
   return Number.isFinite(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
 }
-function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+export function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
   return typeof value === "string" && allowed.includes(value as T) ? (value as T) : fallback;
 }
-function strList(value: unknown, fallback: string[], maxItems: number, maxLen = 240) {
+export function strList(value: unknown, fallback: string[], maxItems: number, maxLen = 240) {
   if (!Array.isArray(value)) return fallback;
   const result = value.map((item) => str(item, "", maxLen)).filter(Boolean).slice(0, maxItems);
   return result.length ? result : fallback;

@@ -21,6 +21,10 @@ import {
   normalizeQuickNote,
   normalizeRouteIds,
   normalizeTranscript,
+  num,
+  pick,
+  str,
+  strList,
   validateTranscriptionFile,
 } from "./contracts";
 
@@ -34,29 +38,6 @@ Regras:
 
 function dump(v: unknown) {
   return JSON.stringify(v);
-}
-
-function str(v: unknown, fallback = "", max = 600) {
-  if (typeof v !== "string") return fallback;
-  const t = v.trim();
-  if (!t) return fallback;
-  return t.length > max ? t.slice(0, max) : t;
-}
-
-function num(v: unknown, fallback: number, min: number, max: number) {
-  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, n));
-}
-
-function pick<T extends string>(v: unknown, allowed: readonly T[], fallback: T): T {
-  return typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
-}
-
-function strList(v: unknown, fallback: string[], maxItems: number, maxLen = 240) {
-  if (!Array.isArray(v)) return fallback;
-  const out = v.map((x) => str(x, "", maxLen)).filter(Boolean).slice(0, maxItems);
-  return out.length ? out : fallback;
 }
 
 function asTipo(v: unknown, fallback: ActivityType): ActivityType {

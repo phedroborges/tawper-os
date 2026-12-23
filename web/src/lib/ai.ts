@@ -1,7 +1,7 @@
 // Regras locais da IA: rascunho instantâneo e fallback quando nenhum modelo responde.
 // A chamada real fica em `src/server/ai/actions.ts`.
 
-import { FUNNELS, getStage, stageIndex } from "./constants";
+import { getStage, isManager, stageIndex } from "./constants";
 import { addDays, dayDiff, daysSince, fmtDateShort, greeting, nextWeekday, startOfDay, weekdayName } from "./dates";
 import {
   alertsOf,
@@ -11,7 +11,6 @@ import {
   lastInteractionAt,
   nextStepOf,
   openDealOf,
-  pendingOf,
   qualityOf,
   quoteExpiresAt,
   sellerStats,
@@ -670,7 +669,7 @@ export function copilotFor(d: Data, companyId: string, now = new Date()) {
 const lcFirst = (t: string) => (t.length > 1 && t[1] === t[1].toUpperCase() && /[A-Z]/.test(t[1]) ? t : t.charAt(0).toLowerCase() + t.slice(1));
 
 export function dailyBriefing(d: Data, user: User, now = new Date()) {
-  const manager = Boolean(user.isAdmin || user.role === "admin" || user.role === "gestor");
+  const manager = isManager(user);
   const mine = d.activities.filter((a) => a.ownerId === user.id && a.status === "pendente").sort((a, b) => a.dueAt.localeCompare(b.dueAt));
   const overdue = mine.filter((a) => dayDiff(a.dueAt, now) < 0);
   const today = mine.filter((a) => dayDiff(a.dueAt, now) === 0);
@@ -805,7 +804,7 @@ export const ASSISTANT_HELP =
 
 export function assistantAnswer(d: Data, user: User, question: string, now = new Date()): AssistantAnswer {
   const q = normalize(question);
-  const manager = Boolean(user.isAdmin || user.role === "admin" || user.role === "gestor");
+  const manager = isManager(user);
   const ownerId = manager ? undefined : user.id;
   const al = alertsOf(d, { ownerId, now });
   const cname = (id: string) => d.companies.find((c) => c.id === id)?.nome ?? id;
@@ -961,14 +960,5 @@ export type ExtractedLead = ReturnType<typeof extractLead>;
 export type CopilotResult = ReturnType<typeof copilotFor>;
 export type DailyBriefing = ReturnType<typeof dailyBriefing>;
 export type ManagerDigest = ReturnType<typeof managerDigest>;
-
-export function funnelLabel(deal?: Deal) {
-  if (!deal) return "—";
-  return `${FUNNELS[deal.funnel].nome} · ${getStage(deal.funnel, deal.stageId).nome}`;
-}
-
-export function pendingCount(d: Data, companyId: string) {
-  return pendingOf(d, companyId).length;
-}
 
 export { qualityOf };

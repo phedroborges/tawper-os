@@ -4,6 +4,7 @@ import { visibleCompanies, type Data } from "@/lib/selectors";
 import type { Activity, Contact, User } from "@/lib/types";
 import { normalize } from "@/lib/utils";
 import { loadCrmSnapshot } from "@/server/crm";
+import { isUuid } from "@/server/uuid";
 import { fmtWhen } from "../dates";
 import type { AgentContext } from "../types";
 
@@ -22,10 +23,7 @@ export function str(value: unknown, max = 200) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function isUuid(value: unknown): value is string {
-  return typeof value === "string" && UUID.test(value);
-}
+export { isUuid };
 
 /** Empresa pelo id que veio de buscar_cliente, desde que o usuário possa mexer nela. */
 export function companyInScope(id: unknown, snapshot: Pick<Snapshot, "companies">, visible: Set<string>) {
@@ -71,10 +69,6 @@ export function otherContactInTask(task: Activity, contacts: Contact[], ctx: Pic
 export function duplicatesPending(titulo: string, pending: Activity[]) {
   const wanted = normalize(titulo);
   return pending.some((task) => normalize(task.titulo) === wanted);
-}
-
-export function pendingTasks(snapshot: Pick<Snapshot, "activities">, companyId: string) {
-  return snapshot.activities.filter((item) => item.companyId === companyId && item.status === "pendente").sort((a, b) => a.dueAt.localeCompare(b.dueAt));
 }
 
 export function taskBrief(task: Activity) {

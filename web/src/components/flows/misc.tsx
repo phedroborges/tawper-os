@@ -3,14 +3,13 @@
 import { Archive, Building2, ExternalLink, LocateFixed, MapPin, Megaphone, Mic, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { DueLabel, StagePill, StatusBadge, UserAvatar } from "@/components/crm/crm";
 import { MoneyInput } from "@/components/ui/money-input";
 import { CadastroResumo } from "@/components/crm/CadastroResumo";
 import { PinPicker } from "@/components/maps/PinPicker";
 import { Modal } from "@/components/ui/overlay";
 import { Button, Checkbox, Field, Input, Select, Textarea } from "@/components/ui/primitives";
-import { getCurrentPosition } from "@/lib/browser-geo";
 import { formatCNPJ, formatCPF, formatWhatsApp, isValidCNPJ, isValidEmail, isValidWhatsApp, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import { formatCEP, isValidCEP, lookupViaCep, normalizeCEP } from "@/lib/cep";
 import { CARGOS_SUGERIDOS, geoLabel, influenciaDoPapel, isManager, isMuriloLouis, JA_COMPRA, MARCAS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS, placeOf } from "@/lib/constants";
@@ -24,8 +23,9 @@ import { CLASSE_LABEL, classeOf, classeRegra, POTENCIAL_DA_CLASSE } from "@/lib/
 import { regionForUf } from "@/lib/regions";
 import { routeLabel } from "@/lib/sales-routes";
 import { cn } from "@/lib/utils";
-import { aiTranscribe } from "@/server/ai/actions";
-import { geocodeCepOrAddress, reverseGeocode } from "@/server/geo/geocode";
+import { useCurrentLocation } from "@/lib/use-current-location";
+import { useVoiceText } from "@/lib/use-voice-text";
+import { geocodeCepOrAddress } from "@/server/geo/geocode";
 
 export function ContactModal({ companyId, preset }: { companyId: string; preset?: { nome?: string; whatsapp?: string } }) {
   const s = useStore();
@@ -100,15 +100,14 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
     company ? { ...company, cnpj: formatCNPJ(company.cnpj), cep: formatCEP(company.cep) } : {},
   );
   const [cepStatus, setCepStatus] = useState<"idle" | "loading" | "ok" | "error">(
-    company?.cep && typeof company.latitude === "number" ? "ok" : typeof company?.latitude === "number" ? "ok" : "idle",
+    typeof company?.latitude === "number" ? "ok" : "idle",
   );
   const [cepHint, setCepHint] = useState(
     company?.latitude != null && company?.longitude != null
       ? `${company.cidade ?? ""}/${company.uf ?? ""} · ${company.latitude.toFixed(5)}, ${company.longitude.toFixed(5)}`.trim()
       : "",
   );
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [fromGps, setFromGps] = useState(false);
+  const { gpsLoading, fromGps, setFromGps, fillCurrentLocation } = useCurrentLocation({ setF, setCepStatus, setCepHint });
   const [pinOpen, setPinOpen] = useState(false);
   const [contato, setContato] = useState({ nome: "", whatsapp: "" });
   const [saving, setSaving] = useState(false);
@@ -139,24 +138,16 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
         cidade: addr.cidade,
         uf: addr.uf,
       });
+      const place = { cep: formatCEP(addr.cep), cidade: addr.cidade, uf: addr.uf, regiao: regionForUf(addr.uf) };
       if (!geo.ok) {
         setCepStatus("error");
         setCepHint(geo.reason);
-        setF((x) => ({
-          ...x,
-          cep: formatCEP(addr.cep),
-          cidade: addr.cidade,
-          uf: addr.uf,
-          regiao: regionForUf(addr.uf),
-        }));
+        setF((x) => ({ ...x, ...place }));
         return;
       }
       setF((x) => ({
         ...x,
-        cep: formatCEP(addr.cep),
-        cidade: addr.cidade,
-        uf: addr.uf,
-        regiao: regionForUf(addr.uf),
+        ...place,
         latitude: geo.lat,
         longitude: geo.lng,
         geoPrecisao: geo.source === "cidade" ? "cidade" : "endereco",
@@ -167,46 +158,6 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
     } catch {
       setCepStatus("error");
       setCepHint("Não foi possível consultar o CEP agora.");
-    }
-  };
-
-  const fillCurrentLocation = async () => {
-    setGpsLoading(true);
-    setCepHint("Obtendo GPS…");
-    try {
-      const pos = await getCurrentPosition();
-      setCepHint("Identificando cidade…");
-      const place = await reverseGeocode(pos.lat, pos.lng);
-      if (!place.ok) {
-        setCepStatus("error");
-        setCepHint(place.reason);
-        toast("Não foi possível ler a localização", { tone: "warn", sub: place.reason });
-        return;
-      }
-      setFromGps(true);
-      setF((x) => ({
-        ...x,
-        cidade: place.cidade,
-        uf: place.uf,
-        regiao: regionForUf(place.uf),
-        cep: place.cep ? formatCEP(place.cep) : x.cep,
-        latitude: place.lat,
-        longitude: place.lng,
-        geoPrecisao: "manual",
-      }));
-      setCepStatus("ok");
-      setCepHint(`GPS · ${place.cidade}/${place.uf} · ${place.lat.toFixed(5)}, ${place.lng.toFixed(5)}`);
-      toast("Localização atual aplicada", {
-        tone: "ok",
-        sub: `${place.cidade}/${place.uf} — coordenadas salvas para as rotas`,
-      });
-    } catch (e) {
-      setCepStatus("error");
-      const msg = e instanceof Error ? e.message : "Falha ao obter GPS";
-      setCepHint(msg);
-      toast("Localização atual", { tone: "warn", sub: msg });
-    } finally {
-      setGpsLoading(false);
     }
   };
 
@@ -569,68 +520,13 @@ export function CobrancaModal({ companyId, texto: initial }: { companyId: string
   const next = company ? nextStepOf(s, company.id) : undefined;
   const [texto, setTexto] = useState(initial ?? "");
   const action = useAction();
-  const [recording, setRecording] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
-  const tape = useRef<{ rec: MediaRecorder; stream: MediaStream; chunks: Blob[] } | null>(null);
-  const alive = useRef(true);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-      const cur = tape.current;
-      if (cur && cur.rec.state !== "inactive") cur.rec.stop();
-    };
-  }, []);
+  const { recording, transcribing, toggle: toggleAudio } = useVoiceText({
+    fileName: "cobranca.webm",
+    retryHint: "Escreva a cobrança ou tente gravar de novo.",
+    onText: (said) => setTexto((prev) => [prev.trim(), said].filter(Boolean).join(" ")),
+  });
 
   if (!company || !owner) return null;
-
-  const toggleAudio = async () => {
-    if (recording) {
-      const cur = tape.current;
-      if (cur && cur.rec.state !== "inactive") cur.rec.stop();
-      return;
-    }
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      toast("Áudio indisponível neste navegador", { tone: "warn" });
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const rec = new MediaRecorder(stream);
-      const chunks: Blob[] = [];
-      tape.current = { rec, stream, chunks };
-      rec.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        tape.current = null;
-        if (alive.current) setRecording(false);
-        const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
-        if (blob.size < 400) return;
-        if (alive.current) setTranscribing(true);
-        const fd = new FormData();
-        fd.append("file", blob, "cobranca.webm");
-        void aiTranscribe(fd)
-          .then((res) => {
-            if (!alive.current) return;
-            if (!res?.trim()) return void toast("Não consegui transcrever o áudio", { sub: "Escreva a cobrança ou tente gravar de novo.", tone: "warn" });
-            setTexto((prev) => [prev.trim(), res.trim()].filter(Boolean).join(" "));
-          })
-          .catch(() => {
-            if (alive.current) toast("Não consegui transcrever o áudio", { tone: "warn" });
-          })
-          .finally(() => {
-            if (alive.current) setTranscribing(false);
-          });
-      };
-      rec.start();
-      setRecording(true);
-    } catch {
-      toast("Permita o uso do microfone para gravar áudio", { tone: "warn" });
-    }
-  };
 
   const chips = [
     next ? `${owner.short}, como está "${next.titulo}"? Me atualiza até amanhã.` : `${owner.short}, essa conta está sem próximo passo. Define hoje, por favor.`,

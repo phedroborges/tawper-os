@@ -76,7 +76,7 @@ function Kanban() {
     });
   }, [s.deals, s.companies, funnel, user, q, owner, regiao, rota, classe, carteiraCfg, period, hasPeriod, now]);
 
-  const risks = new Map(deals.map(d => [d.id, dealRisks(s, d, now)]));
+  const risks = useMemo(() => new Map(deals.map(d => [d.id, dealRisks(s, d, now)])), [deals, s, now]);
   const risky = (d: Deal) => Boolean(risks.get(d.id)?.length);
 
   const openDeals = deals.filter((d) => d.status === "aberta");
@@ -95,6 +95,19 @@ function Kanban() {
     setOnlyRisk(false);
   };
 
+  /** Avança o que já está cumprido e avisa a etapa em que parou; false quando nada mudou. */
+  const autoAdvance = useCallback(
+    async (dealId: string, fallback: string, untilStageId?: string) => {
+      const hops = await s.autoAdvanceDeal(dealId, { untilStageId, ignoreHold: true });
+      if (!hops) return false;
+      const fresh = useStore.getState().deals.find((x) => x.id === dealId);
+      const landed = fresh ? FUNNELS[fresh.funnel].stages.find((x) => x.id === stageKeyToUi(fresh.stageId))?.nome : undefined;
+      toast(`Etapa alterada para ${landed ?? fallback}`, { sub: hops > 1 ? "Etapas já cumpridas foram avançadas automaticamente" : undefined });
+      return true;
+    },
+    [s, toast],
+  );
+
   const dropDeal = useCallback(
     async (dealId: string, stageId: string) => {
       const d = s.deals.find((x) => x.id === dealId);
@@ -111,18 +124,10 @@ function Kanban() {
         warnNoBack(d.id);
         return;
       }
-      if (c && toIdx > fromIdx && missingCriteria(s, d, c).length === 0) {
-        const hops = await s.autoAdvanceDeal(d.id, { untilStageId: stageId, ignoreHold: true });
-        if (hops) {
-          const fresh = useStore.getState().deals.find((x) => x.id === d.id);
-          const landed = fresh ? FUNNELS[fresh.funnel].stages.find((x) => x.id === stageKeyToUi(fresh.stageId)) : st;
-          toast(`Etapa alterada para ${landed?.nome ?? st.nome}`, { sub: hops > 1 ? "Etapas já cumpridas foram avançadas automaticamente" : undefined });
-          return;
-        }
-      }
+      if (c && toIdx > fromIdx && missingCriteria(s, d, c).length === 0 && (await autoAdvance(d.id, st.nome, stageId))) return;
       open({ kind: "move", dealId: d.id, toStageId: stageId });
     },
-    [s, stages, open, toast],
+    [s, stages, open, autoAdvance],
   );
 
   useEffect(() => {
@@ -200,13 +205,7 @@ function Kanban() {
   const startMove = async (d: Deal) => {
     const c = s.companies.find((x) => x.id === d.companyId);
     if (c && missingCriteria(s, d, c).length === 0) {
-      const hops = await s.autoAdvanceDeal(d.id, { ignoreHold: true });
-      if (hops) {
-        const fresh = useStore.getState().deals.find((x) => x.id === d.id);
-        const landed = fresh ? FUNNELS[fresh.funnel].stages.find((x) => x.id === stageKeyToUi(fresh.stageId)) : undefined;
-        toast(`Etapa alterada para ${landed?.nome ?? "próxima etapa"}`, { sub: hops > 1 ? "Etapas já cumpridas foram avançadas automaticamente" : undefined });
-        return;
-      }
+      if (await autoAdvance(d.id, "próxima etapa")) return;
       const next = FUNNELS[d.funnel].stages[stageIndex(d.funnel, d.stageId) + 1];
       if (next?.terminal) {
         open({ kind: "win", dealId: d.id });

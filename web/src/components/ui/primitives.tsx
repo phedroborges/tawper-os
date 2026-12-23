@@ -25,6 +25,9 @@ const SIZES: Record<Size, string> = {
   lg: "h-11 px-5 text-[14px] gap-2",
 };
 
+const BUTTON_BASE =
+  "inline-flex shrink-0 items-center justify-center rounded-[6px] font-medium whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.97]";
+
 export function Button({
   variant = "outline",
   size = "md",
@@ -36,7 +39,8 @@ export function Button({
     <button
       type="button"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-[6px] font-medium whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100",
+        BUTTON_BASE,
+        "disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100",
         VARIANTS[variant],
         SIZES[size],
         className,
@@ -64,24 +68,10 @@ export function LinkButton({
   return (
     <Link
       href={href}
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-[6px] font-medium whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.97]", VARIANTS[variant], SIZES[size], className)}
+      className={cn(BUTTON_BASE, VARIANTS[variant], SIZES[size], className)}
     >
       {children}
     </Link>
-  );
-}
-
-export function IconButton({ className, children, label, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className={cn("inline-grid size-9 shrink-0 place-items-center rounded-[6px] text-muted transition-[color,background-color,transform] duration-150 hover:bg-soft hover:text-ink active:scale-[0.94]", className)}
-      {...rest}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -125,10 +115,6 @@ export function CardHeader({ title, kicker, action, className }: { title?: React
       {action}
     </div>
   );
-}
-
-export function Kicker({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("label", className)}>{children}</div>;
 }
 
 export function Avatar({
@@ -329,8 +315,4 @@ export function Stat({
       {sub && <div className="mt-1.5 truncate text-[12px] text-muted">{sub}</div>}
     </Comp>
   );
-}
-
-export function Divider({ className }: { className?: string }) {
-  return <div className={cn("h-px w-full bg-line", className)} />;
 }

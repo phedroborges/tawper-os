@@ -9,7 +9,6 @@ import {
   daysInStage,
   isStagnant,
   lastInteractionAt,
-  nextStepOf,
   openDealOf,
   pendingOf,
   quoteExpiresAt,
@@ -95,54 +94,6 @@ export function companyContext(d: Data, companyId: string, now = new Date()) {
   });
 }
 
-/** Carteira visível para o usuário, para o assistente responder perguntas livres. */
-export function portfolioContext(d: Data, user: User, now = new Date()) {
-  const manager = isManager(user);
-  const companies = visibleCompanies(d, user).filter((c) => c.status === "ativa" || c.status === "espera");
-  const al = alertsOf(d, { ownerId: manager ? undefined : user.id, now });
-  const uname = (id: string) => d.users.find((u) => u.id === id)?.short ?? id;
-  const contas = companies.slice(0, 120).map((c) => {
-    const deal = openDealOf(d, c.id);
-    const next = nextStepOf(d, c.id);
-    const last = lastInteractionAt(d, c.id);
-    return clean({
-      id: c.id,
-      nome: c.nome,
-      cidade: c.cidade,
-      responsavel: uname(c.ownerId),
-      status: c.status,
-      etapa: deal ? `${FUNNELS[deal.funnel].nome} · ${stageOf(deal).nome}` : undefined,
-      diasNaEtapa: deal ? daysInStage(deal, now) : undefined,
-      parada: deal && isStagnant(deal, now) ? true : undefined,
-      valor: deal?.valor ? money(deal.valor) : undefined,
-      proximoPasso: next ? `${next.titulo} (${day(next.dueAt)})` : "sem próximo passo",
-      ultimaInteracaoHaDias: last ? daysSince(last, now) : undefined,
-      colhedoras: c.colhedoras,
-      fornecedorAtual: c.marcaAtual,
-      alertas: al.filter((a) => a.companyId === c.id).map((a) => `${a.tipo}: ${a.texto}`),
-    });
-  });
-  const minhasTarefas = d.activities
-    .filter((a) => a.status === "pendente" && a.ownerId === user.id && dayDiff(a.dueAt, now) <= 7)
-    .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
-    .slice(0, 30)
-    .map((a) => clean({ empresaId: a.companyId, empresa: d.companies.find((c) => c.id === a.companyId)?.nome, titulo: a.titulo, tipo: a.tipo, vence: day(a.dueAt), atrasada: dayDiff(a.dueAt, now) < 0 || undefined }));
-  const ids = new Set(companies.map((c) => c.id));
-  const orcamentosAbertos = d.quotes
-    .filter((q) => q.status === "enviado" && ids.has(q.companyId))
-    .map((q) => ({ empresaId: q.companyId, numero: q.numero, total: money(quoteTotals(q.itens, q.desconto).total), venceEmDias: dayDiff(quoteExpiresAt(q), now) }));
-  return clean({
-    hoje: day(now.toISOString()),
-    usuario: { nome: user.short, papel: user.role, veApenasPropriaCarteira: !manager },
-    contas,
-    minhasTarefasProximos7Dias: minhasTarefas,
-    orcamentosAbertos,
-    execucaoDoTime: manager
-      ? sellerStats(d, now).map((s) => ({ vendedor: s.user.short, noPrazo: s.execucao.rate === null ? "sem amostra" : `${Math.round(s.execucao.rate * 100)}%`, feitas: s.feitas, atrasadas: s.atrasadas }))
-      : undefined,
-  });
-}
-
 const clip = (s: string | undefined, n: number) => (s && s.length > n ? `${s.slice(0, n)}…` : s);
 
 /**
@@ -154,21 +105,24 @@ export function systemContext(d: SystemData, user: User, now = new Date(), pergu
   const manager = isManager(user);
   const companies = visibleCompanies(d, user);
   const ids = new Set(companies.map((c) => c.id));
-  const uname = (id: string) => d.users.find((u) => u.id === id)?.short ?? (id === "ia" ? "IA" : id === "sistema" ? "Sistema" : id);
-  const nome = (id: string) => companies.find((c) => c.id === id)?.nome ?? d.companies.find((c) => c.id === id)?.nome ?? id;
-  const metrics = computeMetrics(d, { ownerId: manager ? undefined : user.id, now });
+  const userNames = new Map(d.users.map((u) => [u.id, u.short]));
+  const companyNames = new Map(d.companies.map((c) => [c.id, c.nome]));
+  const uname = (id: string) => userNames.get(id) ?? (id === "ia" ? "IA" : id === "sistema" ? "Sistema" : id);
+  const nome = (id: string) => companyNames.get(id) ?? id;
+  const ownerId = manager ? undefined : user.id;
 
-  const build = (textClip: number, limits: { interacoes?: number; mensagens?: number; auditoria?: number }) => {
-    const interacoes = d.interactions
-      .filter((i) => ids.has(i.companyId))
-      .sort((a, b) => b.at.localeCompare(a.at));
-    const interacoesUsadas = limits.interacoes ? interacoes.slice(0, limits.interacoes) : interacoes;
-    const conversas = d.conversations.filter((c) => (c.companyId && ids.has(c.companyId)) || (!c.companyId && (manager || c.ownerId === user.id)));
+  // Contas pesadas, iguais em todas as faixas de tamanho: feitas uma vez, fora do build.
+  const metrics = computeMetrics(d, { ownerId, now });
+  const stats = manager ? sellerStats(d, now) : undefined;
+  const alertas = alertsOf(d, { ownerId, now }).filter((a) => ids.has(a.companyId));
+  const interacoes = d.interactions.filter((i) => ids.has(i.companyId)).sort((a, b) => b.at.localeCompare(a.at));
+  const conversas = d.conversations.filter((c) => (c.companyId && ids.has(c.companyId)) || (!c.companyId && (manager || c.ownerId === user.id)));
+  const funil = (f: "aquisicao" | "recorrencia") => stageDistribution(d, f, { ownerId }).map((s) => ({ etapa: s.stage.nome, contas: s.count, valor: s.valor ? money(s.valor) : undefined }));
+
+  const build = (textClip: number, limits: { interacoes?: number; mensagens?: number; auditoria?: number }, cobertura: string) => {
     return clean({
       hoje: day(now.toISOString()),
-      cobertura: limits.interacoes
-        ? `Todos os cadastros, negócios, tarefas e orçamentos estão incluídos. O histórico mostra as ${interacoesUsadas.length} interações mais recentes de ${interacoes.length}, e os textos longos foram encurtados.`
-        : "Base completa do que este usuário pode ver. Nenhum cadastro, negócio, tarefa, orçamento ou interação foi omitido.",
+      cobertura,
       usuario: { nome: user.name, papel: user.role, veApenasPropriaCarteira: !manager },
       sobreATawper: {
         empresa: "Tawper Mangueiras e Conexões",
@@ -186,21 +140,19 @@ export function systemContext(d: SystemData, user: User, now = new Date(), pergu
       },
       equipe: d.users.map((u) => clean({ nome: u.name, papel: u.role, cargo: u.title, regioes: u.regions })),
       indicadores: Object.values(metrics).map((m) => clean({ indicador: m.label, valor: m.value, detalhe: m.sub })),
-      funilAquisicao: stageDistribution(d, "aquisicao", { ownerId: manager ? undefined : user.id }).map((s) => ({ etapa: s.stage.nome, contas: s.count, valor: s.valor ? money(s.valor) : undefined })),
-      funilRecorrencia: stageDistribution(d, "recorrencia", { ownerId: manager ? undefined : user.id }).map((s) => ({ etapa: s.stage.nome, contas: s.count, valor: s.valor ? money(s.valor) : undefined })),
-      execucaoDoTime: manager
-        ? sellerStats(d, now).map((s) => ({
-            vendedor: s.user.name,
-            contas: s.contas,
-            feitas30d: s.feitas,
-            noPrazo: s.execucao.rate === null ? "sem amostra" : `${Math.round(s.execucao.rate * 100)}%`,
-            atrasadas: s.atrasadas,
-            semProximoPasso: s.semProximo,
-            estagnadas: s.estagnadas,
-            vendas30d: s.ganhos,
-            valorGanho30d: s.valorGanho ? money(s.valorGanho) : undefined,
-          }))
-        : undefined,
+      funilAquisicao: funil("aquisicao"),
+      funilRecorrencia: funil("recorrencia"),
+      execucaoDoTime: stats?.map((s) => ({
+        vendedor: s.user.name,
+        contas: s.contas,
+        feitas30d: s.feitas,
+        noPrazo: s.execucao.rate === null ? "sem amostra" : `${Math.round(s.execucao.rate * 100)}%`,
+        atrasadas: s.atrasadas,
+        semProximoPasso: s.semProximo,
+        estagnadas: s.estagnadas,
+        vendas30d: s.ganhos,
+        valorGanho30d: s.valorGanho ? money(s.valorGanho) : undefined,
+      })),
       empresas: companies.map((c) => {
         const deal = openDealOf(d, c.id);
         return clean({
@@ -281,7 +233,7 @@ export function systemContext(d: SystemData, user: User, now = new Date(), pergu
           concluidaEm: day(a.completedAt),
           origem: a.origem,
         })),
-      interacoes: interacoesUsadas.map((i) => clean({
+      interacoes: interacoes.slice(0, limits.interacoes).map((i) => clean({
         empresa: nome(i.companyId),
         empresaId: i.companyId,
         data: day(i.at),
@@ -342,9 +294,7 @@ export function systemContext(d: SystemData, user: User, now = new Date(), pergu
         naoLidas: c.unread || undefined,
         mensagens: (limits.mensagens ? c.messages.slice(-limits.mensagens) : c.messages).map((m) => clean({ de: m.from, em: day(m.at), texto: clip(m.text, textClip) })),
       })),
-      alertas: alertsOf(d, { ownerId: manager ? undefined : user.id, now })
-        .filter((a) => ids.has(a.companyId))
-        .map((a) => ({ empresa: nome(a.companyId), empresaId: a.companyId, tipo: a.tipo, severidade: a.severidade, titulo: a.titulo, texto: a.texto })),
+      alertas: alertas.map((a) => ({ empresa: nome(a.companyId), empresaId: a.companyId, tipo: a.tipo, severidade: a.severidade, titulo: a.titulo, texto: a.texto })),
       auditoria: limits.auditoria === 0
         ? undefined
         : (d.audit ?? [])
@@ -356,17 +306,18 @@ export function systemContext(d: SystemData, user: User, now = new Date(), pergu
 
   // O contexto vai como texto dentro do pedido à IA, com o WhatsApp e o histórico; o pedido inteiro tem de
   // caber em AI_MAX_INPUT_CHARS (160 mil). Acima disso a IA nem é chamada. O WhatsApp usa o que sobrar.
-  const budget = CONTEXT_BUDGET;
-  const pack = (ctx: ReturnType<typeof build>, cobertura: string) => ({ ...ctx, cobertura });
-  let ctx = build(1200, {});
-  if (JSON.stringify(ctx).length <= budget) return pack(ctx, "Base completa: cadastro, pessoas, negócios, tarefas, histórico, orçamentos, estratégias, rotas, alertas e nomes de produtos. Nada foi omitido.");
-  ctx = build(400, {});
-  if (JSON.stringify(ctx).length <= budget) return pack(ctx, "Todos os registros estão incluídos. Textos muito longos de histórico e mensagens foram encurtados.");
-  ctx = build(180, { interacoes: 800, mensagens: 40, auditoria: 200 });
-  if (JSON.stringify(ctx).length <= budget) return pack(ctx, "Cadastros, negócios, tarefas e orçamentos estão completos. O histórico e as conversas mostram só o trecho mais recente.");
-  ctx = build(120, { interacoes: 300, mensagens: 15, auditoria: 0 });
-  if (JSON.stringify(ctx).length <= budget) return pack(ctx, "Cadastros, negócios, tarefas e orçamentos estão completos. Histórico antigo ficou de fora desta leitura.");
-  return fitToBudget(ctx, budget, focusCompanies(companies, pergunta), now);
+  const faixas: Parameters<typeof build>[] = [
+    [1200, {}, "Base completa: cadastro, pessoas, negócios, tarefas, histórico, orçamentos, estratégias, rotas, alertas e nomes de produtos. Nada foi omitido."],
+    [400, {}, "Todos os registros estão incluídos. Textos muito longos de histórico e mensagens foram encurtados."],
+    [180, { interacoes: 800, mensagens: 40, auditoria: 200 }, "Cadastros, negócios, tarefas e orçamentos estão completos. O histórico e as conversas mostram só o trecho mais recente."],
+    [120, { interacoes: 300, mensagens: 15, auditoria: 0 }, "Cadastros, negócios, tarefas e orçamentos estão completos. Histórico antigo ficou de fora desta leitura."],
+  ];
+  let ctx: ReturnType<typeof build> = {};
+  for (const faixa of faixas) {
+    ctx = build(...faixa);
+    if (JSON.stringify(ctx).length <= CONTEXT_BUDGET) return ctx;
+  }
+  return fitToBudget(ctx, CONTEXT_BUDGET, focusCompanies(companies, pergunta), now);
 }
 
 /** Tamanho máximo do contexto (caracteres de JSON). Ver o comentário em systemContext. */

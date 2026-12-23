@@ -31,36 +31,41 @@ import {
   UserPlus,
   Users,
   XCircle,
+  type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { AIBadge } from "@/components/ai/ai";
 import { Avatar, Badge, Button, Select } from "@/components/ui/primitives";
 import { FUNNELS, getStage } from "@/lib/constants";
-import { dayDiff, dueState, fmtAgo, fmtDateTime, fmtDue } from "@/lib/dates";
+import { dayDiff, dueState, fmtDateTime, fmtDue } from "@/lib/dates";
 import { daysInStage, stagnationLevel, type Alert, type TimelineItem } from "@/lib/selectors";
 import { useStore } from "@/lib/store";
 import type { Activity, ActivityType, Canal, Company, Deal, User } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 
+const TYPE_ICON: Record<string, LucideIcon> = {
+  Ligação: Phone,
+  WhatsApp: MessageCircle,
+  "E-mail": Mail,
+  Visita: MapPin,
+  Reunião: Users,
+  Cotação: FileText,
+  Homologação: ClipboardCheck,
+  Cadastro: Building2,
+  Suporte: Headset,
+  Nota: StickyNote,
+  IA: Sparkles,
+};
+
 export function TypeIcon({ tipo, size = 15, className }: { tipo: ActivityType | Canal; size?: number; className?: string }) {
-  const map: Record<string, ReactNode> = {
-    Ligação: <Phone size={size} />,
-    WhatsApp: <MessageCircle size={size} />,
-    "E-mail": <Mail size={size} />,
-    Visita: <MapPin size={size} />,
-    Reunião: <Users size={size} />,
-    Cotação: <FileText size={size} />,
-    Homologação: <ClipboardCheck size={size} />,
-    Cadastro: <Building2 size={size} />,
-    Suporte: <Headset size={size} />,
-    Nota: <StickyNote size={size} />,
-    Sistema: <Target size={size} />,
-    IA: <Sparkles size={size} />,
-    Outro: <Target size={size} />,
-  };
-  return <span className={cn("inline-flex", className)}>{map[tipo] ?? <Target size={size} />}</span>;
+  const Icon = TYPE_ICON[tipo] ?? Target;
+  return (
+    <span className={cn("inline-flex", className)}>
+      <Icon size={size} />
+    </span>
+  );
 }
 
 export function UserAvatar({ userId, size = 26 }: { userId: string; size?: number }) {
@@ -193,21 +198,6 @@ export function StageStepper({
           );
         })}
       </ol>
-    </div>
-  );
-}
-
-export function QualityMeter({ score, missing, hideLabel }: { score: number; missing: string[]; hideLabel?: boolean }) {
-  const tone = score >= 80 ? "bg-ok" : score >= 60 ? "bg-warn" : "bg-brand";
-  return (
-    <div title={missing.length ? `Falta: ${missing.join(", ")}` : "Cadastro completo"}>
-      <div className="flex items-center justify-between text-[11.5px] text-muted">
-        <span>{hideLabel ? "" : "Cadastro"}</span>
-        <span className={cn(score >= 60 ? "text-ink" : "text-brand")}>{score}%</span>
-      </div>
-      <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-soft">
-        <span className={cn("block h-full rounded-full", tone)} style={{ width: `${score}%` }} />
-      </div>
     </div>
   );
 }
@@ -476,10 +466,6 @@ export function AlertRow({ a, onAction, actionLabel }: { a: Alert; onAction?: ()
       )}
     </div>
   );
-}
-
-export function timeAgo(iso?: string) {
-  return iso ? fmtAgo(iso) : "—";
 }
 
 

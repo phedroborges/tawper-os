@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { UserAvatar } from "@/components/crm/crm";
 import { Segmented } from "@/components/ui/primitives";
-import { budgetUsers } from "@/lib/indicadores";
-import { FAIXA_LABEL, faixaRange, indicadoresDoPeriodo, MESES_MIN_LTV, vendasConsolidadas, type FaixaIndicadores, type OrcamentoRca } from "@/lib/indicadores";
+import { budgetUsers, FAIXA_LABEL, faixaRange, indicadoresDoPeriodo, MESES_MIN_LTV, vendasConsolidadas, type FaixaIndicadores, type OrcamentoRca } from "@/lib/indicadores";
 import { fetchOrcamento } from "@/lib/orcamento-client";
 import { useStore } from "@/lib/store";
 import { cn, moneyShort } from "@/lib/utils";
@@ -68,7 +67,6 @@ export function IndicadoresComerciais({ ownerId }: { ownerId?: string }) {
           Orçamento dos RCAs
         </Link>
       </div>
-      {orc?.semTabela && <div className="rounded-[6px] bg-amber-50 px-3 py-1.5 text-[12px] text-amber-900">Custo pela base de R$ 2.500 por RCA: falta aplicar a migration 0034.</div>}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Tile label="Receita" value={moneyShort(geral.receita)} sub={`${geral.vendas} vendas`} hint="Soma das vendas do período: as do funil e as importadas." />
         <Tile label="Ticket médio" value={geral.vendas ? moneyShort(geral.ticketMedio) : "—"} hint="Receita dividida pelo número de vendas do período." />

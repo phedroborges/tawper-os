@@ -44,6 +44,13 @@ const COMMERCIAL_ACTIONS = new Set([
   "criar_cliente",
 ]);
 
+function matchesQuick(r: AgentRecord, filter: QuickFilter) {
+  if (filter === "todos") return true;
+  if (filter === "audio") return Boolean(r.audio);
+  if (filter === "comercial") return r.gravou.some((g) => COMMERCIAL_ACTIONS.has(g));
+  return recordResult(r) === filter;
+}
+
 /** Aba Registros do Atendimento IA: o que cada vendedor informou pelo WhatsApp e o que virou ação no CRM. */
 export function RegistrosPanel() {
   const user = useCurrentUser();
@@ -117,32 +124,15 @@ export function RegistrosPanel() {
   // Contagens das pílulas de filtro, no período selecionado
   const pulse = useMemo(() => {
     const base = who ? periodRecords.filter((r) => r.userId === who) : periodRecords;
-    const total = base.length;
-    const gravados = base.filter((r) => recordResult(r) === "gravado");
-    const consultas = base.filter((r) => recordResult(r) === "consulta");
-    const erros = base.filter((r) => recordResult(r) === "erro");
-    const audios = base.filter((r) => r.audio);
-    const comerciais = base.filter((r) => r.gravou.some((g) => COMMERCIAL_ACTIONS.has(g)));
-
-    return {
-      total,
-      gravados: gravados.length,
-      consultas: consultas.length,
-      erros: erros.length,
-      audios: audios.length,
-      comerciais: comerciais.length,
-    };
+    const count = (filter: QuickFilter) => base.filter((r) => matchesQuick(r, filter)).length;
+    return { total: base.length, gravados: count("gravado"), consultas: count("consulta"), erros: count("erro"), audios: count("audio"), comerciais: count("comercial") };
   }, [periodRecords, who]);
 
   const rows = useMemo(() => {
     const n = normalize(q.trim());
     return periodRecords.filter((r) => {
       if (who && r.userId !== who) return false;
-      if (quickFilter === "gravado" && recordResult(r) !== "gravado") return false;
-      if (quickFilter === "consulta" && recordResult(r) !== "consulta") return false;
-      if (quickFilter === "erro" && recordResult(r) !== "erro") return false;
-      if (quickFilter === "audio" && !r.audio) return false;
-      if (quickFilter === "comercial" && !r.gravou.some((g) => COMMERCIAL_ACTIONS.has(g))) return false;
+      if (!matchesQuick(r, quickFilter)) return false;
       if (!n) return true;
       const company = companies.find((c) => c.id === r.companyId)?.nome ?? "";
       const seller = users.find((u) => u.id === r.userId)?.short ?? "";

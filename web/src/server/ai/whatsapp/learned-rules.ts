@@ -3,9 +3,9 @@ import "server-only";
 import { DEFAULT_LEARNED_RULES, type LearnedRule } from "@/lib/ia-sessions";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { supabaseOn } from "@/server/auth/team";
+import { isUuid } from "@/server/uuid";
 
 const SETTING_KEY = "whatsapp_ia_learned_rules";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const memoryStore: { rules: LearnedRule[]; loadedAt: number } = {
   rules: [...DEFAULT_LEARNED_RULES],
@@ -13,21 +13,11 @@ const memoryStore: { rules: LearnedRule[]; loadedAt: number } = {
 };
 
 /**
- * Carrega as Regras Aprendidas (do banco, em audit_events, ou do padrão em memória).
- * Usa cache curto (20s) para que o agente do WhatsApp injete as regras ativas sem custo de latência.
+ * Lê a versão mais recente do banco. Falha de leitura vira erro: cada gravação troca a lista inteira,
+ * e partir da cópia em memória (vazia logo após reiniciar) apagaria as regras já salvas.
  */
-export async function loadLearnedRules(forceRefresh = false): Promise<LearnedRule[]> {
-  const now = Date.now();
-  if (!forceRefresh && memoryStore.loadedAt > 0 && now - memoryStore.loadedAt < 20_000) {
-    return memoryStore.rules;
-  }
-
-  if (!supabaseOn()) {
-    memoryStore.loadedAt = now;
-    return memoryStore.rules;
-  }
-
-  try {
+export async function readLearnedRules(): Promise<LearnedRule[]> {
+  if (supabaseOn()) {
     const db = getSupabaseAdmin();
     // Cada gravação é um evento novo (audit_events só aceita inclusão); vale o mais recente.
     const res = await db
@@ -39,33 +29,37 @@ export async function loadLearnedRules(forceRefresh = false): Promise<LearnedRul
       .order("occurred_at", { ascending: false })
       .limit(1);
 
-    if (res.error) console.warn("[ia] não leu as regras aprendidas", res.error.message);
-    if (!res.error && res.data && res.data.length > 0) {
-      const meta = res.data[0].metadata as { rules?: LearnedRule[] } | null;
-      if (meta && Array.isArray(meta.rules)) {
-        memoryStore.rules = meta.rules;
-        memoryStore.loadedAt = now;
-        return memoryStore.rules;
-      }
-    }
-  } catch {
-    // Mantém regras em memória se a tabela não responder
+    if (res.error) throw new Error(`Não foi possível ler as regras aprendidas: ${res.error.message}`);
+    const saved = (res.data?.[0]?.metadata as { rules?: LearnedRule[] } | null | undefined)?.rules;
+    if (Array.isArray(saved)) memoryStore.rules = saved;
   }
 
-  memoryStore.loadedAt = now;
+  memoryStore.loadedAt = Date.now();
   return memoryStore.rules;
 }
 
-export async function saveLearnedRules(rules: LearnedRule[], actorProfileId?: string): Promise<LearnedRule[]> {
-  memoryStore.rules = rules;
-  memoryStore.loadedAt = Date.now();
+/**
+ * Regras para mostrar na tela e injetar no prompt, com cache curto (20s) para não custar latência ao agente.
+ * Se o banco não responder, vale a cópia em memória. Para gravar, parta de readLearnedRules.
+ */
+export async function loadLearnedRules(): Promise<LearnedRule[]> {
+  if (memoryStore.loadedAt > 0 && Date.now() - memoryStore.loadedAt < 20_000) return memoryStore.rules;
+  try {
+    return await readLearnedRules();
+  } catch (error) {
+    console.warn("[ia]", error instanceof Error ? error.message : error);
+    memoryStore.loadedAt = Date.now();
+    return memoryStore.rules;
+  }
+}
 
+export async function saveLearnedRules(rules: LearnedRule[], actorProfileId?: string): Promise<LearnedRule[]> {
   if (supabaseOn()) {
     const db = getSupabaseAdmin();
     const ativas = rules.filter((r) => r.active).length;
     const { error } = await db.from("audit_events").insert({
       organization_id: TAWPER_ORG_ID,
-      actor_id: actorProfileId && UUID.test(actorProfileId) ? actorProfileId : null,
+      actor_id: isUuid(actorProfileId) ? actorProfileId : null,
       actor_type: actorProfileId ? "user" : "ai",
       entity_type: "ai_agent",
       entity_id: TAWPER_ORG_ID,
@@ -73,9 +67,12 @@ export async function saveLearnedRules(rules: LearnedRule[], actorProfileId?: st
       new_value: `Regras aprendidas da IA atualizadas (${ativas} ativas)`,
       metadata: { rules },
     });
-    // Mantém em memória para o agente seguir funcionando, mas avisa quem salvou que não ficou gravado.
+    // Recusado pelo banco: a memória fica como estava, para a tela e o prompt não mostrarem regra que não foi gravada.
     if (error) throw new Error(`Não foi possível gravar as regras aprendidas: ${error.message}`);
   }
+
+  memoryStore.rules = rules;
+  memoryStore.loadedAt = Date.now();
 
   return memoryStore.rules;
 }
@@ -84,7 +81,7 @@ export async function appendLearnedRule(
   entry: Omit<LearnedRule, "id" | "createdAt">,
   actorProfileId?: string,
 ): Promise<LearnedRule> {
-  const current = await loadLearnedRules(true);
+  const current = await readLearnedRules();
   const normalizedNew = entry.rule.trim().toLowerCase();
   const existing = current.find((r) => r.rule.trim().toLowerCase() === normalizedNew);
   if (existing) return existing;
@@ -101,6 +98,6 @@ export async function appendLearnedRule(
 
 /** Retorna apenas os textos das regras ativas prontas para injetar no prompt do Agente de WhatsApp. */
 export async function activeLearnedRulesForPrompt(): Promise<string[]> {
-  const rules = await loadLearnedRules(false);
+  const rules = await loadLearnedRules();
   return rules.filter((r) => r.active && r.rule.trim().length > 0).map((r) => r.rule.trim());
 }

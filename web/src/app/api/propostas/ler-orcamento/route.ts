@@ -23,24 +23,17 @@ export interface ParsedErpBudget {
 }
 
 function parseJsonObject(text: string): Record<string, unknown> | null {
-  const trimmed = text.trim();
-  const unwrapped = trimmed.replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
-  try {
-    const val: unknown = JSON.parse(unwrapped);
-    return val && typeof val === "object" && !Array.isArray(val) ? (val as Record<string, unknown>) : null;
-  } catch {
-    const start = unwrapped.indexOf("{");
-    const end = unwrapped.lastIndexOf("}");
-    if (start >= 0 && end > start) {
-      try {
-        const val: unknown = JSON.parse(unwrapped.slice(start, end + 1));
-        return val && typeof val === "object" && !Array.isArray(val) ? (val as Record<string, unknown>) : null;
-      } catch {
-        return null;
-      }
+  const unwrapped = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```$/i, "").trim();
+  // Se o texto todo não for JSON, tenta só o trecho entre a primeira e a última chave.
+  for (const candidate of [unwrapped, unwrapped.slice(unwrapped.indexOf("{"), unwrapped.lastIndexOf("}") + 1)]) {
+    try {
+      const val: unknown = JSON.parse(candidate);
+      return val && typeof val === "object" && !Array.isArray(val) ? (val as Record<string, unknown>) : null;
+    } catch {
+      // próximo trecho
     }
-    return null;
   }
+  return null;
 }
 
 function normalizeParsedBudget(
@@ -119,6 +112,7 @@ async function readPdfWithAi(bytes: Uint8Array, fileName: string): Promise<Recor
 
   const gatewayEnabled = Boolean(process.env.AI_GATEWAY_API_KEY);
   const openAiKey = process.env.OPENAI_API_KEY;
+  const question = `Extraia número, valor total, condição de pagamento e resumo qualitativo do orçamento anexo (${fileName}).`;
 
   if (gatewayEnabled) {
     const models = (
@@ -139,7 +133,7 @@ async function readPdfWithAi(bytes: Uint8Array, fileName: string): Promise<Recor
             {
               role: "user",
               content: [
-                { type: "text", text: `Extraia número, valor total, condição de pagamento e resumo qualitativo do orçamento anexo (${fileName}).` },
+                { type: "text", text: question },
                 { type: "file", data: bytes, mediaType: "application/pdf", filename: fileName },
               ],
             },
@@ -175,7 +169,7 @@ async function readPdfWithAi(bytes: Uint8Array, fileName: string): Promise<Recor
               content: [
                 {
                   type: "text",
-                  text: `Extraia número, valor total, condição de pagamento e resumo qualitativo do orçamento anexo (${fileName}).`,
+                  text: question,
                 },
                 {
                   type: "file",

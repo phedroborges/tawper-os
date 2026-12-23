@@ -10,6 +10,7 @@ import type {
 import { stageKeyToDb } from "@/lib/crm-map";
 import { visibleCompanies, type Data } from "@/lib/selectors";
 import type { ActivityType, Prioridade, User } from "@/lib/types";
+import { fold } from "@/lib/utils";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { addActivityRecord, completeActivityRecord, moveDealRecord } from "@/server/persist";
 import { runCommand } from "@/server/commands";
@@ -60,10 +61,6 @@ function list(value: unknown) {
   return Array.isArray(value) ? value.map((item) => text(item, 100)).filter(Boolean).slice(0, 20) : [];
 }
 
-function normalize(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
-
 function uuid(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
@@ -86,7 +83,7 @@ function validActionPayload(action: AssistantActionProposal) {
 }
 
 export function isAssistantActionRequest(question: string) {
-  const value = normalize(question);
+  const value = fold(question);
   return (
     /\b(mov[ae]|mover|avanc[ea]|avancar|mud[ea]|alter[ea]|coloque|pass[ae])\b.{0,80}\b(etapa|fase|funil)\b/.test(value) ||
     /\b(mov[ae]|mover|avanc[ea]|avancar|mud[ea]|alter[ea]|coloque|pass[ae])\b.{0,80}\b(lead|qualificacao|apresentacao|cadastro|homologacao|aprovado|orcamento|negociacao|pos-venda|suporte|relacionamento|previsao|recompra)\b/.test(value) ||
@@ -115,7 +112,7 @@ function dataFrom(snapshot: Awaited<ReturnType<typeof loadCrmSnapshot>>): Data {
 
 function isActionContinuation(history: ChatTurn[] | undefined) {
   const lastAssistant = [...(history ?? [])].reverse().find((turn) => turn.role === "assistant")?.content ?? "";
-  const value = normalize(lastAssistant);
+  const value = fold(lastAssistant);
   return /antes de mover|para mover|requisitos? de|informe .*(resultado|tarefa|prazo|titulo)|acao.*confirm/.test(value);
 }
 
@@ -133,7 +130,6 @@ async function actionCatalog(snapshot: Awaited<ReturnType<typeof loadCrmSnapshot
   const requirements = (requirementsResult.data ?? []) as RequirementRow[];
   const funnelKey = new Map((funnelsResult.data ?? []).map((row) => [row.id as string, row.key as string]));
   const companies = visibleCompanies(dataFrom(snapshot), actor);
-  const visible = new Set(companies.map((company) => company.id));
   const funnelIdByKey = new Map(Array.from(funnelKey.entries()).map(([id, key]) => [key, id]));
   return {
     stages,
@@ -167,7 +163,6 @@ async function actionCatalog(snapshot: Awaited<ReturnType<typeof loadCrmSnapshot
       key: funnelKey.get(funnelId) ?? funnelId,
       stages: stages.filter((stage) => stage.funnel_id === funnelId).map((stage) => ({ id: stage.id, key: stage.key, name: stage.name, position: stage.position, terminal: stage.is_terminal })),
     })),
-    visible,
   };
 }
 

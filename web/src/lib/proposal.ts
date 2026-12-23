@@ -1,5 +1,5 @@
 import { EXECUTIVE_PAGES, openBudgetPdf } from "./budget-pdf";
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
 import { DEFAULT_PROPOSAL_STANDARD, type ProposalStandardConfig } from "./config";
 import { papelRotulo } from "./constants";
 import type { Company, Contact, Deal, User } from "./types";
@@ -315,15 +315,8 @@ function drawCoverImage(page: PDFPage, img: PDFImage, x: number, yTop: number, w
   const ih = img.height || 1;
   const boxRatio = w / h;
   const imgRatio = iw / ih;
-  let drawW = w;
-  let drawH = h;
-  if (imgRatio > boxRatio) {
-    drawH = h;
-    drawW = h * imgRatio;
-  } else {
-    drawW = w;
-    drawH = w / imgRatio;
-  }
+  const drawW = imgRatio > boxRatio ? h * imgRatio : w;
+  const drawH = imgRatio > boxRatio ? h : w / imgRatio;
   const dx = x + (w - drawW) / 2;
   const dyTop = yTop + (h - drawH) / 2;
   page.drawImage(img, {
@@ -748,31 +741,44 @@ export async function buildProposalPdfBytes(
   }
 
   // ------------------------------------------------------------------
-  // SLIDE 05 — PORTFÓLIO COMPLETO TAWPER (1/2): PRODUTOS, TERMINAIS E BANCADA
+  // SLIDES 05 E 06 — PORTFÓLIO COMPLETO (ITENS 01 A 12)
   // ------------------------------------------------------------------
-  {
-    const s5 = doc.addPage([W, H]);
-    rectTop(s5, 0, 0, W, H, C.white);
-    drawTopbarAndFooter(s5, fonts, {
+  const portfolioSlide = (slideNum: number, slide: { topic: string; footerLeft: string; kicker: string; title: string; accent: RGB; closing: string }, items: { num: string; tag: string; title: string; desc: string; accent: RGB }[]) => {
+    const page = doc.addPage([W, H]);
+    rectTop(page, 0, 0, W, H, C.white);
+    drawTopbarAndFooter(page, fonts, { topic: slide.topic, footerLeft: slide.footerLeft, slideNum, totalSlides: TAWPER_SLIDES });
+
+    drawKicker(page, fonts, 42, 74, slide.kicker, C.ink);
+    drawLines(page, slide.title, { x: 42, yTop: 94, font: bold, size: 24, maxWidth: W - 84, lineHeight: 28, color: C.ink, maxLines: 1 });
+
+    items.forEach((item, i) => {
+      const cx = 42 + (i % 2) * 384;
+      const cy = 142 + Math.floor(i / 2) * 116;
+      rectTop(page, cx, cy, 372, 104, C.paper, { color: C.line, width: 0.75 });
+      rectTop(page, cx, cy, 372, 3, item.accent);
+      rectTop(page, cx + 12, cy + 14, 26, 22, item.accent);
+      page.drawText(item.num, { x: cx + 18, y: H - (cy + 29), font: bold, size: 10, color: C.white });
+      page.drawText(pdfSafeText(item.tag), { x: cx + 46, y: H - (cy + 24), font: bold, size: 7.5, color: item.accent });
+      page.drawText(pdfSafeText(item.title), { x: cx + 46, y: H - (cy + 40), font: bold, size: 12, color: C.ink });
+      drawLines(page, item.desc, { x: cx + 12, yTop: cy + 50, font: regular, size: 9.2, maxWidth: 348, lineHeight: 12.5, color: C.muted, maxLines: 3 });
+    });
+
+    rectTop(page, 42, 496, W - 84, 30, C.ink);
+    rectTop(page, 42, 496, 4, 30, slide.accent);
+    page.drawText(pdfSafeText(slide.closing), { x: 56, y: H - 515, font: bold, size: 9, color: C.white });
+  };
+
+  portfolioSlide(
+    5,
+    {
       topic: "PORTFÓLIO COMPLETO TAWPER · PARTE 1 DE 2",
       footerLeft: "TAWPER · PORTFÓLIO DE PRODUTOS E EQUIPAMENTOS (1/2)",
-      slideNum: 5,
-      totalSlides: TAWPER_SLIDES,
-    });
-
-    drawKicker(s5, fonts, 42, 74, "DA ESCOLHA DO COMPONENTE À MONTAGEM NA BANCADA (ITENS 01 A 06)", C.ink);
-    drawLines(s5, "Produtos, conexões e equipamentos de oficina Tawper.", {
-      x: 42,
-      yTop: 94,
-      font: bold,
-      size: 24,
-      maxWidth: W - 84,
-      lineHeight: 28,
-      color: C.ink,
-      maxLines: 1,
-    });
-
-    const p1Items = [
+      kicker: "DA ESCOLHA DO COMPONENTE À MONTAGEM NA BANCADA (ITENS 01 A 06)",
+      title: "Produtos, conexões e equipamentos de oficina Tawper.",
+      accent: C.red,
+      closing: "Fluxo de Bancada Tawper: Especificação ISO/MSHA/CCS -> Corte preciso -> Seleção por cor -> Prensagem com final de curso -> Descontaminação.",
+    },
+    [
       {
         num: "01",
         tag: "ALTA PRESSÃO · ISO · MSHA · CCS",
@@ -815,65 +821,20 @@ export async function buildProposalPdfBytes(
         desc: "Remove resíduos internos de corte e borracha da mangueira antes da instalação, protegendo bombas e válvulas.",
         accent: C.blue,
       },
-    ];
+    ],
+  );
 
-    for (let i = 0; i < p1Items.length; i++) {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const cx = 42 + col * 384;
-      const cy = 142 + row * 116;
-      rectTop(s5, cx, cy, 372, 104, C.paper, { color: C.line, width: 0.75 });
-      rectTop(s5, cx, cy, 372, 3, p1Items[i].accent);
-      rectTop(s5, cx + 12, cy + 14, 26, 22, p1Items[i].accent);
-      s5.drawText(p1Items[i].num, { x: cx + 18, y: H - (cy + 29), font: bold, size: 10, color: C.white });
-      s5.drawText(pdfSafeText(p1Items[i].tag), { x: cx + 46, y: H - (cy + 24), font: bold, size: 7.5, color: p1Items[i].accent });
-      s5.drawText(pdfSafeText(p1Items[i].title), { x: cx + 46, y: H - (cy + 40), font: bold, size: 12, color: C.ink });
-      drawLines(s5, p1Items[i].desc, {
-        x: cx + 12,
-        yTop: cy + 50,
-        font: regular,
-        size: 9.2,
-        maxWidth: 348,
-        lineHeight: 12.5,
-        color: C.muted,
-        maxLines: 3,
-      });
-    }
-
-    rectTop(s5, 42, 496, W - 84, 30, C.ink);
-    rectTop(s5, 42, 496, 4, 30, C.red);
-    s5.drawText(
-      pdfSafeText("Fluxo de Bancada Tawper: Especificação ISO/MSHA/CCS -> Corte preciso -> Seleção por cor -> Prensagem com final de curso -> Descontaminação."),
-      { x: 56, y: H - 515, font: bold, size: 9, color: C.white }
-    );
-  }
-
-  // ------------------------------------------------------------------
-  // SLIDE 06 — PORTFÓLIO COMPLETO TAWPER (2/2): PROTEÇÃO, HYDRASENSE E SUPORTE
-  // ------------------------------------------------------------------
-  {
-    const s6 = doc.addPage([W, H]);
-    rectTop(s6, 0, 0, W, H, C.white);
-    drawTopbarAndFooter(s6, fonts, {
+  portfolioSlide(
+    6,
+    {
       topic: "PORTFÓLIO COMPLETO TAWPER · PARTE 2 DE 2",
       footerLeft: "TAWPER · PROTEÇÃO, INTELIGÊNCIA E SUPORTE TÉCNICO (2/2)",
-      slideNum: 6,
-      totalSlides: TAWPER_SLIDES,
-    });
-
-    drawKicker(s6, fonts, 42, 74, "PROTEÇÃO, RASTREABILIDADE, CAPACITAÇÃO E FORNECIMENTO DIRETO (ITENS 07 A 12)", C.ink);
-    drawLines(s6, "Identificação, HydraSense, Academy e suporte em campo.", {
-      x: 42,
-      yTop: 94,
-      font: bold,
-      size: 24,
-      maxWidth: W - 84,
-      lineHeight: 28,
-      color: C.ink,
-      maxLines: 1,
-    });
-
-    const p2Items = [
+      kicker: "PROTEÇÃO, RASTREABILIDADE, CAPACITAÇÃO E FORNECIMENTO DIRETO (ITENS 07 A 12)",
+      title: "Identificação, HydraSense, Academy e suporte em campo.",
+      accent: C.orange,
+      closing: "Ecossistema Integrado Tawper: Lacre retrátil + Gravação a laser -> Rastreabilidade HydraSense -> Tawper Academy -> Fornecimento direto.",
+    },
+    [
       {
         num: "07",
         tag: "ARMAZENAMENTO · TRANSPORTE · INSTALAÇÃO",
@@ -916,38 +877,8 @@ export async function buildProposalPdfBytes(
         desc: "Orientação presencial nas unidades e no campo + importação e fornecimento direto sem intermediação.",
         accent: C.red,
       },
-    ];
-
-    for (let i = 0; i < p2Items.length; i++) {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const cx = 42 + col * 384;
-      const cy = 142 + row * 116;
-      rectTop(s6, cx, cy, 372, 104, C.paper, { color: C.line, width: 0.75 });
-      rectTop(s6, cx, cy, 372, 3, p2Items[i].accent);
-      rectTop(s6, cx + 12, cy + 14, 26, 22, p2Items[i].accent);
-      s6.drawText(p2Items[i].num, { x: cx + 18, y: H - (cy + 29), font: bold, size: 10, color: C.white });
-      s6.drawText(pdfSafeText(p2Items[i].tag), { x: cx + 46, y: H - (cy + 24), font: bold, size: 7.5, color: p2Items[i].accent });
-      s6.drawText(pdfSafeText(p2Items[i].title), { x: cx + 46, y: H - (cy + 40), font: bold, size: 12, color: C.ink });
-      drawLines(s6, p2Items[i].desc, {
-        x: cx + 12,
-        yTop: cy + 50,
-        font: regular,
-        size: 9.2,
-        maxWidth: 348,
-        lineHeight: 12.5,
-        color: C.muted,
-        maxLines: 3,
-      });
-    }
-
-    rectTop(s6, 42, 496, W - 84, 30, C.ink);
-    rectTop(s6, 42, 496, 4, 30, C.orange);
-    s6.drawText(
-      pdfSafeText("Ecossistema Integrado Tawper: Lacre retrátil + Gravação a laser -> Rastreabilidade HydraSense -> Tawper Academy -> Fornecimento direto."),
-      { x: 56, y: H - 515, font: bold, size: 9, color: C.white }
-    );
-  }
+    ],
+  );
 
   // ------------------------------------------------------------------
   // SLIDE 07 — HYDRASENSE: O DNA DE CADA MANGUEIRA

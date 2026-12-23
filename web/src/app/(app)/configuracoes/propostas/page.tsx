@@ -17,32 +17,96 @@ import {
   Select,
   Textarea,
 } from "@/components/ui/primitives";
-import { DEFAULT_PROPOSAL_STANDARD, type ProposalStandardConfig } from "@/lib/config";
+import { proposalStandardOf, type ProposalStandardConfig } from "@/lib/config";
 import { isAdmin } from "@/lib/constants";
 import { useCurrentUser, useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui-store";
 import { useAction } from "@/lib/use-action";
 
-function normalizeStandard(raw?: ProposalStandardConfig | null): ProposalStandardConfig {
-  if (!raw) {
-    return {
-      ...DEFAULT_PROPOSAL_STANDARD,
-      validadesDias: [...DEFAULT_PROPOSAL_STANDARD.validadesDias],
-      condicoesPagamento: [...DEFAULT_PROPOSAL_STANDARD.condicoesPagamento],
-      opcoesFrete: [...DEFAULT_PROPOSAL_STANDARD.opcoesFrete],
-      opcoesEntrega: [...DEFAULT_PROPOSAL_STANDARD.opcoesEntrega],
-    };
-  }
-  return {
-    ...DEFAULT_PROPOSAL_STANDARD,
-    ...raw,
-    validadesDias: raw.validadesDias?.length ? [...raw.validadesDias] : [...DEFAULT_PROPOSAL_STANDARD.validadesDias],
-    condicoesPagamento: raw.condicoesPagamento?.length
-      ? [...raw.condicoesPagamento]
-      : [...DEFAULT_PROPOSAL_STANDARD.condicoesPagamento],
-    opcoesFrete: raw.opcoesFrete?.length ? [...raw.opcoesFrete] : [...DEFAULT_PROPOSAL_STANDARD.opcoesFrete],
-    opcoesEntrega: raw.opcoesEntrega?.length ? [...raw.opcoesEntrega] : [...DEFAULT_PROPOSAL_STANDARD.opcoesEntrega],
+/** Lista de opções de texto: escolher a padrão, remover e acrescentar. */
+function OptionList({
+  label,
+  heading,
+  value,
+  options,
+  removeTitle,
+  placeholder,
+  onDefault,
+  onRemove,
+  onAdd,
+}: {
+  label: string;
+  /** Com título, a lista também marca qual opção é a padrão. */
+  heading?: string;
+  value: string;
+  options: string[];
+  removeTitle: string;
+  placeholder: string;
+  onDefault: (value: string) => void;
+  onRemove: (value: string) => void;
+  /** Devolve true quando a opção entrou, para limpar o campo. */
+  onAdd: (value: string) => boolean;
+}) {
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    if (onAdd(draft)) setDraft("");
   };
+  const list = (
+    <ul className="divide-y divide-line/60 rounded-[6px] border border-line bg-white">
+      {options.map((opt) => (
+        <li key={opt} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
+          <span className="min-w-0 truncate text-ink">
+            {opt}
+            {heading && value === opt && (
+              <Badge tone="green" className="ml-2">
+                Padrão
+              </Badge>
+            )}
+          </span>
+          <button type="button" onClick={() => onRemove(opt)} className="rounded p-1 text-muted hover:bg-brand-soft hover:text-brand" title={removeTitle}>
+            <Trash2 size={14} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="space-y-4 border-t border-line/70 px-4 py-4">
+      <Field label={label}>
+        <Select value={value} onChange={(e) => onDefault(e.target.value)}>
+          {options.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {heading ? (
+        <div className="space-y-1.5">
+          <div className="text-[12px] font-semibold text-ink">{heading}</div>
+          {list}
+        </div>
+      ) : (
+        list
+      )}
+      <div className="flex gap-2">
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={placeholder}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <Button size="sm" variant="outline" onClick={add}>
+          <Plus size={14} /> Adicionar
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 export default function ConfigPropostasPage() {
@@ -52,11 +116,8 @@ export default function ConfigPropostasPage() {
   const toast = useUI((x) => x.toast);
   const saveAction = useAction();
 
-  const [form, setForm] = useState<ProposalStandardConfig>(() => normalizeStandard(s.config.proposalStandard));
-  const [newPayment, setNewPayment] = useState("");
+  const [form, setForm] = useState<ProposalStandardConfig>(() => proposalStandardOf(s.config.proposalStandard));
   const [newValidity, setNewValidity] = useState("");
-  const [newFreight, setNewFreight] = useState("");
-  const [newDelivery, setNewDelivery] = useState("");
 
   if (!isAdmin(user)) {
     return (
@@ -68,15 +129,15 @@ export default function ConfigPropostasPage() {
     );
   }
 
-  const addOption = (field: "condicoesPagamento" | "opcoesFrete" | "opcoesEntrega", rawValue: string, clear: () => void) => {
+  const addOption = (field: "condicoesPagamento" | "opcoesFrete" | "opcoesEntrega", rawValue: string) => {
     const val = rawValue.trim();
-    if (!val) return;
+    if (!val) return false;
     if (form[field].some((x) => x.toLowerCase() === val.toLowerCase())) {
       toast("Opção já cadastrada", { tone: "warn" });
-      return;
+      return false;
     }
     setForm((cur) => ({ ...cur, [field]: [...cur[field], val] }));
-    clear();
+    return true;
   };
 
   const removeOption = (
@@ -124,6 +185,14 @@ export default function ConfigPropostasPage() {
     });
   };
 
+  const optionProps = (listField: Parameters<typeof removeOption>[0], defaultField: Parameters<typeof removeOption>[1]) => ({
+    value: form[defaultField],
+    options: form[listField],
+    onDefault: (value: string) => setForm((cur) => ({ ...cur, [defaultField]: value })),
+    onRemove: (value: string) => removeOption(listField, defaultField, value),
+    onAdd: (value: string) => addOption(listField, value),
+  });
+
   const handleSave = () => {
     void saveAction.run(async () => {
       await saveConfig("proposalStandard", form);
@@ -134,7 +203,7 @@ export default function ConfigPropostasPage() {
   };
 
   const handleReset = () => {
-    setForm(normalizeStandard(null));
+    setForm(proposalStandardOf(null));
     toast("Padrão restaurado no formulário", { sub: "Clique em Salvar alterações para aplicar." });
   };
 
@@ -169,67 +238,13 @@ export default function ConfigPropostasPage() {
             title="Condições de Pagamento"
             action={<Badge tone="navy">{form.condicoesPagamento.length} opções</Badge>}
           />
-          <div className="space-y-4 border-t border-line/70 px-4 py-4">
-            <Field label="Condição padrão nas novas propostas">
-              <Select
-                value={form.condicaoPagamento}
-                onChange={(e) => setForm((cur) => ({ ...cur, condicaoPagamento: e.target.value }))}
-              >
-                {form.condicoesPagamento.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-
-            <div className="space-y-1.5">
-              <div className="text-[12px] font-semibold text-ink">Opções disponíveis</div>
-              <ul className="divide-y divide-line/60 rounded-[6px] border border-line bg-white">
-                {form.condicoesPagamento.map((opt) => (
-                  <li key={opt} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
-                    <span className="min-w-0 truncate text-ink">
-                      {opt}
-                      {form.condicaoPagamento === opt && (
-                        <Badge tone="green" className="ml-2">
-                          Padrão
-                        </Badge>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => removeOption("condicoesPagamento", "condicaoPagamento", opt)}
-                      className="rounded p-1 text-muted hover:bg-brand-soft hover:text-brand"
-                      title="Remover condição"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="flex gap-2">
-              <Input
-                value={newPayment}
-                onChange={(e) => setNewPayment(e.target.value)}
-                placeholder="Ex.: 30/60/90/120 dias ou Sinal 30% + 28 DDL"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addOption("condicoesPagamento", newPayment, () => setNewPayment(""));
-                  }
-                }}
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => addOption("condicoesPagamento", newPayment, () => setNewPayment(""))}
-              >
-                <Plus size={14} /> Adicionar
-              </Button>
-            </div>
-          </div>
+          <OptionList
+            label="Condição padrão nas novas propostas"
+            heading="Opções disponíveis"
+            removeTitle="Remover condição"
+            placeholder="Ex.: 30/60/90/120 dias ou Sinal 30% + 28 DDL"
+            {...optionProps("condicoesPagamento", "condicaoPagamento")}
+          />
         </Card>
 
         <Card>
@@ -302,108 +317,17 @@ export default function ConfigPropostasPage() {
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader kicker="Logística" title="Opções de Frete" />
-          <div className="space-y-4 border-t border-line/70 px-4 py-4">
-            <Field label="Frete padrão">
-              <Select
-                value={form.frete}
-                onChange={(e) => setForm((cur) => ({ ...cur, frete: e.target.value }))}
-              >
-                {form.opcoesFrete.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <ul className="divide-y divide-line/60 rounded-[6px] border border-line bg-white">
-              {form.opcoesFrete.map((opt) => (
-                <li key={opt} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
-                  <span className="min-w-0 truncate text-ink">{opt}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeOption("opcoesFrete", "frete", opt)}
-                    className="rounded p-1 text-muted hover:bg-brand-soft hover:text-brand"
-                    title="Remover opção de frete"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="flex gap-2">
-              <Input
-                value={newFreight}
-                onChange={(e) => setNewFreight(e.target.value)}
-                placeholder="Nova opção de frete..."
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addOption("opcoesFrete", newFreight, () => setNewFreight(""));
-                  }
-                }}
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => addOption("opcoesFrete", newFreight, () => setNewFreight(""))}
-              >
-                <Plus size={14} /> Adicionar
-              </Button>
-            </div>
-          </div>
+          <OptionList label="Frete padrão" removeTitle="Remover opção de frete" placeholder="Nova opção de frete..." {...optionProps("opcoesFrete", "frete")} />
         </Card>
 
         <Card>
           <CardHeader kicker="Atendimento" title="Prazos de Entrega / Implantação" />
-          <div className="space-y-4 border-t border-line/70 px-4 py-4">
-            <Field label="Prazo de entrega padrão">
-              <Select
-                value={form.prazoEntrega}
-                onChange={(e) => setForm((cur) => ({ ...cur, prazoEntrega: e.target.value }))}
-              >
-                {form.opcoesEntrega.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <ul className="divide-y divide-line/60 rounded-[6px] border border-line bg-white">
-              {form.opcoesEntrega.map((opt) => (
-                <li key={opt} className="flex items-center justify-between gap-2 px-3 py-2 text-[13px]">
-                  <span className="min-w-0 truncate text-ink">{opt}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeOption("opcoesEntrega", "prazoEntrega", opt)}
-                    className="rounded p-1 text-muted hover:bg-brand-soft hover:text-brand"
-                    title="Remover prazo"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="flex gap-2">
-              <Input
-                value={newDelivery}
-                onChange={(e) => setNewDelivery(e.target.value)}
-                placeholder="Novo prazo de entrega / implantação..."
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addOption("opcoesEntrega", newDelivery, () => setNewDelivery(""));
-                  }
-                }}
-              />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => addOption("opcoesEntrega", newDelivery, () => setNewDelivery(""))}
-              >
-                <Plus size={14} /> Adicionar
-              </Button>
-            </div>
-          </div>
+          <OptionList
+            label="Prazo de entrega padrão"
+            removeTitle="Remover prazo"
+            placeholder="Novo prazo de entrega / implantação..."
+            {...optionProps("opcoesEntrega", "prazoEntrega")}
+          />
         </Card>
       </div>
 

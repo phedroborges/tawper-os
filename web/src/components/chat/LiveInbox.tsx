@@ -3,7 +3,6 @@
 import { ArrowLeft, Ellipsis, MessageCircle, Search, Trash2, UserRound, UserRoundCog } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { ClientPanel } from "@/components/chat/ClientPanel";
-import { ConversasReady } from "@/components/chat/ConversasLoading";
 import { MenuItem, Popover } from "@/components/ui/overlay";
 import { Button, Empty } from "@/components/ui/primitives";
 import { canonicalWhatsApp, formatWhatsApp, normalizeWhatsApp } from "@/lib/br-ids";
@@ -103,7 +102,6 @@ export function LiveInbox({ initial, selected: selectedPeer, onSelect }: { initi
 
   return (
     <div className="@container">
-      <ConversasReady />
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
         <h1 className="text-[19px] font-bold tracking-[-0.01em] text-ink">Conversas</h1>
         <span className="inline-flex items-center gap-1.5 text-[12px] text-muted">

@@ -4,6 +4,7 @@
 
 import { ACTION_LABEL, formatRecordMark, recordResult, type AgentRecord } from "./registros";
 import type { Activity, Company, Interaction, User } from "./types";
+import { fold } from "./utils";
 
 export type InterventionLevel = "intervencao" | "atencao" | "normal" | "revisado";
 
@@ -123,8 +124,8 @@ export interface IaSessionBlock {
   consultsCount: number;
   errorsCount: number;
   pendingActionsCount: number;
-  /** Taxa de resolução autônoma sem erros/intervenção (0-100). */
-  iaScorePct: number;
+  /** Taxa de resolução autônoma sem erros/intervenção (0-100). Sem atendimento gravado não há nota. */
+  iaScorePct?: number;
   avgLatencyMs: number;
   lastActivityAt: string;
   lastQuestion: string;
@@ -190,7 +191,8 @@ export interface IaSessionsSummary {
   messagesFromSeller: number;
   messagesFromIa: number;
   totalWrites: number;
-  iaScorePct: number;
+  /** null = ainda não há dado para calcular. */
+  iaScorePct: number | null;
   avgLatencyMs: number;
   /** Métricas avançadas de inteligência */
   closedWithRecordCount: number;
@@ -200,9 +202,9 @@ export interface IaSessionsSummary {
   iaErrorsCount: number;
   teamOrderIssuesCount: number;
   autoHealedCount: number;
-  fluencyScorePct: number;
+  fluencyScorePct: number | null;
   disconnectionsCount: number;
-  teamOrderQualityPct: number;
+  teamOrderQualityPct: number | null;
 }
 
 const PROBLEM_MARKS = new Set([
@@ -242,16 +244,10 @@ export function evaluateSellerOrderQuality(input: {
   resposta?: string;
 }): OrderQualityEvaluation {
   const q = (input.question ?? "").trim();
-  const lower = q
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+  const lower = fold(q);
   const gravou = input.gravou ?? [];
   const marcas = input.marcas ?? [];
-  const respLower = (input.resposta ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+  const respLower = fold(input.resposta);
 
   // Comandos curtos de controle ("confirmar", "ok", "errou", "desfazer") ou simples consulta de agenda
   const isControlCmd = /^(confirmar|confirmo|cancelar|desfazer|errou|ta errado|esta errado|ok|obrigado|valeu|bom dia|boa tarde)$/i.test(
@@ -363,6 +359,19 @@ export function evaluateSellerOrderQuality(input: {
   };
 }
 
+const orderQualityOf = (run: IaRunAudit) =>
+  evaluateSellerOrderQuality({
+    question: run.pergunta,
+    hasCompanyId: Boolean(run.companyId),
+    gravou: run.gravou,
+    marcas: run.marcas,
+    resposta: run.resposta,
+  });
+
+const wasAutoHealed = (run: IaRunAudit) => run.marcas.some((m) => m.startsWith("auto_corrigido:")) || Boolean(run.evaluator?.autoHealed);
+
+const NOT_HEALED = { autoHealed: false, autoHealActions: [] as string[], autoHealNotifiedWhatsapp: false };
+
 /**
  * Analisa uma execução (run) sob a ótica da IA Avaliadora:
  * separa se a falha foi da IA de Atendimento ou se foi pedido incompleto da equipe,
@@ -372,15 +381,7 @@ export function analyzeRunWithEvaluator(
   run: IaRunAudit,
   companyName?: string,
 ): EvaluatorAuditReport {
-  const order =
-    run.orderQuality ??
-    evaluateSellerOrderQuality({
-      question: run.pergunta,
-      hasCompanyId: Boolean(run.companyId),
-      gravou: run.gravou,
-      marcas: run.marcas,
-      resposta: run.resposta,
-    });
+  const order = run.orderQuality ?? orderQualityOf(run);
 
   const autoHealMark = run.marcas.find((m) => m.startsWith("auto_corrigido:"));
   const autoHealNotified = run.marcas.includes("auto_corrigido_avisado_whatsapp");
@@ -433,9 +434,7 @@ export function analyzeRunWithEvaluator(
       rootCause: "queda_conexao",
       rootCauseLabel: "Instabilidade técnica / Queda de resposta do modelo",
       iaErrorDetail: run.errorMessage || "O modelo demorou ou caiu durante o processamento deste turno.",
-      autoHealed: false,
-      autoHealActions: [],
-      autoHealNotifiedWhatsapp: false,
+      ...NOT_HEALED,
     };
   }
 
@@ -448,9 +447,7 @@ export function analyzeRunWithEvaluator(
         order.missing.length > 0
           ? `O vendedor enviou o relato sem informar: ${order.missing.join(", ")}. A IA perguntou para concluir.`
           : `Faltou dado obrigatório no relato (${toolRefused.map(formatRecordMark).join(", ")}).`,
-      autoHealed: false,
-      autoHealActions: [],
-      autoHealNotifiedWhatsapp: false,
+      ...NOT_HEALED,
     };
   }
 
@@ -463,9 +460,7 @@ export function analyzeRunWithEvaluator(
           .filter((m) => isProblemMark(m))
           .map(formatRecordMark)
           .join(" · ") || "A IA não concluiu a gravação esperada para o pedido do vendedor.",
-      autoHealed: false,
-      autoHealActions: [],
-      autoHealNotifiedWhatsapp: false,
+      ...NOT_HEALED,
       learnedRuleText,
     };
   }
@@ -475,18 +470,14 @@ export function analyzeRunWithEvaluator(
       rootCause: "pedido_incompleto_equipe",
       rootCauseLabel: "Aguardando complemento do vendedor",
       teamIssueDetail: order.feedback,
-      autoHealed: false,
-      autoHealActions: [],
-      autoHealNotifiedWhatsapp: false,
+      ...NOT_HEALED,
     };
   }
 
   return {
     rootCause: "ok",
     rootCauseLabel: "Atendimento fluindo normalmente",
-    autoHealed: false,
-    autoHealActions: [],
-    autoHealNotifiedWhatsapp: false,
+    ...NOT_HEALED,
   };
 }
 
@@ -502,15 +493,15 @@ export function classifySessionIntervention(input: {
   pendingActionsCount: number;
   writesCount: number;
   consultsCount: number;
-  iaScorePct: number;
+  iaScorePct?: number;
   avgLatencyMs: number;
   conversationState: ConversationClosureState;
   pendingOwner: PendingOwner;
-  fluencyScorePct: number;
-  turnsPerClosure: number;
+  fluencyScorePct?: number;
+  turnsPerClosure?: number;
   disconnectionsCount: number;
   autoHealedCount: number;
-  sellerOrderScorePct: number;
+  sellerOrderScorePct?: number;
 } {
   const nowMs = input.nowMs ?? Date.now();
   const runs = [...input.runs].sort((a, b) => b.at.localeCompare(a.at));
@@ -542,23 +533,14 @@ export function classifySessionIntervention(input: {
       marcas: r.marcas,
     };
     const res = recordResult(asRecord);
-    const isAutoHealed =
-      r.marcas.some((m) => m.startsWith("auto_corrigido:")) || Boolean(r.evaluator?.autoHealed);
+    const isAutoHealed = wasAutoHealed(r);
     if (isAutoHealed) autoHealedCount++;
 
     if (r.marcas.some((m) => isDisconnectionMark(m)) || (r.status === "failed" && r.errorMessage)) {
       disconnectionsCount++;
     }
 
-    const orderEval =
-      r.orderQuality ??
-      evaluateSellerOrderQuality({
-        question: r.pergunta,
-        hasCompanyId: Boolean(r.companyId),
-        gravou: r.gravou,
-        marcas: r.marcas,
-        resposta: r.resposta,
-      });
+    const orderEval = r.orderQuality ?? orderQualityOf(r);
     orderScoreSum += orderEval.score;
     orderScoreN++;
 
@@ -630,8 +612,7 @@ export function classifySessionIntervention(input: {
 
   const unresolvedErrors = runs.filter((r) => {
     const rev = r.marcas.some((m) => m.startsWith("revisado:"));
-    const healed =
-      r.marcas.some((m) => m.startsWith("auto_corrigido:")) || Boolean(r.evaluator?.autoHealed);
+    const healed = wasAutoHealed(r);
     const evalReport = r.evaluator ?? analyzeRunWithEvaluator(r);
     const bad =
       r.status === "failed" ||
@@ -669,15 +650,15 @@ export function classifySessionIntervention(input: {
 
   const totalRuns = runs.length;
   const iaScorePct =
-    totalRuns > 0 ? Math.max(0, Math.round(((totalRuns - errorsCount) / totalRuns) * 100)) : 100;
+    totalRuns > 0 ? Math.max(0, Math.round(((totalRuns - errorsCount) / totalRuns) * 100)) : undefined;
   const avgLatencyMs = latencyN > 0 ? Math.round(latencySum / latencyN) : 0;
-  const sellerOrderScorePct = orderScoreN > 0 ? Math.round(orderScoreSum / orderScoreN) : 100;
+  const sellerOrderScorePct = orderScoreN > 0 ? Math.round(orderScoreSum / orderScoreN) : undefined;
 
   const totalMsgs = messages.length || totalRuns * 2;
   const closures = Math.max(1, writesCount + consultsCount);
-  const turnsPerClosure = Number((totalMsgs / closures).toFixed(1));
+  const turnsPerClosure = totalRuns > 0 ? Number((totalMsgs / closures).toFixed(1)) : undefined;
   const fluencyPenalty = errorsCount * 18 + fallbackCount * 10 + (pendingActionsCount > 0 ? 8 : 0);
-  const fluencyScorePct = Math.max(25, Math.min(100, 100 - fluencyPenalty));
+  const fluencyScorePct = totalRuns > 0 ? Math.max(25, Math.min(100, 100 - fluencyPenalty)) : undefined;
 
   return {
     level,
@@ -700,29 +681,28 @@ export function classifySessionIntervention(input: {
 }
 
 export function summarizeIaSessions(sessions: IaSessionBlock[]): IaSessionsSummary {
+  const sum = (value: (s: IaSessionBlock) => number) => sessions.reduce((acc, s) => acc + value(s), 0);
   const totalSessions = sessions.length;
   const activeNow = sessions.filter((s) => s.status === "active").length;
   const needsIntervention = sessions.filter((s) => s.intervention === "intervencao").length;
   const attentionCount = sessions.filter((s) => s.intervention === "atencao").length;
-  const messagesFromSeller = sessions.reduce((sum, s) => sum + s.messagesFromSeller, 0);
-  const messagesFromIa = sessions.reduce((sum, s) => sum + s.messagesFromIa, 0);
-  const totalMessages = sessions.reduce((sum, s) => sum + s.messagesTotal, 0);
-  const totalWrites = sessions.reduce((sum, s) => sum + s.writesCount, 0);
+  const messagesFromSeller = sum((s) => s.messagesFromSeller);
+  const messagesFromIa = sum((s) => s.messagesFromIa);
+  const totalMessages = sum((s) => s.messagesTotal);
+  const totalWrites = sum((s) => s.writesCount);
 
   const allRuns = sessions.flatMap((s) => s.runs);
   const totalRuns = allRuns.length;
-  const errorRuns = sessions.reduce((sum, s) => sum + s.errorsCount, 0);
+  const errorRuns = sum((s) => s.errorsCount);
   const iaScorePct =
     totalRuns > 0
       ? Math.max(0, Math.round(((totalRuns - errorRuns) / totalRuns) * 100))
-      : sessions.length > 0
-        ? Math.round(sessions.reduce((sum, s) => sum + s.iaScorePct, 0) / sessions.length)
-        : 100;
+      : null;
 
   const latSessions = sessions.filter((s) => s.avgLatencyMs > 0);
   const avgLatencyMs =
     latSessions.length > 0
-      ? Math.round(latSessions.reduce((sum, s) => sum + s.avgLatencyMs, 0) / latSessions.length)
+      ? Math.round(latSessions.reduce((acc, s) => acc + s.avgLatencyMs, 0) / latSessions.length)
       : 0;
 
   const closedWithRecordCount = sessions.filter(
@@ -746,27 +726,17 @@ export function summarizeIaSessions(sessions: IaSessionBlock[]): IaSessionsSumma
     (s) => s.pendingOwner === "equipe" || (s.intervention === "atencao" && s.pendingActionsCount > 0),
   ).length;
 
-  const autoHealedCount = sessions.reduce((sum, s) => sum + (s.autoHealedCount ?? 0), 0);
-  const disconnectionsCount = sessions.reduce((sum, s) => sum + (s.disconnectionsCount ?? 0), 0);
-  const teamOrderIssuesCount = sessions.reduce(
-    (sum, s) => sum + (s.badOrderExamples?.length ?? 0),
-    0,
-  );
+  const autoHealedCount = sum((s) => s.autoHealedCount ?? 0);
+  const disconnectionsCount = sum((s) => s.disconnectionsCount ?? 0);
+  const teamOrderIssuesCount = sum((s) => s.badOrderExamples?.length ?? 0);
 
-  const fluencyScorePct =
-    sessions.length > 0
-      ? Math.round(
-          sessions.reduce((sum, s) => sum + (s.fluencyScorePct ?? s.iaScorePct), 0) /
-            sessions.length,
-        )
-      : 100;
-
-  const teamOrderQualityPct =
-    sessions.length > 0
-      ? Math.round(
-          sessions.reduce((sum, s) => sum + (s.sellerOrderScorePct ?? 88), 0) / sessions.length,
-        )
-      : 100;
+  // Só entram na média as conversas que têm o dado.
+  const average = (values: (number | undefined)[]) => {
+    const known = values.filter((v): v is number => v !== undefined);
+    return known.length > 0 ? Math.round(known.reduce((sum, v) => sum + v, 0) / known.length) : null;
+  };
+  const fluencyScorePct = average(sessions.map((s) => s.fluencyScorePct));
+  const teamOrderQualityPct = average(sessions.map((s) => s.sellerOrderScorePct));
 
   return {
     totalSessions,
@@ -1035,13 +1005,7 @@ export function buildDemoIaSessions(input: {
           ];
 
     for (const r of runs) {
-      r.orderQuality = evaluateSellerOrderQuality({
-        question: r.pergunta,
-        hasCompanyId: Boolean(r.companyId),
-        gravou: r.gravou,
-        marcas: r.marcas,
-        resposta: r.resposta,
-      });
+      r.orderQuality = orderQualityOf(r);
       r.evaluator = analyzeRunWithEvaluator(r, r.companyName);
     }
 

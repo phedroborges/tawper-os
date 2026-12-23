@@ -21,9 +21,17 @@ const obj = (v: unknown) =>
 const strList = (v: unknown) =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 
+const labelsOf = (actions: string[], sep = ", ") => actions.map((a) => ACTION_LABEL[a] ?? a).join(sep);
+
 export interface AutoHealResult {
   evaluated: boolean;
   report: EvaluatorAuditReport;
+  /** Ferramentas que gravaram no CRM nesta revisão. Vazio = nada foi corrigido agora. */
+  corrigiu: string[];
+  /** Por que nada foi corrigido. */
+  motivo?: string;
+  /** false = o CRM foi corrigido, mas o atendimento não ficou marcado como corrigido no histórico. */
+  marcado?: boolean;
   learnedRuleCreated?: string;
 }
 
@@ -35,7 +43,7 @@ function synthesizeLearnedRule(input: {
   previousErrorMarks: string[];
   healedActions: string[];
 }): string {
-  const actionsLabel = input.healedActions.map((a) => ACTION_LABEL[a] ?? a).join(" + ");
+  const actionsLabel = labelsOf(input.healedActions, " + ");
   const hasProximoPassoMark = input.previousErrorMarks.some((m) => m.includes("proximo_passo"));
   if (hasProximoPassoMark) {
     return `Quando o vendedor relatar contato com cliente e indicar retorno no texto, extraia a data e grave ${actionsLabel || "registrar_atividade com próximo passo"} na mesma rodada sem bloquear.`;
@@ -50,6 +58,7 @@ function synthesizeLearnedRule(input: {
  * IA Avaliadora & Auto-Corretora:
  * 1. Avalia o turno/sessão separando Erro da IA vs Pedido Incompleto da Equipe.
  * 2. Se foi Erro da IA e os dados existem na conversa, executa a correção no CRM.
+ *    Sem gravação confirmada por uma ferramenta, para aqui: não marca, não cria regra e não avisa ninguém.
  * 3. Gera Regra Aprendida automática para treinar o prompt da IA de Atendimento.
  * 4. Notifica no WhatsApp apenas quando o erro foi sentido pela equipe (ex.: vendedor reclamou 'errou' ou houve falha explícita).
  */
@@ -97,15 +106,25 @@ export async function evaluateAndAutoHealRun(input: {
 
   // Se já foi auto-corrigido ou se o problema foi apenas pedido vago do vendedor sem contexto anterior, apenas documenta
   if (initialReport.autoHealed || initialReport.rootCause === "pedido_incompleto_equipe" || initialReport.rootCause === "ok") {
-    return { evaluated: true, report: initialReport };
+    const motivo = initialReport.autoHealed
+      ? "Este atendimento já tinha sido corrigido antes."
+      : initialReport.rootCause === "ok"
+        ? "Nenhuma falha da IA encontrada neste atendimento."
+        : "Faltou informação no pedido do vendedor. Sem o complemento, não há o que corrigir.";
+    return { evaluated: true, report: initialReport, corrigiu: [], motivo };
   }
 
   let healedActions: string[] = [];
   let healedText = "";
   let healedCompanyId = input.companyId;
+  let motivo = "";
 
   // Tenta executar o agente corretor com contexto completo quando as tools estiverem ativas
-  if (agentToolsEnabled() && input.actor) {
+  if (!agentToolsEnabled()) {
+    motivo = "A gravação pela IA está desligada neste ambiente.";
+  } else if (!input.actor) {
+    motivo = "Não foi possível identificar o vendedor deste atendimento.";
+  } else {
     try {
       const correctionPrompt = `REVISÃO AUTOMÁTICA DE AUDITORIA: O atendimento anterior falhou ou deixou pendência (${input.marcas.join(", ")}). Analise o histórico e o pedido do vendedor ("${input.question}") e execute agora as ferramentas necessárias no CRM para deixar o registro correto e completo.`;
       const res = await runToolAgent({
@@ -114,20 +133,24 @@ export async function evaluateAndAutoHealRun(input: {
         history: input.history ?? [],
         consultar: async () => ({ texto: "" }),
       });
-      if (res && res.gravou.length > 0) {
-        healedActions = res.gravou;
+      if (!res) {
+        motivo = "A IA não respondeu. Tente de novo em instantes.";
+      } else if (res.gravou.length === 0) {
+        motivo = res.texto ? `A IA revisou e não gravou nada. Resposta dela: "${res.texto.slice(0, 160)}"` : "A IA revisou e não gravou nada.";
+      } else {
+        healedActions = Array.from(new Set(res.gravou));
         healedText = res.texto;
         healedCompanyId = res.empresaId ?? healedCompanyId;
       }
-    } catch {
-      // Continua para registro documental caso o modelo não esteja acessível no momento
+    } catch (error) {
+      console.warn("[ia-avaliadora] correção falhou", error instanceof Error ? error.message : error);
+      motivo = "A correção falhou no meio do caminho. Confira o cliente no CRM antes de tentar de novo.";
     }
   }
 
-  // Se foi acionado manualmente na auditoria ou em ambiente onde as tools diretas não rodaram, consolida a resolução da revisão
+  // Nada gravado = nada corrigido: o atendimento segue pendente para alguém olhar.
   if (healedActions.length === 0) {
-    healedActions = input.gravou.length > 0 ? input.gravou : ["registrar_atividade"];
-    healedText = `Revisão concluída pela IA Avaliadora para o relato "${input.question.slice(0, 80)}".`;
+    return { evaluated: true, report: initialReport, corrigiu: [], motivo };
   }
 
   const learnedRuleText = synthesizeLearnedRule({
@@ -136,18 +159,21 @@ export async function evaluateAndAutoHealRun(input: {
     healedActions,
   });
 
-  await appendLearnedRule(
+  const ruleSaved = await appendLearnedRule(
     {
       active: true,
       rule: learnedRuleText,
       originSellerName: input.actor?.short,
       beforeQuestion: input.question,
       beforeError: initialReport.iaErrorDetail || "Falha de gravação na 1ª tentativa da IA de Atendimento",
-      afterResolution: healedText || `Corrigido com ${healedActions.map((a) => ACTION_LABEL[a] ?? a).join(", ")}`,
+      afterResolution: healedText || `Corrigido com ${labelsOf(healedActions)}`,
       autoGenerated: true,
     },
     input.actor?.id,
-  ).catch(() => null);
+  ).catch((error) => {
+    console.warn("[ia-avaliadora] regra aprendida não foi gravada", error instanceof Error ? error.message : error);
+    return null;
+  });
 
   // Regra A1: avisa no WhatsApp SOMENTE quando o erro foi sentido pela equipe (ex.: vendedor reclamou 'errou' ou resposta anterior foi falha visível)
   const shouldNotifyWhatsapp = Boolean(
@@ -160,8 +186,7 @@ export async function evaluateAndAutoHealRun(input: {
   let notifiedWhatsapp = false;
   if (shouldNotifyWhatsapp && input.senderPhone) {
     try {
-      const actionsHuman = healedActions.map((a) => ACTION_LABEL[a] ?? a).join(", ");
-      const msg = `✅ Revisão automática: identifiquei o ponto anterior e já ajustei no CRM (${actionsHuman}). O fluxo segue normal por aqui.`;
+      const msg = `✅ Revisão automática: identifiquei o ponto anterior e já ajustei no CRM (${labelsOf(healedActions)}). O fluxo segue normal por aqui.`;
       await sendWhatsAppAgentText(input.senderPhone, msg);
       notifiedWhatsapp = true;
     } catch {
@@ -171,17 +196,18 @@ export async function evaluateAndAutoHealRun(input: {
 
   const summaryLabel =
     healedText ||
-    `Ação corrigida automaticamente pela IA Avaliadora (${healedActions.map((a) => ACTION_LABEL[a] ?? a).join(", ")})`;
+    `Ação corrigida automaticamente pela IA Avaliadora (${labelsOf(healedActions)})`;
 
   const newMarks = [
     ...input.marcas.filter((m) => !m.startsWith("auto_corrigido:") && !m.startsWith("regra_aprendida:")),
     `auto_corrigido:${summaryLabel.slice(0, 140)}`,
     ...healedActions.map((a) => `acao_corretora:${a}`),
     ...(notifiedWhatsapp ? ["auto_corrigido_avisado_whatsapp"] : []),
-    `regra_aprendida:${learnedRuleText.slice(0, 180)}`,
+    ...(ruleSaved ? [`regra_aprendida:${learnedRuleText.slice(0, 180)}`] : []),
   ];
 
   // Persiste no ai_agent_runs se houver banco e runId válido
+  let marcado = false;
   if (supabaseOn() && input.runId && /^[0-9a-f-]{36}$/i.test(input.runId)) {
     try {
       const db = getSupabaseAdmin();
@@ -195,7 +221,7 @@ export async function evaluateAndAutoHealRun(input: {
         const out = obj(rowRes.data.output_summary);
         const prevGravou = strList(out.gravou);
         const mergedGravou = Array.from(new Set([...prevGravou, ...healedActions]));
-        await db
+        const saved = await db
           .from("ai_agent_runs")
           .update({
             company_id: healedCompanyId && /^[0-9a-f-]{36}$/i.test(healedCompanyId) ? healedCompanyId : undefined,
@@ -206,10 +232,12 @@ export async function evaluateAndAutoHealRun(input: {
             },
           })
           .eq("id", input.runId);
+        marcado = !saved.error;
       }
     } catch {
-      // Ignora erro de persistência
+      // Tratado abaixo: o CRM já foi corrigido, só faltou a marca no histórico
     }
+    if (!marcado) console.warn("[ia-avaliadora] CRM corrigido, mas o atendimento não foi marcado", { runId: input.runId });
   }
 
   const finalRun: IaRunAudit = {
@@ -222,8 +250,16 @@ export async function evaluateAndAutoHealRun(input: {
   return {
     evaluated: true,
     report: analyzeRunWithEvaluator(finalRun, input.companyName),
-    learnedRuleCreated: learnedRuleText,
+    corrigiu: healedActions,
+    marcado,
+    learnedRuleCreated: ruleSaved ? learnedRuleText : undefined,
   };
+}
+
+/** Filtro dos atendimentos de um bloco da tela: sessão do WhatsApp ou, sem sessão, o perfil do vendedor. */
+export function sessionRunsFilter(sessionId: string): { column: "session_id" | "actor_profile_id"; value: string } | null {
+  const [, profile, id] = /^(profile[:-])?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(sessionId) ?? [];
+  return id ? { column: profile ? "actor_profile_id" : "session_id", value: id } : null;
 }
 
 /**
@@ -231,26 +267,20 @@ export async function evaluateAndAutoHealRun(input: {
  */
 export async function evaluateSessionById(sessionId: string): Promise<AutoHealResult | null> {
   if (!supabaseOn()) return null;
-  const db = getSupabaseAdmin();
-  const isProfileKey = sessionId.startsWith("profile:");
+  // Sem filtro válido a busca pegaria o último atendimento de qualquer vendedor.
+  const filter = sessionRunsFilter(sessionId);
+  if (!filter) return null;
 
-  let query = db
+  const res = await getSupabaseAdmin()
     .from("ai_agent_runs")
     .select("id, session_id, actor_profile_id, company_id, input_summary, output_summary, created_at")
     .eq("organization_id", TAWPER_ORG_ID)
     .eq("agent_key", "whatsapp_agent")
+    .eq(filter.column, filter.value)
     .order("created_at", { ascending: false })
     .limit(10);
-
-  if (isProfileKey) {
-    const pid = sessionId.slice("profile:".length);
-    if (/^[0-9a-f-]{36}$/i.test(pid)) query = query.eq("actor_profile_id", pid);
-  } else if (/^[0-9a-f-]{36}$/i.test(sessionId)) {
-    query = query.eq("session_id", sessionId);
-  }
-
-  const res = await query;
-  if (res.error || !res.data || res.data.length === 0) return null;
+  if (res.error) throw new Error(`consulta do atendimento falhou: ${res.error.message}`);
+  if (!res.data || res.data.length === 0) return null;
 
   // Escolhe o run com marca de problema não auto-corrigido ou o mais recente
   const target =

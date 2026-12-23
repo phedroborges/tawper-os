@@ -7,6 +7,10 @@ export type GeocodeResult = { lat: number; lng: number; formatted?: string; sour
 export type GeocodeFailure = { ok: false; reason: string };
 export type GeocodeSuccess = { ok: true } & GeocodeResult;
 
+function googleKey() {
+  return (process.env.GOOGLE_GEOCODING_API_KEY ?? process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? process.env.GOOGLE_MAPS_API_KEY ?? "").trim();
+}
+
 async function googleGeocode(query: string, key: string): Promise<GeocodeSuccess | GeocodeFailure> {
   const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
   url.searchParams.set("address", query);
@@ -91,12 +95,7 @@ export async function geocodeCepOrAddress(input: {
   cidade?: string;
   uf?: string;
 }): Promise<GeocodeSuccess | GeocodeFailure> {
-  const key = (
-    process.env.GOOGLE_GEOCODING_API_KEY ??
-    process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ??
-    process.env.GOOGLE_MAPS_API_KEY ??
-    ""
-  ).trim();
+  const key = googleKey();
 
   const cep = normalizeCEP(input.cep);
   const cepLabel = cep.length === 8 ? `${cep.slice(0, 5)}-${cep.slice(5)}` : "";
@@ -266,12 +265,7 @@ export async function reverseGeocode(lat: number, lng: number): Promise<ReverseG
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     return { ok: false, reason: "Coordenadas inválidas." };
   }
-  const key = (
-    process.env.GOOGLE_GEOCODING_API_KEY ??
-    process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ??
-    process.env.GOOGLE_MAPS_API_KEY ??
-    ""
-  ).trim();
+  const key = googleKey();
 
   if (key) {
     const google = await googleReverse(lat, lng, key);

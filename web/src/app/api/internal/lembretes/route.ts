@@ -1,16 +1,15 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { whatsappAgentWorkerToken } from "@/server/ai/whatsapp/config";
 import { sendDailyReminders } from "@/server/reminders";
+import { secureEqual } from "@/server/secure-equal";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
 function authorized(request: Request) {
-  const expected = Buffer.from(whatsappAgentWorkerToken());
-  const got = Buffer.from(request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "");
-  return expected.length > 0 && expected.length === got.length && timingSafeEqual(expected, got);
+  const expected = whatsappAgentWorkerToken();
+  return expected.length > 0 && secureEqual(request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "", expected);
 }
 
 /**

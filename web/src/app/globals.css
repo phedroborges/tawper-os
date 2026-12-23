@@ -360,20 +360,6 @@ body {
   }
 }
 
-/* Filtros no celular: uma linha que rola de lado, em vez de cinco linhas antes do conteúdo. */
-@media (max-width: 767px) {
-  .filter-strip {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin-inline: -1rem;
-    padding-inline: 1rem;
-  }
-  .filter-strip > * {
-    flex-shrink: 0;
-    flex-wrap: nowrap;
-  }
-}
-
 /* Quem pediu menos movimento no sistema não recebe animação. */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -425,18 +411,6 @@ body {
   -ms-overflow-style: none;
 }
 *::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.scrollbar-thin,
-.no-scrollbar {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.scrollbar-thin::-webkit-scrollbar,
-.no-scrollbar::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;

@@ -26,9 +26,9 @@ const SUGESTAO: ActivityTarget[] = [
 
 const reais = (v: number | null) => Math.max(0, Math.round(v ?? 0));
 
-/** Metas (só administrador): meta anual da empresa, divisão por vendedor e metas de atividade. */
 const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
+/** Metas (só administrador): meta anual da empresa, divisão por vendedor e metas de atividade. */
 export default function MetasConfigPage() {
   const now = useNow();
   const saved = useStore((s) => s.config.goals);
@@ -51,6 +51,17 @@ export default function MetasConfigPage() {
   const setRegCfg = (patch: Partial<RecordGoalConfig>) => setG({ ...g, registros: { ...regCfg, ...patch } });
   const awardCfg: AwardWeightsConfig = { ...DEFAULT_AWARD_CONFIG, ...(g.premiacao ?? {}) };
   const setAwardCfg = (patch: Partial<AwardWeightsConfig>) => setG({ ...g, premiacao: { ...awardCfg, ...patch } });
+  const awardField = (key: Exclude<keyof AwardWeightsConfig, "premioDescricao">, label: string, hint: string, min = 0, max = 100) => (
+    <Field label={label} hint={hint}>
+      <Input
+        type="number"
+        min={min}
+        max={max}
+        value={awardCfg[key]}
+        onChange={(e) => setAwardCfg({ [key]: Math.max(min, Math.min(max, Number(e.target.value) || min)) })}
+      />
+    </Field>
+  );
   const somaPesos = awardCfg.pesoVendas + awardCfg.pesoAtividades + awardCfg.pesoRegistros + awardCfg.pesoQualidadeIA;
   const sellers = useMemo(() => sellersOf(users, g.participantes), [users, g.participantes]);
   const gestores = useMemo(() => users.filter((u) => u.role === "gestor" || u.role === "admin"), [users]);
@@ -310,72 +321,16 @@ export default function MetasConfigPage() {
           }
         />
         <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Peso · Vendas (%)" hint="Faturamento">
-            <Input
-              type="number"
-              min={0}
-              max={100}
-              value={awardCfg.pesoVendas}
-              onChange={(e) => setAwardCfg({ pesoVendas: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
-            />
-          </Field>
-          <Field label="Peso · Atividades (%)" hint="Volume + no prazo">
-            <Input
-              type="number"
-              min={0}
-              max={100}
-              value={awardCfg.pesoAtividades}
-              onChange={(e) => setAwardCfg({ pesoAtividades: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
-            />
-          </Field>
-          <Field label="Peso · Registros (%)" hint="Uso ativo no CRM">
-            <Input
-              type="number"
-              min={0}
-              max={100}
-              value={awardCfg.pesoRegistros}
-              onChange={(e) => setAwardCfg({ pesoRegistros: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
-            />
-          </Field>
-          <Field label="Peso · WhatsApp & IA (%)" hint="Conversas + clareza">
-            <Input
-              type="number"
-              min={0}
-              max={100}
-              value={awardCfg.pesoQualidadeIA}
-              onChange={(e) => setAwardCfg({ pesoQualidadeIA: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
-            />
-          </Field>
+          {awardField("pesoVendas", "Peso · Vendas (%)", "Faturamento")}
+          {awardField("pesoAtividades", "Peso · Atividades (%)", "Volume + no prazo")}
+          {awardField("pesoRegistros", "Peso · Registros (%)", "Uso ativo no CRM")}
+          {awardField("pesoQualidadeIA", "Peso · WhatsApp & IA (%)", "Conversas + clareza")}
         </div>
 
         <div className="grid gap-3 border-t border-line px-4 py-4 sm:grid-cols-3">
-          <Field label="Meta de clareza com a IA (%)" hint="Pedidos bem estruturados">
-            <Input
-              type="number"
-              min={0}
-              max={100}
-              value={awardCfg.metaQualidadeIA}
-              onChange={(e) => setAwardCfg({ metaQualidadeIA: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
-            />
-          </Field>
-          <Field label="Meta de registros no WhatsApp" hint="Por mês">
-            <Input
-              type="number"
-              min={1}
-              max={500}
-              value={awardCfg.metaConversasWhatsApp}
-              onChange={(e) => setAwardCfg({ metaConversasWhatsApp: Math.max(1, Math.min(500, Number(e.target.value) || 1)) })}
-            />
-          </Field>
-          <Field label="Pontualidade mínima (%)" hint="Atividades no prazo">
-            <Input
-              type="number"
-              min={0}
-              max={100}
-              value={awardCfg.metaPontualidade}
-              onChange={(e) => setAwardCfg({ metaPontualidade: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })}
-            />
-          </Field>
+          {awardField("metaQualidadeIA", "Meta de clareza com a IA (%)", "Pedidos bem estruturados")}
+          {awardField("metaConversasWhatsApp", "Meta de registros no WhatsApp", "Por mês", 1, 500)}
+          {awardField("metaPontualidade", "Pontualidade mínima (%)", "Atividades no prazo")}
         </div>
 
         <div className="border-t border-line px-4 py-3">

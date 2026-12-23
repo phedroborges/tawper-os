@@ -8,7 +8,6 @@ import {
   getStevoStatusCached,
   peekStevoStatus,
   ensureLiveWebhook,
-  refreshStevoQr,
   registerStevoWebhook,
   requestStevoPairing,
   revokeStevoMessage,
@@ -25,7 +24,6 @@ import {
   getLiveMessage,
   hideLiveMessage,
   listLiveConversations,
-  listLiveConversationsFor,
   listLiveMessagesFor,
   listLivePreviews,
   markLiveRead,
@@ -134,35 +132,10 @@ export async function loadProofSnapshot(selectedPeer = "", opts: { fast?: boolea
   };
 }
 
-export type CompanyChatSnapshot = {
-  live: boolean;
-  status: StevoStatus;
-  events: ProofEventView[];
-  conversations: LiveConversation[];
-};
-
-/** Conversas do WhatsApp real dos contatos de uma empresa, casadas pelo número (com e sem o 9º dígito). */
-export async function loadCompanyChat(phones: string[]): Promise<CompanyChatSnapshot> {
-  await requireSessionCookies();
-  if (!proofEnabled() || !stevoConfigured()) {
-    return { live: false, status: await getStevoStatus(), events: [], conversations: [] };
-  }
-  const peers = [...new Set(phones.map((phone) => toStevoNumber(phone)).filter((peer): peer is string => Boolean(peer)).flatMap(peerVariants))];
-  const status = await getStevoStatusCached();
-  syncForwardedFlagsFromDebug().catch(() => undefined);
-  const [stored, conversations] = await Promise.all([
-    listLiveMessagesFor(peers).catch(() => null),
-    listLiveConversationsFor(peers).catch(() => null),
-  ]);
-  const wanted = new Set(peers);
-  const events = stored ?? (await listMessages()).filter((event) => wanted.has(event.peer ?? ""));
-  return { live: true, status, events, conversations: conversations ?? [] };
-}
-
 export async function refreshProofQr() {
   await requireSessionCookies();
   assertProofEnabled();
-  return refreshStevoQr();
+  return getStevoQr();
 }
 
 export async function pairProofPhone(phone: string) {
