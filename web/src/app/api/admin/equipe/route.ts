@@ -22,7 +22,7 @@ async function admin(request: Request) {
 export async function GET(request: Request) {
   try {
     await admin(request);
-    return NextResponse.json({ team: await teamWithCarteira() });
+    return NextResponse.json({ team: await teamWithCarteira() }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return jsonAuthError(error) ?? NextResponse.json({ error: error instanceof Error ? error.message : "Falha ao ler a equipe." }, { status: 500 });
   }

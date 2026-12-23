@@ -25,7 +25,8 @@ import {
   saveLearnedRules,
 } from "@/server/ai/whatsapp/learned-rules";
 import { withAuditActor } from "@/server/auth/actor-context";
-import { jsonAuthError, withSession } from "@/server/auth/http";
+import { jsonAuthError } from "@/server/auth/http";
+import { requireManager } from "@/server/auth/manager";
 import { getStevoStatusCached } from "@/server/integrations/stevo-proof/client";
 
 export const dynamic = "force-dynamic";
@@ -434,9 +435,18 @@ function buildTopicsAndExamples(
   };
 }
 
+const IA_SESSIONS_DENIED = "Os atendimentos da IA são restritos à gestão.";
+const PRIVATE_NO_STORE = { "Cache-Control": "private, no-store" };
+
 export async function GET(request: Request) {
+  try {
+    await requireManager(request, IA_SESSIONS_DENIED);
+  } catch (error) {
+    return jsonAuthError(error) ?? NextResponse.json({ error: "Acesso negado." }, { status: 403 });
+  }
+
   if (cachedResponseData && Date.now() - cachedResponseAt < CACHE_TTL_MS) {
-    return NextResponse.json(cachedResponseData);
+    return NextResponse.json(cachedResponseData, { headers: PRIVATE_NO_STORE });
   }
 
   const seed = buildSeed();
@@ -455,11 +465,10 @@ export async function GET(request: Request) {
     };
     cachedResponseData = payload;
     cachedResponseAt = Date.now();
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: PRIVATE_NO_STORE });
   }
 
   try {
-    await withSession(request);
     const admin = getSupabaseAdmin();
 
     const [
@@ -844,7 +853,7 @@ export async function GET(request: Request) {
     };
     cachedResponseData = payload;
     cachedResponseAt = Date.now();
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: PRIVATE_NO_STORE });
   } catch (error) {
     const denied = jsonAuthError(error);
     if (denied) return denied;
@@ -854,10 +863,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(req: Request) {
-  cachedResponseData = null;
-  cachedResponseAt = 0;
   try {
-    const session = await withSession(req);
+    const session = await requireManager(req, IA_SESSIONS_DENIED);
+    cachedResponseData = null;
+    cachedResponseAt = 0;
     return await withAuditActor(session, async () => {
       const body = (await req.json().catch(() => ({}))) as {
       sessionId?: string;

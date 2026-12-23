@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     const session = await withSession(request);
     const quotes = await listQuotes();
     const visible = await quoteScope(quotes.map(q => q.companyId), session);
-    return NextResponse.json({ quotes: quotes.filter(q => visible.has(q.companyId)) });
+    return NextResponse.json({ quotes: quotes.filter(q => visible.has(q.companyId)) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
     return jsonAuthError(e) ?? NextResponse.json({ error: e instanceof Error ? e.message : "Falha ao ler os orçamentos." }, { status: 500 });
   }
