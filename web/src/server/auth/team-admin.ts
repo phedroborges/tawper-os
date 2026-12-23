@@ -168,6 +168,17 @@ export async function updateMember(actorId: string, input: Record<string, unknow
   changed();
 }
 
+/** Atendimento IA: liga a uma pessoa ativa o número que chamou o agente. O WhatsApp pode entregá-lo sem o 9º dígito. */
+export async function linkMemberWhatsApp(id: string, peer: string) {
+  const team = await loadTeam(true);
+  const member = team.find((item) => item.id === id && item.ativo) ?? fail("Pessoa não encontrada na equipe ativa.");
+  const phone = whatsapp(canonicalWhatsApp(peer), team, member.id) ?? fail("Informe o WhatsApp.");
+  const profile = await getSupabaseAdmin().from("profiles").update({ phone_e164: phone }).eq("id", member.id).select("id");
+  if (profile.error) fail(profile.error.message);
+  if (!profile.data?.length) fail("O número não foi gravado. Tente de novo.");
+  changed();
+}
+
 /** Desativa e, se a pessoa tem carteira, passa empresas, negócios abertos, tarefas pendentes e conversas para outra, numa transação só. */
 export async function deactivateMember(actorId: string, input: Record<string, unknown>) {
   const rows = await teamWithCarteira();
