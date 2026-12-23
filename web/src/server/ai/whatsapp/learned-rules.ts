@@ -57,9 +57,6 @@ export async function loadLearnedRules(forceRefresh = false): Promise<LearnedRul
 }
 
 export async function saveLearnedRules(rules: LearnedRule[], actorProfileId?: string): Promise<LearnedRule[]> {
-  memoryStore.rules = rules;
-  memoryStore.loadedAt = Date.now();
-
   if (supabaseOn()) {
     const db = getSupabaseAdmin();
     const ativas = rules.filter((r) => r.active).length;
@@ -73,9 +70,12 @@ export async function saveLearnedRules(rules: LearnedRule[], actorProfileId?: st
       new_value: `Regras aprendidas da IA atualizadas (${ativas} ativas)`,
       metadata: { rules },
     });
-    // Mantém em memória para o agente seguir funcionando, mas avisa quem salvou que não ficou gravado.
+    // Recusado pelo banco: a memória fica como estava, para a tela e o prompt não mostrarem regra que não foi gravada.
     if (error) throw new Error(`Não foi possível gravar as regras aprendidas: ${error.message}`);
   }
+
+  memoryStore.rules = rules;
+  memoryStore.loadedAt = Date.now();
 
   return memoryStore.rules;
 }

@@ -1,4 +1,3 @@
-import { storedWhatsApp } from "@/lib/br-ids";
 import { NextResponse } from "next/server";
 import {
   analyzeRunWithEvaluator,
@@ -6,6 +5,7 @@ import {
   buildDemoIaSessions,
   classifySessionIntervention,
   evaluateSellerOrderQuality,
+  isProblemMark,
   type AllowlistMember,
   type ExternalCallerBlock,
   type IaMessageItem,
@@ -18,13 +18,16 @@ import {
 import { buildSeed } from "@/lib/seed";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
 import { whatsappAgentUsers } from "@/server/ai/whatsapp/config";
-import { evaluateSessionById } from "@/server/ai/whatsapp/evaluator";
+import { evaluateSessionById, sessionRunsFilter } from "@/server/ai/whatsapp/evaluator";
 import {
   appendLearnedRule,
   loadLearnedRules,
   saveLearnedRules,
 } from "@/server/ai/whatsapp/learned-rules";
-import { jsonAuthError, withSession } from "@/server/auth/http";
+import { jsonAuthError } from "@/server/auth/http";
+import { requireManager } from "@/server/auth/manager";
+import type { Session } from "@/server/auth/session";
+import { linkMemberWhatsApp } from "@/server/auth/team-admin";
 import { getStevoStatusCached } from "@/server/integrations/stevo-proof/client";
 
 export const dynamic = "force-dynamic";
@@ -226,6 +229,12 @@ function throwOnError(res: { error: { message: string } | null }) {
   if (res.error) throw new Error(res.error.message);
 }
 
+function notDone(error: string, status = 404) {
+  return NextResponse.json({ ok: false, error }, { status });
+}
+
+const RULE_GONE = "Esta regra não existe mais. Atualize a tela.";
+
 function cleanDigits(value: string | null | undefined) {
   return String(value ?? "").replace(/\D/g, "");
 }
@@ -237,13 +246,16 @@ function phoneKey(value: string | null | undefined) {
 
 function normalizeModelLabel(raw: string | null | undefined): string {
   const v = (raw ?? "").trim();
-  if (!v || v === "gpt-4o-mini" || v === "gpt-4o") return "gpt-5.6-luna";
+  if (!v) return "";
+  if (v === "gpt-4o-mini" || v === "gpt-4o") return "gpt-5.6-luna";
   return v.replace(/^openai\//i, "");
 }
 
 let cachedResponseData: Record<string, unknown> | null = null;
 let cachedResponseAt = 0;
 const CACHE_TTL_MS = 8_000;
+/** Mesma regra da tela /conversas no menu: só gestor e administrador. */
+const DENIED = "Só gestor ou administrador acessa o Atendimento IA.";
 
 function formatPayloadSummary(payload?: Record<string, unknown> | null): string | undefined {
   if (!payload || typeof payload !== "object") return undefined;
@@ -276,7 +288,6 @@ function synthesizeMessagesFromRuns(runs: IaRunAudit[]): IaMessageItem[] {
         direction: "out",
         body: run.resposta,
         gravou: run.gravou,
-        fromEvaluator: run.marcas.some((m) => m.startsWith("auto_corrigido:")),
       });
     }
   }
@@ -462,6 +473,16 @@ function summarizeAttendance(runs: IaRunAudit[], messages: IaMessageItem[], comp
 }
 
 export async function GET(request: Request) {
+  // Antes de tudo, inclusive da resposta guardada: o middleware só confere se o cookie existe.
+  try {
+    await requireManager(request, DENIED);
+  } catch (error) {
+    const denied = jsonAuthError(error);
+    if (denied) return denied;
+    console.error("[ia-sessions] falha ao validar a sessão", error);
+    return NextResponse.json({ error: "Não foi possível carregar os atendimentos." }, { status: 500 });
+  }
+
   if (cachedResponseData && Date.now() - cachedResponseAt < CACHE_TTL_MS) {
     return NextResponse.json(cachedResponseData);
   }
@@ -486,7 +507,6 @@ export async function GET(request: Request) {
   }
 
   try {
-    await withSession(request);
     const admin = getSupabaseAdmin();
 
     const [
@@ -810,9 +830,11 @@ export async function GET(request: Request) {
 }
 
 export async function POST(req: Request) {
-  cachedResponseData = null;
-  cachedResponseAt = 0;
+  let session: Session | undefined;
   try {
+    session = await requireManager(req, DENIED);
+    cachedResponseData = null;
+    cachedResponseAt = 0;
     const body = (await req.json().catch(() => ({}))) as {
       sessionId?: string;
       action?:
@@ -832,6 +854,7 @@ export async function POST(req: Request) {
 
     if (body.action === "toggle_rule" && body.ruleId) {
       const current = await loadLearnedRules();
+      if (!current.some((r) => r.id === body.ruleId)) return notDone(RULE_GONE);
       const updated = current.map((r) =>
         r.id === body.ruleId ? { ...r, active: !r.active } : r,
       );
@@ -842,6 +865,7 @@ export async function POST(req: Request) {
     if (body.action === "delete_rule" && body.ruleId) {
       const current = await loadLearnedRules();
       const updated = current.filter((r) => r.id !== body.ruleId);
+      if (updated.length === current.length) return notDone(RULE_GONE);
       const saved = await saveLearnedRules(updated);
       return NextResponse.json({ ok: true, learnedRules: saved });
     }
@@ -849,6 +873,7 @@ export async function POST(req: Request) {
     if (body.action === "save_rule" && body.rule) {
       const current = await loadLearnedRules();
       if (body.rule.id) {
+        if (!current.some((r) => r.id === body.rule?.id)) return notDone(RULE_GONE);
         const updated = current.map((r) =>
           r.id === body.rule?.id
             ? {
@@ -865,7 +890,7 @@ export async function POST(req: Request) {
         const saved = await saveLearnedRules(updated);
         return NextResponse.json({ ok: true, learnedRules: saved });
       }
-      const saved = await appendLearnedRule({
+      await appendLearnedRule({
         active: true,
         rule:
           body.rule.rule?.trim() ||
@@ -878,47 +903,29 @@ export async function POST(req: Request) {
           body.rule.afterResolution?.trim() || "Regra injetada diretamente no prompt da IA.",
         autoGenerated: false,
       });
-      return NextResponse.json({ ok: true, learnedRules: saved });
+      return NextResponse.json({ ok: true, learnedRules: await loadLearnedRules() });
     }
 
     if (body.action === "authorize_caller" && body.callerPhone && body.profileId) {
-      if (process.env.DATABASE_URL) {
-        const admin = getSupabaseAdmin();
-        const phone = storedWhatsApp(body.callerPhone) ?? body.callerPhone.trim();
-        await admin
-          .from("profiles")
-          .update({ phone_e164: phone })
-          .eq("id", body.profileId);
+      // Trocar o telefone de alguém é do administrador, como no painel Equipe.
+      if (!session.isAdmin && session.role !== "admin") return notDone("Só o administrador vincula número à equipe.", 403);
+      if (!process.env.DATABASE_URL) return NextResponse.json({ ok: true, mode: "demo" });
+      try {
+        await linkMemberWhatsApp(body.profileId, body.callerPhone);
+      } catch (error) {
+        console.error("[ia-sessions] falha ao vincular número", error);
+        return notDone(error instanceof Error ? error.message : "Não foi possível vincular o número.", 400);
       }
       return NextResponse.json({ ok: true });
     }
 
     if (body.action === "auto_evaluate" && body.sessionId) {
       if (!process.env.DATABASE_URL || body.sessionId.startsWith("demo-")) {
-        const savedRules = await appendLearnedRule({
-          active: true,
-          rule: "Quando o vendedor citar usina/cliente e prazo relativo no relato, valide a empresa exata na carteira dele e grave a tarefa + histórico na mesma execução.",
-          originSellerName: "IA Avaliadora",
-          beforeQuestion: body.note?.trim() || "Pedido com divergência apontada na auditoria",
-          beforeError:
-            "A IA Avaliadora detectou divergência entre o pedido do vendedor e a gravação anterior.",
-          afterResolution:
-            "IA Avaliadora reprocessou o contexto da conversa, corrigiu o registro no CRM e gerou regra preventiva.",
-          autoGenerated: true,
-        });
-        return NextResponse.json({
-          ok: true,
-          learnedRules: savedRules,
-          result: {
-            evaluated: true,
-            autoHealed: true,
-            summary:
-              "IA Avaliadora auditou a conversa, corrigiu o registro no CRM e adicionou uma nova regra ativa ao prompt.",
-          },
-        });
+        return NextResponse.json({ ok: true, mode: "demo" });
       }
 
       const result = await evaluateSessionById(body.sessionId);
+      if (!result) return notDone("Não há atendimento da IA gravado nesta conversa para revisar.");
       const learnedRules = await loadLearnedRules();
       return NextResponse.json({ ok: true, result, learnedRules });
     }
@@ -935,22 +942,59 @@ export async function POST(req: Request) {
     }
 
     const admin = getSupabaseAdmin();
-    const { data: latestRun } = await admin
-      .from("ai_agent_runs")
-      .select("id")
-      .eq("session_id", body.sessionId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle<{ id: string }>();
+    if (body.action === "resolve") {
+      const filter = sessionRunsFilter(body.sessionId);
+      if (!filter) return notDone("Atendimento não encontrado. Atualize a tela.");
+      const runs = await admin
+        .from("ai_agent_runs")
+        .select("id, status, error_message, output_summary")
+        .eq("organization_id", TAWPER_ORG_ID)
+        .eq(filter.column, filter.value)
+        .order("created_at", { ascending: false })
+        .limit(15);
+      throwOnError(runs);
+      // A tela só deixa de alertar quando cada falha tem a marca "revisado:"; sem ela, o alerta voltava sozinho.
+      const pending = ((runs.data ?? []) as Pick<DbRunRow, "id" | "status" | "error_message" | "output_summary">[])
+        .map((run) => {
+          const output = run.output_summary ?? {};
+          const marcas = Array.isArray(output.marcas) ? output.marcas.filter((m): m is string => typeof m === "string") : [];
+          return { run, output, marcas };
+        })
+        .filter(({ run, marcas }) =>
+          (run.status === "failed" || Boolean(run.error_message) || marcas.some(isProblemMark)) &&
+          !marcas.some((m) => m.startsWith("revisado:") || m.startsWith("auto_corrigido:")),
+        );
+      if (pending.length === 0) return notDone("Não há falha da IA gravada nesta conversa para marcar como revisada.", 409);
+      for (const { run, output, marcas } of pending) {
+        await admin
+          .from("ai_agent_runs")
+          .update({
+            status: "completed",
+            error_message: null,
+            error_code: null,
+            output_summary: { ...output, marcas: [...marcas, "revisado:Gestor"] },
+          })
+          .eq("id", run.id)
+          .then(throwOnError);
+      }
+    } else if (body.action === "flag") {
+      const latest = await admin
+        .from("ai_agent_runs")
+        .select("id")
+        .eq("session_id", body.sessionId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle<{ id: string }>();
 
-    const change =
-      body.action === "resolve"
-        ? { status: "completed", error_message: null, error_code: null }
-        : body.action === "flag"
-          ? { error_message: `intervencao_gestor:${body.note?.trim() || "Revisar atendimento"}` }
-          : null;
-    if (change && latestRun?.id) {
-      await admin.from("ai_agent_runs").update(change).eq("id", latestRun.id).then(throwOnError);
+      throwOnError(latest);
+      if (!latest.data) return notDone("Não há atendimento da IA gravado nesta conversa.");
+      await admin
+        .from("ai_agent_runs")
+        .update({
+          error_message: `intervencao_gestor:${body.note?.trim() || "Revisar atendimento"}`,
+        })
+        .eq("id", latest.data.id)
+        .then(throwOnError);
     }
 
     return NextResponse.json({ ok: true });
@@ -959,5 +1003,11 @@ export async function POST(req: Request) {
     if (denied) return denied;
     console.error("[ia-sessions] falha ao gravar", error);
     return NextResponse.json({ ok: false, error: "Não foi possível gravar a ação no atendimento." }, { status: 500 });
+  } finally {
+    // Uma leitura feita durante a gravação pode ter guardado o estado antigo. Pedido recusado não mexe no cache.
+    if (session) {
+      cachedResponseData = null;
+      cachedResponseAt = 0;
+    }
   }
 }

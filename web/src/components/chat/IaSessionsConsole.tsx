@@ -39,7 +39,9 @@ import {
   Select,
   Textarea,
 } from "@/components/ui/primitives";
+import { isAdmin } from "@/lib/constants";
 import { fmtAgo, fmtDateTime } from "@/lib/dates";
+import { autoEvaluateNotice, sendIaSessionAction } from "@/lib/ia-session-actions";
 import {
   DEFAULT_LEARNED_RULES,
   buildDemoExternalCallers,
@@ -51,7 +53,7 @@ import {
   type InterventionLevel,
   type LearnedRule,
 } from "@/lib/ia-sessions";
-import { useStore } from "@/lib/store";
+import { useCurrentUser, useStore } from "@/lib/store";
 import { isSupabaseEnabled } from "@/lib/supabase/browser";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -102,9 +104,13 @@ const TOOL_LABELS: Record<string, string> = {
 };
 
 function formatLatency(ms: number) {
-  if (!ms || ms <= 0) return "1,2s";
+  if (!ms || ms <= 0) return "—";
   if (ms < 1000) return `${ms}ms`;
   return `${(ms / 1000).toFixed(1).replace(".", ",")}s`;
+}
+
+function formatPct(value: number | null | undefined) {
+  return value == null ? "—" : `${value}%`;
 }
 
 function formatClock(iso: string) {
@@ -195,6 +201,7 @@ function PulseCard({
 }
 
 export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equipe" | "registros" }) {
+  const me = useCurrentUser();
   const users = useStore((s) => s.users);
   const companies = useStore((s) => s.companies);
   const interactions = useStore((s) => s.interactions);
@@ -242,7 +249,9 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
     try {
       const res = await fetch("/api/whatsapp/ia-sessions", { cache: "no-store" });
       if (!res.ok) {
-        setLoadError("Não foi possível carregar os atendimentos. Toque em Atualizar para tentar de novo.");
+        const denied = res.status === 401 || res.status === 403;
+        const json = denied ? ((await res.json().catch(() => null)) as { error?: string } | null) : null;
+        setLoadError(json?.error ?? "Não foi possível carregar os atendimentos. Toque em Atualizar para tentar de novo.");
         return;
       }
       setLoadError("");
@@ -324,65 +333,32 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
     [sessions, selectedSessionId],
   );
 
-  /** Envia a ação; quando a resposta traz as regras do prompt, atualiza a lista. */
-  const post = async (body: Record<string, unknown>) => {
-    const res = await fetch("/api/whatsapp/ia-sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const json = (await res.json().catch(() => ({}))) as { learnedRules?: LearnedRule[]; result?: { summary?: string } };
-    if (Array.isArray(json.learnedRules)) setLearnedRules(json.learnedRules);
-    return json;
+  /** Envia a ação e mostra o erro se o servidor não confirmar. Devolve a resposta só quando houve gravação. */
+  const post = async (body: Record<string, unknown>, failed: string) => {
+    const reply = await sendIaSessionAction(body);
+    if (!reply.ok) {
+      toast(failed, { tone: "warn", sub: reply.error });
+      return null;
+    }
+    if (reply.data.mode === "demo") {
+      toast("Modo demonstração: nada foi gravado.", { tone: "info" });
+      return null;
+    }
+    if (Array.isArray(reply.data.learnedRules)) setLearnedRules(reply.data.learnedRules);
+    return reply.data;
   };
 
   const handleAutoEvaluate = async (session: IaSessionBlock) => {
     setBusySessionId(session.id);
     try {
-      const json = await post({ sessionId: session.id, action: "auto_evaluate", note: session.interventionReasons.join("; ") });
-
-      setSessions((prev) =>
-        prev.map((item): IaSessionBlock => {
-          if (item.id !== session.id) return item;
-          const healText =
-            json.result?.summary ||
-            "IA Avaliadora reprocessou a conversa, corrigiu o vínculo no CRM e injetou regra preventiva no prompt.";
-          const updatedMessages = [
-            ...item.messages,
-            {
-              id: `heal-${Date.now()}`,
-              at: new Date().toISOString(),
-              direction: "out" as const,
-              body: `[IA Avaliadora] Corrigi automaticamente o registro anterior no CRM e ajustei o próximo passo conforme seu pedido.`,
-              fromEvaluator: true,
-            },
-          ];
-          return {
-            ...item,
-            intervention: "revisado",
-            interventionReasons: [],
-            iaScorePct: Math.max(95, item.iaScorePct),
-            conversationState: "auto_corrigida",
-            pendingOwner: "nenhuma",
-            autoHealedCount: (item.autoHealedCount ?? 0) + 1,
-            evaluatorSummary: {
-              rootCause: "erro_ia",
-              rootCauseLabel: "Auto-corrigido pela IA Avaliadora",
-              autoHealed: true,
-              autoHealActions: ["registrar_atividade", "criar_tarefa"],
-              autoHealSummary: healText,
-              autoHealNotifiedWhatsapp: true,
-            },
-            messages: updatedMessages,
-            messagesTotal: updatedMessages.length,
-          };
-        }),
+      const data = await post(
+        { sessionId: session.id, action: "auto_evaluate", note: session.interventionReasons.join("; ") },
+        `Não foi possível corrigir o atendimento de ${session.sellerShort}.`,
       );
-
-      toast(`Atendimento de ${session.sellerShort} corrigido pela IA Avaliadora.`, {
-        tone: "ai",
-        sub: "Regra preventiva adicionada ao prompt ativo.",
-      });
+      if (!data) return;
+      const notice = autoEvaluateNotice(session.sellerShort, data.result);
+      toast(notice.text, { tone: notice.tone, sub: notice.sub });
+      await fetchSessions();
     } finally {
       setBusySessionId(null);
     }
@@ -391,39 +367,28 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
   const handleResolveIntervention = async (session: IaSessionBlock) => {
     setBusySessionId(session.id);
     try {
-      await post({ sessionId: session.id, action: "resolve" });
-      setSessions((prev) =>
-        prev.map((item): IaSessionBlock =>
-          item.id === session.id
-            ? {
-                ...item,
-                intervention: "revisado",
-                interventionReasons: [],
-                iaScorePct: Math.max(92, item.iaScorePct),
-                pendingOwner: "nenhuma",
-                reviewedBy: "Gestor",
-              }
-            : item,
-        ),
+      const data = await post(
+        { sessionId: session.id, action: "resolve" },
+        `O atendimento de ${session.sellerShort} não foi marcado como revisado.`,
       );
+      if (!data) return;
       toast(`Atendimento de ${session.sellerShort} marcado como revisado.`);
+      await fetchSessions();
     } finally {
       setBusySessionId(null);
     }
   };
 
   const handleToggleRule = async (ruleId: string) => {
-    setLearnedRules((prev) =>
-      prev.map((r) => (r.id === ruleId ? { ...r, active: !r.active } : r)),
-    );
-    await post({ action: "toggle_rule", ruleId });
-    toast("Regra atualizada no prompt do agente.");
+    if (await post({ action: "toggle_rule", ruleId }, "A regra não foi alterada.")) {
+      toast("Regra atualizada no prompt do agente.");
+    }
   };
 
   const handleDeleteRule = async (ruleId: string) => {
-    setLearnedRules((prev) => prev.filter((r) => r.id !== ruleId));
-    await post({ action: "delete_rule", ruleId });
-    toast("Regra removida do prompt.");
+    if (await post({ action: "delete_rule", ruleId }, "A regra não foi removida.")) {
+      toast("Regra removida do prompt.");
+    }
   };
 
   const handleSaveRule = async () => {
@@ -441,11 +406,11 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
           active: true,
         };
 
-    await post({ action: "save_rule", rule: payload });
+    if (!(await post({ action: "save_rule", rule: payload }, "A regra não foi salva."))) return;
     setEditingRule(null);
     setShowNewRuleForm(false);
     setRuleForm(EMPTY_RULE);
-    toast("Regra salva e ativa no prompt do WhatsApp.");
+    toast(payload.active ? "Regra salva e ativa no prompt do WhatsApp." : "Regra salva. Ela continua inativa.");
   };
 
   const handleAuthorizeCaller = async (caller: ExternalCallerBlock) => {
@@ -453,7 +418,11 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
       toast("Selecione o membro da equipe para vincular.", { tone: "warn" });
       return;
     }
-    await post({ action: "authorize_caller", callerPhone: caller.peer, profileId: selectedProfileForCaller });
+    const data = await post(
+      { action: "authorize_caller", callerPhone: caller.peer, profileId: selectedProfileForCaller },
+      "O número não foi vinculado.",
+    );
+    if (!data) return;
     setAllowlist((prev) =>
       prev.map((member) =>
         member.profileId === selectedProfileForCaller
@@ -533,14 +502,14 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
           value={summary.autoHealedCount}
           aside={<>auto-corrigidos · <b className={summary.iaErrorsCount > 0 ? "text-brand" : "text-ok"}>{summary.iaErrorsCount} erro(s) IA</b></>}
         >
-          Tempo médio {formatLatency(summary.avgLatencyMs)} · Fluidez {sessions.length ? `${summary.fluencyScorePct}%` : "—"}
+          Tempo médio {formatLatency(summary.avgLatencyMs)} · Fluidez {formatPct(summary.fluencyScorePct)}
         </PulseCard>
         <PulseCard
           active={mainTab === "treinamento"}
           onClick={() => setMainTab("treinamento")}
           label="Qualidade & Prompt"
           icon={<Zap size={14} className="text-ok" />}
-          value={sessions.length ? `${summary.teamOrderQualityPct}%` : "—"}
+          value={formatPct(summary.teamOrderQualityPct)}
           aside="clareza dos pedidos"
         >
           {activeRulesCount} regras aprendidas ativas · {allowlist.length} na lista de acesso
@@ -672,7 +641,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
 
           {filteredSessions.map((session) => {
             const statusMeta = STATUS_BADGE[session.intervention];
-            const orderScore = session.sellerOrderScorePct ?? 88;
+            const orderScore = session.sellerOrderScorePct;
             const autoHealedCount = session.autoHealedCount ?? 0;
             const companiesMentioned = session.companiesMentioned ?? [];
             const sellerUser = users.find((u) => u.id === session.sellerId);
@@ -705,7 +674,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                           <span className="truncate text-[15px] font-semibold text-ink">
                             {session.sellerName}
                           </span>
-                          <Badge tone="outline">{session.modelLabel || "gpt-5.6-luna"}</Badge>
+                          {session.modelLabel && <Badge tone="outline">{session.modelLabel}</Badge>}
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
                           <span>{formatPhone(session.phone)}</span>
@@ -730,21 +699,22 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                     <SessionAlert tone="bg-brand-soft text-brand" icon={AlertTriangle} title="Alerta no atendimento:">
                       {session.evaluatorSummary?.iaErrorDetail ||
                         session.interventionReasons[0] ||
-                        "O vendedor sinalizou falha na resposta anterior."}
+                        "Abra a conversa para ver o que aconteceu."}
                     </SessionAlert>
                   )}
 
                   {alertType === "aguardando_vendedor" && (
                     <SessionAlert tone="bg-warn-soft text-warn" icon={Clock} title={`Aguardando ${session.sellerShort}:`}>
                       {session.evaluatorSummary?.teamIssueDetail ||
-                        "O vendedor enviou relato sem informar a empresa ou data; a IA perguntou para concluir."}
+                        session.interventionReasons[0] ||
+                        "A última mensagem da IA ainda não teve resposta."}
                     </SessionAlert>
                   )}
 
                   {alertType === "auto_corrigido" && (
                     <SessionAlert tone="bg-ai-soft text-ai" icon={Sparkles} title="IA Avaliadora atuou:">
                       {session.evaluatorSummary?.autoHealSummary ||
-                        "Registro complementado automaticamente no CRM e regra adicionada ao prompt."}
+                        "Um registro desta conversa foi corrigido no CRM."}
                     </SessionAlert>
                   )}
 
@@ -778,15 +748,15 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                       <div className="flex items-center justify-between text-[12px]">
                         <span className="font-medium text-muted">Desempenho da IA</span>
                         <span className="font-semibold tabular-nums text-ink">
-                          {session.iaScorePct}%
+                          {formatPct(session.iaScorePct)}
                         </span>
                       </div>
                       <Progress
-                        value={session.iaScorePct}
+                        value={session.iaScorePct ?? 0}
                         tone={
-                          session.iaScorePct >= 85
+                          (session.iaScorePct ?? 0) >= 85
                             ? "green"
-                            : session.iaScorePct >= 65
+                            : (session.iaScorePct ?? 0) >= 65
                               ? "amber"
                               : "red"
                         }
@@ -794,7 +764,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                       />
                       <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
                         <span>Resp. {formatLatency(session.avgLatencyMs)}</span>
-                        <span>Fluidez {session.fluencyScorePct ?? session.iaScorePct}%</span>
+                        <span>Fluidez {formatPct(session.fluencyScorePct)}</span>
                       </div>
                     </div>
 
@@ -802,22 +772,22 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                       <div className="flex items-center justify-between text-[12px]">
                         <span className="font-medium text-muted">Qualidade do pedido</span>
                         <span className="font-semibold tabular-nums text-ink">
-                          {orderScore}%
+                          {formatPct(orderScore)}
                         </span>
                       </div>
                       <Progress
-                        value={orderScore}
+                        value={orderScore ?? 0}
                         tone={
-                          orderScore >= 80 ? "green" : orderScore >= 60 ? "amber" : "red"
+                          (orderScore ?? 0) >= 80 ? "green" : (orderScore ?? 0) >= 60 ? "amber" : "red"
                         }
                         className="mt-1.5"
                       />
                       <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
                         <span>
-                          {session.audioCount} áudio(s) · {session.turnsPerClosure ?? 1} turno/reg
+                          {session.audioCount} áudio(s) · {session.turnsPerClosure ?? "—"} turno/reg
                         </span>
                         <span>
-                          {orderScore >= 80 ? "Completo" : "Faltou dado"}
+                          {orderScore === undefined ? "Sem dados" : orderScore >= 80 ? "Completo" : "Faltou dado"}
                         </span>
                       </div>
                     </div>
@@ -966,7 +936,9 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                     </div>
 
                     <div>
-                      {authorizingPeer === caller.peer ? (
+                      {!isAdmin(me) ? (
+                        <p className="text-[12px] text-muted">Só o administrador vincula este número à equipe.</p>
+                      ) : authorizingPeer === caller.peer ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <Select
                             value={selectedProfileForCaller}
@@ -1179,7 +1151,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
             />
             <div className="grid gap-px border-t border-line bg-line md:grid-cols-2">
               {sessions.map((s) => {
-                const score = s.sellerOrderScorePct ?? 88;
+                const score = s.sellerOrderScorePct;
                 const badExamples = s.badOrderExamples ?? [];
                 const goodExamples = s.goodOrderExamples ?? [];
                 const sellerUser = users.find((u) => u.id === s.sellerId);
@@ -1194,14 +1166,14 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                             {s.sellerName}
                           </div>
                           <div className="text-[11.5px] text-muted">
-                            {s.turnsPerClosure ?? 1} turno(s) por registro
+                            {s.turnsPerClosure ?? "—"} turno(s) por registro
                           </div>
                         </div>
                       </div>
                       <Badge
-                        tone={score >= 80 ? "green" : score >= 60 ? "amber" : "red"}
+                        tone={score === undefined ? "muted" : score >= 80 ? "green" : score >= 60 ? "amber" : "red"}
                       >
-                        Clareza: {score}%
+                        Clareza: {formatPct(score)}
                       </Badge>
                     </div>
 
@@ -1217,7 +1189,7 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                           >
                             <p className="font-medium text-ink">&ldquo;{ex.question}&rdquo;</p>
                             <p className="mt-0.5 text-[11.5px] text-warn">
-                              Faltou: {ex.missing.join(", ") || "identificar empresa ou prazo"}
+                              {ex.missing.length > 0 ? `Faltou: ${ex.missing.join(", ")}` : "A IA precisou pedir mais informação."}
                             </p>
                           </div>
                         ))}
@@ -1256,8 +1228,8 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
           size="xl"
           onClose={() => setSelectedSessionId(null)}
           title={`Conversa e Auditoria — ${selectedSession.sellerName}`}
-          kicker={`${formatPhone(selectedSession.phone)} · Modelo ${
-            selectedSession.modelLabel || "gpt-5.6-luna"
+          kicker={`${formatPhone(selectedSession.phone)} · ${
+            selectedSession.modelLabel ? `Modelo ${selectedSession.modelLabel}` : "Modelo não informado"
           } · ${selectedSession.messages.length} mensagens`}
           icon={<Bot size={18} />}
           footer={
@@ -1450,11 +1422,11 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                                   {step.toolName
                                     ? TOOL_LABELS[step.toolName] ?? step.toolName
                                     : step.kind === "model"
-                                      ? "Análise do modelo (gpt-5.6-luna)"
+                                      ? "Análise do modelo"
                                       : step.kind}
                                 </span>
                                 <span className="text-[11px] text-ok">
-                                  {step.durationMs}ms
+                                  {formatLatency(step.durationMs)}
                                 </span>
                               </div>
                               {step.requestSummary && (

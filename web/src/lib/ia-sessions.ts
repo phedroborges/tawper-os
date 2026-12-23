@@ -124,8 +124,8 @@ export interface IaSessionBlock {
   consultsCount: number;
   errorsCount: number;
   pendingActionsCount: number;
-  /** Taxa de resolução autônoma sem erros/intervenção (0-100). */
-  iaScorePct: number;
+  /** Taxa de resolução autônoma sem erros/intervenção (0-100). Sem atendimento gravado não há nota. */
+  iaScorePct?: number;
   avgLatencyMs: number;
   lastActivityAt: string;
   lastQuestion: string;
@@ -191,7 +191,8 @@ export interface IaSessionsSummary {
   messagesFromSeller: number;
   messagesFromIa: number;
   totalWrites: number;
-  iaScorePct: number;
+  /** null = ainda não há dado para calcular. */
+  iaScorePct: number | null;
   avgLatencyMs: number;
   /** Métricas avançadas de inteligência */
   closedWithRecordCount: number;
@@ -201,9 +202,9 @@ export interface IaSessionsSummary {
   iaErrorsCount: number;
   teamOrderIssuesCount: number;
   autoHealedCount: number;
-  fluencyScorePct: number;
+  fluencyScorePct: number | null;
   disconnectionsCount: number;
-  teamOrderQualityPct: number;
+  teamOrderQualityPct: number | null;
 }
 
 const PROBLEM_MARKS = new Set([
@@ -492,15 +493,15 @@ export function classifySessionIntervention(input: {
   pendingActionsCount: number;
   writesCount: number;
   consultsCount: number;
-  iaScorePct: number;
+  iaScorePct?: number;
   avgLatencyMs: number;
   conversationState: ConversationClosureState;
   pendingOwner: PendingOwner;
-  fluencyScorePct: number;
-  turnsPerClosure: number;
+  fluencyScorePct?: number;
+  turnsPerClosure?: number;
   disconnectionsCount: number;
   autoHealedCount: number;
-  sellerOrderScorePct: number;
+  sellerOrderScorePct?: number;
 } {
   const nowMs = input.nowMs ?? Date.now();
   const runs = [...input.runs].sort((a, b) => b.at.localeCompare(a.at));
@@ -649,15 +650,15 @@ export function classifySessionIntervention(input: {
 
   const totalRuns = runs.length;
   const iaScorePct =
-    totalRuns > 0 ? Math.max(0, Math.round(((totalRuns - errorsCount) / totalRuns) * 100)) : 100;
+    totalRuns > 0 ? Math.max(0, Math.round(((totalRuns - errorsCount) / totalRuns) * 100)) : undefined;
   const avgLatencyMs = latencyN > 0 ? Math.round(latencySum / latencyN) : 0;
-  const sellerOrderScorePct = orderScoreN > 0 ? Math.round(orderScoreSum / orderScoreN) : 100;
+  const sellerOrderScorePct = orderScoreN > 0 ? Math.round(orderScoreSum / orderScoreN) : undefined;
 
   const totalMsgs = messages.length || totalRuns * 2;
   const closures = Math.max(1, writesCount + consultsCount);
-  const turnsPerClosure = Number((totalMsgs / closures).toFixed(1));
+  const turnsPerClosure = totalRuns > 0 ? Number((totalMsgs / closures).toFixed(1)) : undefined;
   const fluencyPenalty = errorsCount * 18 + fallbackCount * 10 + (pendingActionsCount > 0 ? 8 : 0);
-  const fluencyScorePct = Math.max(25, Math.min(100, 100 - fluencyPenalty));
+  const fluencyScorePct = totalRuns > 0 ? Math.max(25, Math.min(100, 100 - fluencyPenalty)) : undefined;
 
   return {
     level,
@@ -696,9 +697,7 @@ export function summarizeIaSessions(sessions: IaSessionBlock[]): IaSessionsSumma
   const iaScorePct =
     totalRuns > 0
       ? Math.max(0, Math.round(((totalRuns - errorRuns) / totalRuns) * 100))
-      : sessions.length > 0
-        ? Math.round(sum((s) => s.iaScorePct) / sessions.length)
-        : 100;
+      : null;
 
   const latSessions = sessions.filter((s) => s.avgLatencyMs > 0);
   const avgLatencyMs =
@@ -731,9 +730,13 @@ export function summarizeIaSessions(sessions: IaSessionBlock[]): IaSessionsSumma
   const disconnectionsCount = sum((s) => s.disconnectionsCount ?? 0);
   const teamOrderIssuesCount = sum((s) => s.badOrderExamples?.length ?? 0);
 
-  const average = (value: (s: IaSessionBlock) => number) => (sessions.length > 0 ? Math.round(sum(value) / sessions.length) : 100);
-  const fluencyScorePct = average((s) => s.fluencyScorePct ?? s.iaScorePct);
-  const teamOrderQualityPct = average((s) => s.sellerOrderScorePct ?? 88);
+  // Só entram na média as conversas que têm o dado.
+  const average = (values: (number | undefined)[]) => {
+    const known = values.filter((v): v is number => v !== undefined);
+    return known.length > 0 ? Math.round(known.reduce((sum, v) => sum + v, 0) / known.length) : null;
+  };
+  const fluencyScorePct = average(sessions.map((s) => s.fluencyScorePct));
+  const teamOrderQualityPct = average(sessions.map((s) => s.sellerOrderScorePct));
 
   return {
     totalSessions,
