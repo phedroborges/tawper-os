@@ -7,7 +7,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   sales_routes: "Rotas comerciais", seller_budgets: "Orçamentos dos representantes", sales_route_companies: "Empresas da rota", route_stops: "Paradas da rota",
   companies: "Empresa", contacts: "Contato", opportunities: "Oportunidade", activities: "Atividade", standby_periods: "Espera", quotes: "Orçamento", strategy_versions: "Estratégia",
   opportunity_requirement_values: "Critério", sales: "Venda", company_relationships: "Vínculo", ai_suggestions: "Sugestão", route_plans: "Rota", stages: "Etapa", funnels: "Funil", stage_requirements: "Critério de etapa",
-  memberships: "Equipe", profiles: "Perfil",
+  company_photos: "Foto", memberships: "Equipe", profiles: "Perfil",
 };
 export const FIELD_LABEL: Record<string, string> = {
   month: "Competência", amount: "Valor", spent: "Gasto realizado", profile_id: "Pessoa", route_id: "Rota", company_id: "Empresa", name: "Nome",

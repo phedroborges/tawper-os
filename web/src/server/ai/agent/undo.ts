@@ -18,7 +18,8 @@ export type UndoOp =
   | { op: "recriar_contato"; row: Cells }
   | { op: "restaurar_contato"; id: string; row: Cells }
   | { op: "restaurar_empresa"; id: string; row: Cells }
-  | { op: "apagar_empresa"; id: string };
+  | { op: "apagar_empresa"; id: string }
+  | { op: "foto_cliente"; id: string; companyId: string | null };
 
 /** Um item desfazível: os passos e a frase que aparece no "↩️ Desfeito: …". */
 export type Undo = { ops: UndoOp[]; resumo: string };
@@ -56,6 +57,17 @@ export async function aiTx<T>(actorId: string, fn: (tx: Tx) => Promise<T>): Prom
   } finally {
     await sql.end({ timeout: 5 });
   }
+}
+
+/** Liga as fotos recebidas ao cliente (ou troca de cliente). Todas ou nenhuma. */
+export async function linkPhotos(actorId: string, ids: string[], companyId: string) {
+  await aiTx(actorId, async (tx) => {
+    const rows = await tx`
+      update public.company_photos set company_id = ${companyId}::uuid
+       where id in ${tx(ids)} and organization_id = ${TAWPER_ORG_ID}::uuid returning id
+    `;
+    if (rows.length !== ids.length) throw new Error("Foto não encontrada.");
+  });
 }
 
 /** Valores atuais das colunas da empresa, para devolver no desfazer. */
@@ -149,6 +161,9 @@ async function apply(tx: Tx, item: UndoOp) {
       if (cols.length) await tx`update public.${tx(table)} set ${tx(item.row, cols)} where id = ${item.id}::uuid`;
       return;
     }
+    case "foto_cliente":
+      await tx`update public.company_photos set company_id = ${item.companyId}::uuid where id = ${item.id}::uuid and organization_id = ${TAWPER_ORG_ID}::uuid`;
+      return;
     case "apagar_empresa":
       // O histórico de etapa é imutável; apagar o cadastro recém-criado é correção, e fica na auditoria.
       await tx`select set_config('app.admin_correction', 'on', true)`;

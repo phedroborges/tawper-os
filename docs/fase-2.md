@@ -36,6 +36,7 @@ Cada item diz o que é, do que precisa, do que depende e o risco. Nada aqui est�
 - **Risco:** depende da operadora ou do aparelho de cada vendedor; sem integração, fica manual.
 
 ## 7. Perguntas gerenciais à IA
+- **Situação (23/12/2026):** metas e vendas foram antecipadas (SM-2026-12-23-002). Falta o orçamento dos RCAs, que segue só no Painel.
 - **O que é:** o gestor pergunta ("quem está abaixo da meta?", "quais clientes A estão sem visita?") e a IA responde com os números do CRM.
 - **Precisa:** liberar para os agentes as consultas de metas, indicadores e orçamento (hoje fechados para gestor).
 - **Risco:** a IA não pode mostrar orçamento ou vendas de um RCA para outro: as permissões têm de ir junto.

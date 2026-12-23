@@ -30,6 +30,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { DealTab } from "@/components/company/DealTab";
+import { PhotosTab, PhotoThumb, useCompanyPhotos } from "@/components/company/PhotosTab";
 import { CopilotCard, StrategyTab } from "@/components/company/StrategyTab";
 import { ClasseBadge, CompanyLink, NextStepCard, StagePill, StageStepper, StatusBadge, TaskRow, Timeline, UrgencyBadge, UserAvatar, userName } from "@/components/crm/crm";
 import { MenuItem, Popover } from "@/components/ui/overlay";
@@ -46,7 +47,7 @@ import { formatCNPJ, formatCPF, formatWhatsApp } from "@/lib/br-ids";
 import { cn, money } from "@/lib/utils";
 import { useVoiceText } from "@/lib/use-voice-text";
 
-type Tab = "timeline" | "atividades" | "negocio" | "estrategia" | "contatos" | "auditoria";
+type Tab = "timeline" | "atividades" | "negocio" | "estrategia" | "contatos" | "auditoria" | "fotos";
 type TimelineFilter = "todos" | "notas" | "atividades" | "cobrancas";
 
 function EmpresaView() {
@@ -66,6 +67,8 @@ function EmpresaView() {
     retryHint: "Escreva a nota ou tente gravar de novo.",
     onText: (said) => setNote((prev) => [prev.trim(), said].filter(Boolean).join(" ")),
   });
+
+  const fotos = useCompanyPhotos(id);
 
   const company = s.companies.find((c) => c.id === id);
   const deal = company ? openDealOf(s, company.id) : undefined;
@@ -144,6 +147,7 @@ function EmpresaView() {
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "timeline", label: "Histórico" },
     { id: "atividades", label: "Tarefas", count: pending.length },
+    { id: "fotos", label: "Fotos", count: fotos.photos?.length },
     { id: "negocio", label: "Negócio" },
     { id: "estrategia", label: "Estratégia" },
     { id: "contatos", label: "Contatos" },
@@ -492,6 +496,16 @@ function EmpresaView() {
                   </button>
                 ))}
               </div>
+              {timelineFilter === "todos" && Boolean(fotos.photos?.length) && (
+                <div className="flex items-center gap-2 overflow-x-auto border-b border-line/50 px-4 py-2.5">
+                  {fotos.photos!.slice(0, 6).map((photo) => (
+                    <PhotoThumb key={photo.id} photo={photo} className="block size-14 shrink-0 overflow-hidden rounded-[5px] border border-line bg-soft" />
+                  ))}
+                  <Button size="xs" variant="outline" onClick={() => setTab("fotos")}>
+                    Ver fotos ({fotos.photos!.length})
+                  </Button>
+                </div>
+              )}
               <Timeline items={filteredTimeline} />
             </div>
           )}
@@ -521,6 +535,7 @@ function EmpresaView() {
             </div>
           )}
 
+          {tab === "fotos" && <PhotosTab {...fotos} />}
           {tab === "negocio" && <DealTab company={company} />}
           {tab === "estrategia" && <StrategyTab company={company} />}
 

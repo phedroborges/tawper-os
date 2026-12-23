@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { showMediaText } from "@/server/ai/whatsapp/photo";
 import { RegistrosPanel } from "@/components/chat/RegistrosPanel";
 import { UserAvatar } from "@/components/crm/crm";
 import { Modal } from "@/components/ui/overlay";
@@ -945,7 +946,7 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
                           <span className="text-[11px] font-medium text-muted">
                             [{formatClock(m.at)}]{" "}
                           </span>
-                          {m.body}
+                          {showMediaText(m.body)}
                         </div>
                       ))}
                     </div>
@@ -1349,7 +1350,7 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
                           <span>{formatClock(m.at)}</span>
                         </div>
 
-                        <p className="whitespace-pre-wrap text-ink">{m.body}</p>
+                        <p className="whitespace-pre-wrap text-ink">{showMediaText(m.body)}</p>
 
                         {m.gravou && m.gravou.length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1 border-t border-line/60 pt-1.5">

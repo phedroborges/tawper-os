@@ -5,18 +5,22 @@ import { ASSISTANT_HELP, assistantAnswer } from "@/lib/ai";
 import { systemContext } from "@/lib/ai-context";
 import { canonicalWhatsApp } from "@/lib/br-ids";
 import { isManager } from "@/lib/constants";
-import { visibleCompanies, type Data } from "@/lib/selectors";
+import { visibleCompanies } from "@/lib/selectors";
 import { invalidateCrmReadCache, loadCrmSnapshot } from "@/server/crm";
 import { agentPaused } from "@/server/integrations/stevo-proof/contacts";
+import { loadConfigSafe } from "@/server/config";
 import { ensureOperators } from "@/server/persist";
 import { aiAssistant } from "../actions";
 import { executeAssistantAction } from "../action-engine";
+import { describePhoto, recentPhotos } from "@/server/photos";
 import { AGENT_VERSION, agentToolsEnabled, runToolAgent } from "../agent";
+import { photosNote } from "../agent/tools/guardar-foto";
 import { runUndo } from "../agent/undo";
 import { resolveWhatsAppAgentUser } from "./access";
 import { AUDIO_FAILED, AUDIO_PREFIX } from "./audio";
 import { findWhatsAppAgentIdentity } from "./config";
 import { evaluateSessionById } from "./evaluator";
+import { photoCode, readMediaText } from "./photo";
 import { renderWhatsAppAnswer } from "./render";
 import { sendWhatsAppAgentText } from "./stevo";
 import {
@@ -36,6 +40,7 @@ import {
 } from "./store";
 
 const IA_FORA = "⚠️ Estou com um problema técnico agora e não consegui entender sua mensagem. Nada foi gravado. Tenta de novo daqui a pouco.";
+const FOTO_SEM_IA = "📷 Foto guardada. ⚠️ Estou com um problema técnico e não consegui colocar na ficha do cliente. Daqui a pouco, me diga de qual cliente ela é.";
 
 function uuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : null;
@@ -50,7 +55,8 @@ async function answerJob(job: WhatsAppAgentJob) {
   const sessionId = payloadString(job, "session_id") || job.aggregate_id;
   const sender = canonicalWhatsApp(payloadString(job, "sender"));
   const received = payloadString(job, "question").slice(0, 4000);
-  const question = received.startsWith(AUDIO_PREFIX) ? received.slice(AUDIO_PREFIX.length).trim() : received;
+  const media = readMediaText(received);
+  const question = received.startsWith(AUDIO_PREFIX) ? received.slice(AUDIO_PREFIX.length).trim() : media.question;
   const externalMessageId = payloadString(job, "external_message_id");
   if (!sessionId || !sender || !received) throw new Error("Evento do agente interno está incompleto.");
 
@@ -87,7 +93,25 @@ async function answerJob(job: WhatsAppAgentJob) {
   }
 
   await bindWhatsAppAgentSessionProfile(sessionId, uuid(resolved.user.id));
-  if (received === AUDIO_FAILED || !question) {
+  // Foto que não foi salva ou vídeo, sem mais nada escrito: só resta avisar. Com legenda, o pedido segue e o aviso vai no fim.
+  if (media.aviso && !question) {
+    await reply(media.aviso);
+    return;
+  }
+  const fotos = await recentPhotos(sender).catch((error) => {
+    console.warn("[agente] fotos recentes indisponíveis", error instanceof Error ? error.message : error);
+    return [];
+  });
+  const foto = media.code ? fotos.find((item) => photoCode(item.id) === media.code) : undefined;
+  // Olha a foto desta mensagem e as que ficaram sem descrição porque a IA estava fora do ar.
+  const semDescricao = fotos.filter((item) => !item.description && (item === foto || !item.companyId)).slice(-5);
+  await Promise.all(semDescricao.map(async (item) => (item.description = await describePhoto(item.id).catch(() => ""))));
+  if (foto && !question) {
+    // Álbum chega como várias mensagens: a primeira foto trata de todas, e as outras não repetem a pergunta.
+    const primeira = fotos.find((item) => !item.companyId && Date.parse(foto.createdAt) - Date.parse(item.createdAt) <= 2 * 60_000);
+    if (foto.companyId || (primeira && primeira !== foto)) return;
+  }
+  if (received === AUDIO_FAILED || (!question && !media.code)) {
     const text = "N\u00e3o consegui ouvir esse \u00e1udio. Pode mandar de novo, ou escrever o pedido?";
     await reply(text);
     return;
@@ -142,7 +166,7 @@ async function answerJob(job: WhatsAppAgentJob) {
     }
     return;
   }
-  const data: Data = { ...snapshot, suggestions: [], conversations: [] };
+  const data = { ...snapshot, suggestions: [], conversations: [], config: await loadConfigSafe() };
   const allowedCompanies = visibleCompanies(data, resolved.user);
   const allowedCompanyIds = allowedCompanies.map((company) => company.id);
   const allowed = new Set(allowedCompanyIds);
@@ -167,21 +191,34 @@ async function answerJob(job: WhatsAppAgentJob) {
   // O agente com ferramentas vê também as anotações internas das respostas anteriores (ids), para continuar de onde parou.
   const withNotes = turns.map(({ role, content, contexto }) => ({ role, content: contexto ? `${content}\n[interno: ${contexto}]` : content }));
   const viaFerramentas = toolsOn
-    ? await runToolAgent({ actor: resolved.user, question, history: withNotes, consultar: (pergunta) => ask(pergunta, true), requestId: job.id })
+    ? await runToolAgent({
+        actor: resolved.user,
+        question: question || "(mandou uma foto, sem escrever nada)",
+        history: withNotes,
+        consultar: (pergunta) => ask(pergunta, true),
+        requestId: job.id,
+        fotos,
+        nota: photosNote(fotos, (id) => snapshot.companies.find((company) => company.id === id)?.nome ?? "outro cliente", media.code),
+      })
     : null;
+  if (foto && !question && !viaFerramentas) {
+    // Enquanto a IA falhava, outra mensagem pode ter posto a foto na ficha: aí o aviso seria falso.
+    const agora = await recentPhotos(sender).catch(() => fotos);
+    if (agora.find((item) => item.id === foto.id)?.companyId) return;
+  }
   console.info("[agente] caminho da resposta", toolsOn ? (viaFerramentas ? "ferramentas" : "fluxo antigo (o modelo não respondeu com ferramentas)") : "fluxo antigo (TAWPER_AGENT_TOOLS_ENABLED ou TAWPER_AGENT_WRITES_ENABLED desligada)");
-  let answer = viaFerramentas ? { texto: viaFerramentas.texto, acao: viaFerramentas.acao, acoes: viaFerramentas.acoes } : await ask(question, false);
+  let answer = viaFerramentas ? { texto: viaFerramentas.texto, acao: viaFerramentas.acao, acoes: viaFerramentas.acoes } : media.code ? { texto: FOTO_SEM_IA } : await ask(question, false);
   // Sem a IA (crédito, limite ou queda da OpenAI) o fluxo antigo só entende palavra-chave: melhor avisar do que mandar o texto de ajuda.
   if (toolsOn && !viaFerramentas && answer.texto === ASSISTANT_HELP) answer = { texto: IA_FORA };
   const desfazer = viaFerramentas?.desfazer ?? [];
-  const text = `${renderWhatsAppAnswer(answer)}${desfazer.length ? "\n\n↩️ Errei? Responda DESFAZER." : ""}`;
+  const text = `${renderWhatsAppAnswer(answer)}${desfazer.length ? "\n\n↩️ Errei? Responda DESFAZER." : ""}${media.aviso ? `\n\n${media.aviso}` : ""}`;
   await reply(text, { action: answer.acao, actions: answer.acoes, contexto: viaFerramentas?.contexto.join(" | "), desfazer });
   await recordWhatsAppAgentRun({
     sessionId,
     correlationId: job.id,
     profileId: resolved.user.id,
     companyId: viaFerramentas?.empresaId,
-    question,
+    question: media.code ? `📷 ${question || "Foto"}` : question,
     audio: received.startsWith(AUDIO_PREFIX),
     caminho: viaFerramentas ? "ferramentas" : "fluxo_antigo",
     versao: AGENT_VERSION,

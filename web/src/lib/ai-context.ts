@@ -18,10 +18,11 @@ import {
   visibleCompanies,
   type Data,
 } from "./selectors";
+import { goalsContext, type GoalsData } from "./goals-report";
 import type { Deal, DemoData, User } from "./types";
 import { money, normalize, quoteTotals } from "./utils";
 
-type SystemData = Data & Partial<Pick<DemoData, "routes" | "strategyHistory" | "notifications" | "audit">>;
+type SystemData = Data & Partial<Pick<DemoData, "routes" | "strategyHistory" | "notifications" | "audit" | "vendas">> & Pick<GoalsData, "config">;
 
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : undefined);
 
@@ -114,6 +115,7 @@ export function systemContext(d: SystemData, user: User, now = new Date(), pergu
   // Contas pesadas, iguais em todas as faixas de tamanho: feitas uma vez, fora do build.
   const metrics = computeMetrics(d, { ownerId, now });
   const stats = manager ? sellerStats(d, now) : undefined;
+  const metas = goalsContext(d, user, now);
   const alertas = alertsOf(d, { ownerId, now }).filter((a) => ids.has(a.companyId));
   const interacoes = d.interactions.filter((i) => ids.has(i.companyId)).sort((a, b) => b.at.localeCompare(a.at));
   const conversas = d.conversations.filter((c) => (c.companyId && ids.has(c.companyId)) || (!c.companyId && (manager || c.ownerId === user.id)));
@@ -140,6 +142,7 @@ export function systemContext(d: SystemData, user: User, now = new Date(), pergu
       },
       equipe: d.users.map((u) => clean({ nome: u.name, papel: u.role, cargo: u.title, regioes: u.regions })),
       indicadores: Object.values(metrics).map((m) => clean({ indicador: m.label, valor: m.value, detalhe: m.sub })),
+      metasEVendas: metas,
       funilAquisicao: funil("aquisicao"),
       funilRecorrencia: funil("recorrencia"),
       execucaoDoTime: stats?.map((s) => ({

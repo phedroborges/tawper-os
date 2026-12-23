@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   visits: vi.fn(),
   evaluate: vi.fn(),
   paused: vi.fn(),
+  photos: vi.fn(),
+  describePhoto: vi.fn(),
 }));
 
 vi.mock("@/lib/ai", () => ({ ASSISTANT_HELP: "ajuda", assistantAnswer: vi.fn(() => ({ texto: "fallback" })) }));
@@ -36,6 +38,8 @@ vi.mock("@/server/persist", () => ({ ensureOperators: mocks.ensureOperators }));
 vi.mock("../actions", () => ({ aiAssistant: mocks.aiAssistant }));
 vi.mock("../action-engine", () => ({ executeAssistantAction: mocks.executeAction }));
 vi.mock("../agent", () => ({ AGENT_VERSION: "teste", agentToolsEnabled: mocks.toolsOn, runToolAgent: mocks.runTool }));
+vi.mock("@/server/photos", () => ({ recentPhotos: mocks.photos, describePhoto: mocks.describePhoto }));
+vi.mock("@/server/config", () => ({ loadConfigSafe: vi.fn(async () => ({})) }));
 vi.mock("../agent/undo", () => ({ runUndo: mocks.runUndo }));
 vi.mock("./access", () => ({ resolveWhatsAppAgentUser: mocks.resolveUser }));
 vi.mock("./config", () => ({ findWhatsAppAgentIdentity: vi.fn(() => ({ phone: "5517999999999", name: "Murilo", role: "gestor" })) }));
@@ -85,6 +89,8 @@ describe("execução de ações pelo WhatsApp", () => {
     mocks.send.mockResolvedValue({ messageId: "out-1" });
     mocks.history.mockResolvedValue([]);
     mocks.evaluate.mockResolvedValue(null);
+    mocks.photos.mockResolvedValue([]);
+    mocks.describePhoto.mockResolvedValue("");
     mocks.ensureOperators.mockResolvedValue({});
     mocks.resolveUser.mockImplementation((_identity: unknown, users: unknown[]) => ({ user: users[0], linked: true }));
   });
@@ -291,5 +297,74 @@ describe("execução de ações pelo WhatsApp", () => {
     mocks.aiAssistant.mockResolvedValue({ texto: "ok" });
     await processWhatsAppAgentQueue(2);
     expect(mocks.ensureOperators).not.toHaveBeenCalled();
+  });
+});
+
+describe("foto recebida pelo WhatsApp", () => {
+  const photo = (n: number, extra: object = {}) => ({ id: `a1b2c3d${n}-0000-4000-8000-000000000001`, senderName: "Murilo", caption: "", description: "", sentAt: "2026-12-23T15:00:00Z", createdAt: `2026-12-23T15:00:0${n}Z`, ...extra });
+  const run = async (question: string) => {
+    mocks.claimJob.mockReset().mockResolvedValueOnce(job(question)).mockResolvedValue(null);
+    expect(await processWhatsAppAgentQueue(1)).toEqual({ processed: 1, failed: 0 });
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.findReply.mockResolvedValue(null);
+    mocks.paused.mockResolvedValue(false);
+    mocks.loadSnapshot.mockResolvedValue({ companies: [], contacts: [], deals: [], activities: [], users: [actor], quotes: [], interactions: [], audit: [], strategies: [], strategyHistory: [] });
+    mocks.send.mockResolvedValue({ messageId: "out-1" });
+    mocks.history.mockResolvedValue([]);
+    mocks.resolveUser.mockImplementation((_identity: unknown, users: unknown[]) => ({ user: users[0], linked: true }));
+    mocks.toolsOn.mockReturnValue(true);
+    mocks.describePhoto.mockResolvedValue("Mangueira rompida perto do terminal.");
+    mocks.runTool.mockResolvedValue({ texto: "De qual cliente é essa foto?", gravou: [], passos: [], contexto: [], desfazer: [], marcas: [], tokens: { entrada: 0, saida: 0 } });
+  });
+
+  it("descreve a foto e entrega à IA a descrição fora da fala da pessoa", async () => {
+    mocks.photos.mockResolvedValue([photo(1)]);
+    await run("[foto a1b2c3d1]");
+    const input = mocks.runTool.mock.calls[0][0];
+    expect(input.question).not.toContain("Mangueira");
+    expect(input.nota).toContain("foto a1b2c3d1 (desta mensagem)");
+    expect(input.nota).toContain("Mangueira rompida");
+    expect(mocks.send).toHaveBeenCalledWith(expect.anything(), "De qual cliente é essa foto?");
+  });
+
+  it("num álbum, pergunta uma vez só", async () => {
+    mocks.photos.mockResolvedValue([photo(1, { description: "já vista" }), photo(2)]);
+    await run("[foto a1b2c3d2]");
+    expect(mocks.describePhoto).toHaveBeenCalledOnce();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("com a IA fora do ar, avisa que a foto ficou guardada", async () => {
+    mocks.photos.mockResolvedValue([photo(1)]);
+    mocks.describePhoto.mockRejectedValue(new Error("sem crédito"));
+    mocks.runTool.mockResolvedValue(null);
+    await run("[foto a1b2c3d1]");
+    expect(mocks.send.mock.calls[0][1]).toMatch(/^📷 Foto guardada\. ⚠️/);
+    expect(mocks.aiAssistant).not.toHaveBeenCalled();
+  });
+
+  it("com a IA fora do ar, não avisa se a foto já entrou na ficha por outra mensagem", async () => {
+    mocks.photos.mockResolvedValueOnce([photo(1)]).mockResolvedValue([photo(1, { companyId: "c1" })]);
+    mocks.runTool.mockResolvedValue(null);
+    await run("[foto a1b2c3d1]");
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("descreve depois a foto que chegou com a IA fora do ar, mas não refaz as já guardadas", async () => {
+    mocks.photos.mockResolvedValue([photo(1), photo(2, { companyId: "c1" })]);
+    await run("é da Usina X");
+    expect(mocks.describePhoto.mock.calls).toEqual([[photo(1).id]]);
+    expect(mocks.runTool.mock.calls[0][0].nota).toContain("Mangueira rompida");
+  });
+
+  it("avisa que vídeo não é guardado e ainda trata a legenda", async () => {
+    await run("[vídeo não guardado]");
+    expect(mocks.send.mock.calls[0][1]).toContain("Vídeo eu não guardo");
+    expect(mocks.runTool).not.toHaveBeenCalled();
+    await run("[vídeo não guardado] visitei a Usina X");
+    expect(mocks.runTool.mock.calls[0][0].question).toBe("visitei a Usina X");
+    expect(mocks.send.mock.calls[1][1]).toContain("Vídeo eu não guardo");
   });
 });

@@ -9,6 +9,7 @@ import { buscarCliente } from "./tools/buscar-cliente";
 import { adicionarContato, atualizarCliente, atualizarContato, excluirContato } from "./tools/cliente";
 import { consultarCrm } from "./tools/consultar-crm";
 import { criarCliente } from "./tools/criar-cliente";
+import { guardarFoto } from "./tools/guardar-foto";
 import { moverEtapa } from "./tools/mover-etapa";
 import { colocarEmEspera, ganharNegocio, perderNegocio, retomarEspera } from "./tools/negocio";
 import { registrarAtividade } from "./tools/registrar-atividade";
@@ -25,6 +26,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   atualizarContato,
   excluirContato,
   registrarAtividade,
+  guardarFoto,
   criarTarefa,
   reagendarTarefa,
   concluirTarefa,
@@ -38,7 +40,7 @@ export const AGENT_TOOLS: AgentTool[] = [
 ];
 
 /** Troque a cada mudança do agente: aparece em /api/health e mostra qual versão está no ar. */
-export const AGENT_VERSION = "2026-11-16.1";
+export const AGENT_VERSION = "2026-12-23.1";
 
 export function agentToolsEnabled() {
   return process.env.TAWPER_AGENT_TOOLS_ENABLED === "true" && process.env.TAWPER_AGENT_WRITES_ENABLED === "true";
@@ -86,6 +88,7 @@ Cadastro
 
 O que foi feito e o que vem depois
 - registrar_atividade: o que já aconteceu (ligação, visita, reunião, WhatsApp, e-mail) e o próximo passo. Cadastra junto a pessoa nova com quem ele falou e conclui a tarefa que ele disse ter feito.
+- guardar_foto: guarda na ficha do cliente a foto que ele mandou aqui (prova de visita, mangueira, etiqueta, pedido). Só foto: vídeo não é guardado.
 - criar_tarefa: o que ainda vai ser feito, com data. Um pedido de lembrete cria uma nova tarefa. Preserve a agenda existente, mesmo que haja outra visita à mesma empresa. Só reagende se o usuário pedir para mover o compromisso.
 - reagendar_tarefa, concluir_tarefa, cancelar_tarefa: mexem numa tarefa pendente.
 
@@ -94,7 +97,7 @@ Situação do negócio (não grava na hora: o sistema pede ao usuário que respo
 - mover_etapa: muda o negócio de etapa do funil quando o usuário diz que o cliente pode ir ou já foi para outra etapa. Confere os requisitos da etapa e a resposta já vai pronta para o usuário. Os dados de requisito que ele contou (cidade e UF, ramo, frota, prensa…), mesmo quando é a resposta a uma pergunta da etapa, você grava ANTES com atualizar_cliente, porque a conferência só enxerga o que já está gravado: sem isso a mesma pergunta volta em ciclo.
 
 Consulta
-- consultar_crm: perguntas de leitura que cruzam vários dados (agenda, listas, números, histórico, orçamentos, conversas, estratégia de abordagem). Um especialista responde e a resposta vai pronta para o usuário. Só quando não há nada para gravar e a resposta não está nos dados de um cliente que buscar_cliente já traz.
+- consultar_crm: perguntas de leitura que cruzam vários dados (agenda, listas, números, metas, vendas, quem está dentro ou abaixo da meta, histórico, orçamentos, conversas, estratégia de abordagem). Um especialista responde e a resposta vai pronta para o usuário. Só quando não há nada para gravar e a resposta não está nos dados de um cliente que buscar_cliente já traz.
 
 ## Pessoas: cargo e papel são coisas diferentes
 - Cargo = o que a pessoa é na empresa (crachá), padronizado como nível + área: "Gerente agrícola", "Supervisor de manutenção", "Comprador". Papel = o que ela faz na decisão de compra: Decisor (aprova e assina), Comprador (negocia e faz o pedido), Técnico (avalia se o produto serve), Mecânico (usa no dia a dia), Financeiro (libera o pagamento), Almoxarifado (recebe e controla estoque), Influenciador (opina ou indica), Outro (só contato: recepção, assistente).
@@ -109,6 +112,13 @@ Consulta
 4. Pergunte só o que falta para uma ação ou quando há duas opções reais (dois clientes parecidos, data ambígua). Uma pergunta por vez. Se faltar algo de um cliente, não pare ali: grave primeiro tudo o que já está claro dos outros clientes e só então pergunte.
 5. Antes de responder, confira se alguma parte da mensagem ficou sem tratar.
 Busca e conferência são trabalho interno: não narre ("vou buscar", "não encontrei").
+
+## Fotos
+- A foto já chega salva e com a descrição do que aparece nela, na anotação "[interno: fotos…]". O que falta é dizer de qual cliente é: ache o cliente pela legenda, pelo que foi escrito na foto ou pelo último cliente da conversa e chame guardar_foto.
+- Não deu para saber o cliente: pergunte "De qual cliente é essa foto?" (ou "essas fotos"), dizendo em poucas palavras o que aparece nela. Nunca escolha um cliente por palpite.
+- Se a legenda também conta algo que ele fez ("visitei hoje, mangueira estourada"), registre com registrar_atividade e guarde a foto. A foto sozinha não prova que houve visita: não registre visita se ele não disse.
+- Medida, bitola, pressão ou código só valem se estão escritos na foto ou se ele disse. Na dúvida, pergunte; nunca deduza pela aparência.
+- Os códigos das fotos são internos: não mostre.
 
 ## Regras que não podem falhar
 - Nome parecido não é a mesma coisa. Cliente que não está no CRM: não registre em outro parecido e não cadastre por conta própria; pergunte se quer cadastrar. Pessoa citada que não é contato do cliente: não use um contato de nome parecido (Pedro não é Phedro); registre com o nome que o usuário disse (o contato é cadastrado junto) ou pergunte se é a mesma pessoa.
@@ -150,8 +160,10 @@ export async function runToolAgent(input: {
   history: ChatTurn[];
   consultar: AgentContext["consultar"];
   requestId?: string;
+  nota?: string;
+  fotos?: AgentContext["fotos"];
 }): Promise<AgentResult | null> {
   const learnedRules = await activeLearnedRulesForPrompt().catch(() => []);
-  const ctx: AgentContext = { actor: input.actor, question: input.question, history: input.history, consultar: input.consultar, requestId: input.requestId };
-  return runAgent({ system: agentSystemPrompt(input.actor, new Date(), learnedRules), question: input.question, history: input.history, tools: AGENT_TOOLS, ctx });
+  const ctx: AgentContext = { actor: input.actor, question: input.question, history: input.history, consultar: input.consultar, requestId: input.requestId, fotos: input.fotos };
+  return runAgent({ system: agentSystemPrompt(input.actor, new Date(), learnedRules), question: input.question, nota: input.nota, history: input.history, tools: AGENT_TOOLS, ctx });
 }
