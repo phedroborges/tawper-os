@@ -39,6 +39,8 @@ export function candidates(task: AITask) {
 export interface JSONRequest {
   system: string; user: string; history?: ChatTurn[]; maxTokens?: number;
   temperature?: number; timeoutMs?: number; task?: AITask; agentKey?: string; promptVersion?: string;
+  /** Foto enviada junto do pedido. Não conta no limite de texto. */
+  image?: { mime: string; base64: string };
 }
 
 /** Limites por execução; logs nunca incluem prompts, conteúdo ou erros brutos do provedor. */
@@ -53,6 +55,11 @@ export async function askJSON<T>(opts: JSONRequest): Promise<T | null> {
     console.warn("[ia] fallback", { ...trace, reason: "input_limit" });
     return null;
   }
+  // A foto entra depois da conferência de tamanho, que é só do texto.
+  const image = opts.image;
+  const payload = image
+    ? [...messages.slice(0, -1), { role: "user", content: [{ type: "text", text: opts.user }, { type: "image_url", image_url: { url: `data:${image.mime};base64,${image.base64}` } }] }]
+    : messages;
   const maxTokens = Math.min(positive(opts.maxTokens, 1200, 20_000), positive(process.env.AI_MAX_OUTPUT_TOKENS, 2400, 20_000));
   const timeout = Math.min(positive(opts.timeoutMs, 45_000, 90_000), positive(process.env.AI_REQUEST_TIMEOUT_MS, 90_000, 90_000));
   const deadline = Date.now() + timeout;
@@ -68,7 +75,7 @@ export async function askJSON<T>(opts: JSONRequest): Promise<T | null> {
       const response = await fetch(route.url, {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${route.key}` },
         body: JSON.stringify({
-          model: route.model, messages, response_format: { type: "json_object" },
+          model: route.model, messages: payload, response_format: { type: "json_object" },
           ...(reasoningModel ? { max_completion_tokens: maxTokens } : { max_tokens: maxTokens, temperature: opts.temperature ?? 0.3 }),
         }),
         signal: AbortSignal.timeout(remaining), cache: "no-store",

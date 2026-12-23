@@ -2,8 +2,10 @@ import "server-only";
 
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mediaToken } from "@/server/auth/session";
 import { sendStevoMedia, toStevoNumber, type StevoMediaType } from "./client";
 import { appPublicUrl, assertProofEnabled, signMessages } from "./config";
+import { pauseAgent } from "./contacts";
 import type { MediaKind, ProofEventView } from "./events";
 import { deleteLiveMessage, getLiveConversation, insertOutboundMedia, setLiveExternalId } from "./live-store";
 
@@ -112,11 +114,13 @@ export async function sendProofMedia(input: {
   try {
     const sent = await sendStevoMedia(peer, {
       type,
-      url: `${base}/api/whatsapp/media/${encodeURIComponent(id)}`,
+      // A Stevo não tem login: o endereço leva uma autorização só deste arquivo, que vence sozinha.
+      url: `${base}/api/whatsapp/media/${encodeURIComponent(id)}?t=${mediaToken(id)}`,
       caption: caption || undefined,
       filename: type === "document" ? name : undefined,
     });
     await setLiveExternalId(id, sent.messageId).catch(() => undefined);
+    await pauseAgent(peer, agent.name).catch((error) => console.warn("[conversas] a IA não foi pausada", error instanceof Error ? error.message : error));
     return { number: sent.number, id };
   } catch (error) {
     await deleteLiveMessage(id).catch(() => undefined);

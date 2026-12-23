@@ -11,14 +11,14 @@ import { loadConfigSafe } from "@/server/config";
 import { loadCrmSnapshot } from "@/server/crm";
 
 /** Enquanto esta lista existir (telefones separados por vírgula), só esses números recebem. Serve para o teste real. */
-function allowlist() {
+export function allowlist() {
   const raw = (process.env.TAWPER_REMINDERS_ONLY ?? "").split(",").map((item) => canonicalWhatsApp(item.trim())).filter(Boolean);
   return raw.length ? new Set(raw) : null;
 }
 
-const meuDiaLink = () => {
+export const appLink = (path: string) => {
   const base = (process.env.APP_PUBLIC_URL ?? "").replace(/\/$/, "");
-  return base ? `${base}/meu-dia` : undefined;
+  return base ? `${base}${path}` : undefined;
 };
 
 type Snapshot = Awaited<ReturnType<typeof loadCrmSnapshot>>;
@@ -39,7 +39,7 @@ function messageFor(member: { id: string; short: string }, snap: Snapshot, now: 
     now,
     cadastrosIncompletos,
     focoSemContato,
-    link: meuDiaLink(),
+    link: appLink("/meu-dia"),
   });
 }
 
@@ -61,10 +61,10 @@ export async function previewReminders(now = new Date()): Promise<{ enabled: boo
   return { enabled: config.remindersEnabled, previews };
 }
 
-async function audit(recipientId: string, value: string, metadata: Record<string, unknown>) {
+async function audit(recipientId: string, value: string, metadata: Record<string, unknown>, field = "lembrete_diario") {
   await getSupabaseAdmin()
     .from("audit_events")
-    .insert({ organization_id: TAWPER_ORG_ID, actor_type: "automation", entity_type: "whatsapp_reminder", entity_id: recipientId, field: "lembrete_diario", new_value: value, metadata })
+    .insert({ organization_id: TAWPER_ORG_ID, actor_type: "automation", entity_type: "whatsapp_reminder", entity_id: recipientId, field, new_value: value, metadata })
     .then(
       () => undefined,
       () => undefined,
@@ -89,6 +89,32 @@ export async function sendReminderTest(requester: { id: string }, previewOf: str
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * Envia uma mensagem que só pode sair uma vez: a linha em `notifications` (dedupe_key único) é gravada antes do envio.
+ * `wait` = já saiu mensagem nesta rodada, então espera 20 a 40 s para não parecer disparo em massa.
+ */
+export async function deliverOnce(opts: { member: { id: string; short: string }; phone: string; text: string; dedupe: string; title: string; link: string; sourceKind: string; field: string; wait: boolean }): Promise<"sent" | "skipped" | { failed: string }> {
+  const { member, text } = opts;
+  const sb = getSupabaseAdmin();
+  const claimed = await sb.from("notifications").insert({
+    organization_id: TAWPER_ORG_ID, recipient_id: member.id, type: "system", title: opts.title, body: text, link: opts.link,
+    source_kind: opts.sourceKind, dedupe_key: opts.dedupe,
+  });
+  // 23505 = já enviado. Outro erro: não envia sem conseguir registrar.
+  if (claimed.error) return claimed.error.code === "23505" ? "skipped" : { failed: `${member.short}: ${claimed.error.message}` };
+  if (opts.wait) await pause(20_000 + Math.floor(Math.random() * 20_000));
+  try {
+    await sendWhatsAppAgentText(opts.phone, text);
+    await audit(member.id, "enviado", { linhas: text.split("\n").length }, opts.field);
+    return "sent";
+  } catch (e) {
+    // Sem idempotência no provedor, uma falha de rede pode ocorrer depois da entrega: não repetir automaticamente.
+    await sb.from("notifications").update({ title: `${opts.title}: envio não confirmado`, body: `${text}\n\nNão foi possível comprovar a entrega. Confira o WhatsApp antes de repetir.` }).eq("organization_id", TAWPER_ORG_ID).eq("dedupe_key", opts.dedupe);
+    await audit(member.id, "falhou", { erro: e instanceof Error ? e.message : String(e) }, opts.field);
+    return { failed: `${member.short}: ${e instanceof Error ? e.message : "falha no envio"}` };
+  }
+}
+
+/**
  * Lembrete diário: uma mensagem por pessoa, no WhatsApp dela, pelo número do agente.
  * Só roda com a chave geral ligada (Configurações › Lembretes). Entre uma pessoa e outra espera 20 a 40 s,
  * para o envio não parecer disparo em massa. A linha em `notifications` (dedupe_key único) é gravada antes do envio:
@@ -102,7 +128,6 @@ export async function sendDailyReminders(now = new Date()) {
   const only = allowlist();
   const off = new Set(config.remindersOff);
   const withPhone = companiesWithPhone(snap);
-  const sb = getSupabaseAdmin();
 
   for (const member of team) {
     const phone = canonicalWhatsApp(member.phone);
@@ -115,28 +140,12 @@ export async function sendDailyReminders(now = new Date()) {
       result.skipped += 1;
       continue;
     }
-    const dedupe = `lembrete:${member.id}:${dayKey(now)}`;
-    const claimed = await sb.from("notifications").insert({
-      organization_id: TAWPER_ORG_ID, recipient_id: member.id, type: "system", title: "Lembrete diário pelo WhatsApp", body: text, link: "/meu-dia",
-      source_kind: "whatsapp_reminder", dedupe_key: dedupe,
+    const sent = await deliverOnce({
+      member, phone, text, dedupe: `lembrete:${member.id}:${dayKey(now)}`, title: "Lembrete diário pelo WhatsApp", link: "/meu-dia",
+      sourceKind: "whatsapp_reminder", field: "lembrete_diario", wait: result.sent > 0,
     });
-    if (claimed.error) {
-      // 23505 = já enviado hoje. Outro erro: não envia sem conseguir registrar.
-      if (claimed.error.code === "23505") result.skipped += 1;
-      else result.failed.push(`${member.short}: ${claimed.error.message}`);
-      continue;
-    }
-    if (result.sent > 0) await pause(20_000 + Math.floor(Math.random() * 20_000));
-    try {
-      await sendWhatsAppAgentText(phone, text);
-      result.sent += 1;
-      await audit(member.id, "enviado", { linhas: text.split("\n").length });
-    } catch (e) {
-      // Sem idempotência no provedor, uma falha de rede pode ocorrer depois da entrega: não repetir automaticamente.
-      await sb.from("notifications").update({ title: "Envio do lembrete não confirmado", body: `${text}\n\nNão foi possível comprovar a entrega. Confira o WhatsApp antes de repetir.` }).eq("organization_id", TAWPER_ORG_ID).eq("dedupe_key", dedupe);
-      result.failed.push(`${member.short}: ${e instanceof Error ? e.message : "falha no envio"}`);
-      await audit(member.id, "falhou", { erro: e instanceof Error ? e.message : String(e) });
-    }
+    if (typeof sent === "object") result.failed.push(sent.failed);
+    else result[sent] += 1;
   }
   return result;
 }

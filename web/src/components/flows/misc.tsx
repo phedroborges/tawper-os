@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Building2, ExternalLink, LocateFixed, MapPin, Megaphone, Mic, Trash2, UserPlus } from "lucide-react";
+import { Archive, Building2, ExternalLink, LocateFixed, MapPin, Megaphone, Mic, Search, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,6 +8,7 @@ import { DueLabel, StagePill, StatusBadge, UserAvatar } from "@/components/crm/c
 import { MoneyInput } from "@/components/ui/money-input";
 import { CadastroResumo } from "@/components/crm/CadastroResumo";
 import { PinPicker } from "@/components/maps/PinPicker";
+import { PlaceSearch } from "@/components/maps/PlaceSearch";
 import { Modal } from "@/components/ui/overlay";
 import { Button, Checkbox, Field, Input, Select, Textarea } from "@/components/ui/primitives";
 import { formatCNPJ, formatCPF, formatWhatsApp, isValidCNPJ, isValidEmail, isValidWhatsApp, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
@@ -107,7 +108,8 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
       ? `${company.cidade ?? ""}/${company.uf ?? ""} · ${company.latitude.toFixed(5)}, ${company.longitude.toFixed(5)}`.trim()
       : "",
   );
-  const { gpsLoading, fromGps, setFromGps, fillCurrentLocation } = useCurrentLocation({ setF, setCepStatus, setCepHint });
+  const { gpsLoading, fromGps, setFromGps, fillCurrentLocation, applyPlace, pickKey } = useCurrentLocation({ setF, setCepStatus, setCepHint });
+  const [searchOpen, setSearchOpen] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [contato, setContato] = useState({ nome: "", whatsapp: "" });
   const [saving, setSaving] = useState(false);
@@ -344,7 +346,8 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
               if (normalizeCEP(cep).length === 8) void resolveCep(cep);
             }}
             onBlur={() => {
-              if (normalizeCEP(f.cep).length === 8) void resolveCep(String(f.cep));
+              // Ponto escolhido à mão não é trocado só por passar pelo campo do CEP.
+              if (normalizeCEP(f.cep).length === 8 && !fromGps && f.geoPrecisao !== "manual") void resolveCep(String(f.cep));
             }}
           />
         </Field>
@@ -356,14 +359,23 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
             <LocateFixed size={14} />
             {gpsLoading ? "Localizando…" : "Estou no cliente (GPS)"}
           </Button>
+          <Button type="button" size="sm" variant={searchOpen ? "primary" : "outline"} aria-expanded={searchOpen} onClick={() => setSearchOpen((v) => !v)}>
+            <Search size={14} /> Achar pelo nome
+          </Button>
           <Button type="button" size="sm" variant={pinOpen ? "primary" : "outline"} onClick={() => setPinOpen((v) => !v)}>
             <MapPin size={14} /> {pinOpen ? "Fechar mapa" : "Ajustar no mapa"}
           </Button>
           <span className={cn("text-[12px]", cad.checks.local ? "text-muted" : "text-amber-700")}>{geoLabel(f)}</span>
         </div>
+        {searchOpen && (
+          <div className="sm:col-span-2 lg:col-span-3">
+            <PlaceSearch nome={f.nome ?? ""} cidade={f.cidade} uf={f.uf} onPick={(place) => { applyPlace(place); setSearchOpen(false); setPinOpen(true); }} />
+          </div>
+        )}
         {pinOpen && (
           <div className="sm:col-span-2 lg:col-span-3">
             <PinPicker
+              key={pickKey}
               value={typeof f.latitude === "number" && typeof f.longitude === "number" ? { lat: f.latitude, lng: f.longitude } : null}
               hint={[f.cidade, f.uf].filter(Boolean).join(", ")}
               onChange={(pos) => {

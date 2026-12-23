@@ -364,7 +364,7 @@ export function geoLabel(c: { latitude?: number; longitude?: number; geoPrecisao
   if (typeof c.latitude !== "number" || typeof c.longitude !== "number") return "Sem localização no mapa";
   switch (c.geoPrecisao) {
     case "manual":
-      return "Local exato (pino ou GPS)";
+      return "Local exato (escolhido no mapa ou GPS)";
     case "endereco":
       return "Local pelo CEP/endereço";
     case "nome":

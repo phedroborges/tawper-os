@@ -29,10 +29,28 @@ describe("webhook do agente interno no WhatsApp", () => {
     })?.text).toBe("Resuma a empresa Acme");
   });
 
-  it("ignora mensagem do próprio bot, grupo e imagem sem legenda", () => {
+  it("ignora mensagem do próprio bot, grupo e figurinha", () => {
     expect(parseWhatsAppAgentInbound({ data: { Info: { ID: "1", Sender: "5517981640028@s.whatsapp.net", IsFromMe: true }, Message: { conversation: "eco" } } })).toBeNull();
     expect(parseWhatsAppAgentInbound({ data: { Info: { ID: "2", Sender: "5517981640028:1@s.whatsapp.net", Chat: "1203630@g.us" }, Message: { conversation: "grupo" } } })).toBeNull();
-    expect(parseWhatsAppAgentInbound({ data: { Info: { ID: "3", Sender: "5517981640028@s.whatsapp.net" }, Message: { imageMessage: { mimetype: "image/jpeg" } } } })).toBeNull();
+    expect(parseWhatsAppAgentInbound({ data: { Info: { ID: "3", Sender: "5517981640028@s.whatsapp.net" }, Message: { stickerMessage: { mimetype: "image/webp" } } } })).toBeNull();
+  });
+
+  const media = (Message: Record<string, unknown>, Info: Record<string, unknown> = {}) =>
+    parseWhatsAppAgentInbound({ data: { Info: { ID: "f1", Sender: "5517981640028@s.whatsapp.net", ...Info }, Message } });
+
+  it("entrega a foto com ou sem legenda, com a hora do envio", () => {
+    const base64 = "QUJD".repeat(40);
+    const semLegenda = media({ imageMessage: { mimetype: "image/jpeg" }, base64 }, { Timestamp: "2026-12-20T14:05:00-03:00" });
+    expect(semLegenda).toMatchObject({ text: "", image: { base64 } });
+    expect(semLegenda?.image?.sentAt.toISOString()).toBe("2026-12-20T17:05:00.000Z");
+    expect(media({ imageMessage: { caption: "visita na Usina X" }, base64 }, { Timestamp: 1_766_000_000 })).toMatchObject({ text: "visita na Usina X", image: { base64, sentAt: new Date(1_766_000_000_000) } });
+    // Foto mandada como arquivo também é foto; PDF não é.
+    expect(media({ documentMessage: { mimetype: "image/png" }, base64 })?.image?.base64).toBe(base64);
+    expect(media({ documentMessage: { mimetype: "application/pdf" }, base64 })).toBeNull();
+  });
+
+  it("marca o vídeo, para o agente avisar que não guarda", () => {
+    expect(media({ videoMessage: { mimetype: "video/mp4" } })).toMatchObject({ text: "", video: true });
   });
 
   it("entrega o recado de voz com o arquivo para transcrever", () => {

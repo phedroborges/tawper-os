@@ -173,6 +173,7 @@ html.dark .bg-white\/60 {
 html.dark .bg-white\/50 {
   background-color: rgba(18, 26, 41, 0.5);
 }
+html.dark .focus\:bg-white:focus,
 html.dark .hover\:bg-white:hover,
 html.dark .hover\:bg-white\/80:hover,
 html.dark .hover\:bg-white\/90:hover {
@@ -183,6 +184,7 @@ html.dark .text-navy-2 {
   color: var(--color-navy-3);
 }
 html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70,
 html.dark .bg-amber-50\/80,
 html.dark .bg-amber-50\/90 {
   background-color: rgba(245, 158, 11, 0.14);
@@ -192,7 +194,9 @@ html.dark .hover\:bg-amber-100:hover {
   background-color: rgba(245, 158, 11, 0.24);
 }
 html.dark .border-amber-200,
+html.dark .border-amber-200\/80,
 html.dark .border-amber-300,
+html.dark .border-amber-300\/60,
 html.dark .border-amber-400 {
   border-color: rgba(251, 191, 36, 0.35);
 }

@@ -2,6 +2,7 @@ import type { AssistantAnswer } from "@/lib/ai";
 import type { AssistantActionProposal } from "@/lib/assistant-actions";
 import type { ChatTurn } from "../openai";
 import type { User } from "@/lib/types";
+import type { Photo } from "@/lib/types";
 import type { Undo } from "./undo";
 
 export type JsonSchema = Record<string, unknown>;
@@ -27,6 +28,8 @@ export interface AgentContext {
   acoes?: AssistantActionProposal[];
   /** Identifica a mensagem: a mesma gravação repetida (nova tentativa da fila) não duplica no banco. */
   requestId?: string;
+  /** Fotos que a pessoa mandou nos últimos dias, com ou sem cliente. */
+  fotos?: Photo[];
 }
 
 export interface AgentTool {

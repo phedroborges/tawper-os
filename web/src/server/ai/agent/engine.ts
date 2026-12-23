@@ -108,6 +108,8 @@ function short(value: unknown, max = 4000) {
 export async function runAgent(input: {
   system: string;
   question: string;
+  /** Anotação do sistema para o modelo nesta mensagem (ex.: fotos recebidas). Não conta como fala do usuário. */
+  nota?: string;
   history: ChatTurn[];
   tools: AgentTool[];
   ctx: AgentContext;
@@ -116,7 +118,7 @@ export async function runAgent(input: {
   const messages: Message[] = [
     { role: "system", content: input.system },
     ...input.history.map((turn) => ({ role: turn.role, content: turn.content }) as Message),
-    { role: "user", content: input.question },
+    { role: "user", content: input.nota ? `${input.question}\n\n${input.nota}` : input.question },
   ];
   const byName = new Map(input.tools.map((tool) => [tool.name, tool]));
   const done = new Map<string, ToolOutput>();
