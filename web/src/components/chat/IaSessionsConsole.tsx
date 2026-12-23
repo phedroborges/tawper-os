@@ -39,6 +39,7 @@ import {
   Select,
   Textarea,
 } from "@/components/ui/primitives";
+import { isAdmin } from "@/lib/constants";
 import { fmtAgo, fmtDateTime } from "@/lib/dates";
 import { autoEvaluateNotice, sendIaSessionAction } from "@/lib/ia-session-actions";
 import {
@@ -52,7 +53,7 @@ import {
   type InterventionLevel,
   type LearnedRule,
 } from "@/lib/ia-sessions";
-import { useStore } from "@/lib/store";
+import { useCurrentUser, useStore } from "@/lib/store";
 import { isSupabaseEnabled } from "@/lib/supabase/browser";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -139,6 +140,7 @@ function initialsOf(name: string) {
 }
 
 export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equipe" | "registros" }) {
+  const me = useCurrentUser();
   const users = useStore((s) => s.users);
   const companies = useStore((s) => s.companies);
   const interactions = useStore((s) => s.interactions);
@@ -1009,7 +1011,9 @@ export function IaSessionsConsole({ initialTab = "equipe" }: { initialTab?: "equ
                     </div>
 
                     <div>
-                      {authorizingPeer === caller.peer ? (
+                      {!isAdmin(me) ? (
+                        <p className="text-[12px] text-muted">Só o administrador vincula este número à equipe.</p>
+                      ) : authorizingPeer === caller.peer ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <Select
                             value={selectedProfileForCaller}

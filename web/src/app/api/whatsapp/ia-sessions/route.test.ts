@@ -23,14 +23,14 @@ const from = vi.hoisted(() => vi.fn((table: string) => {
       { profile_id: TEAM.exGestor, role: "vendedor", is_admin: false, is_active: true },
       { profile_id: TEAM.admin, role: "admin", is_admin: true, is_active: true },
     ],
-    profiles: Object.entries(TEAM).map(([nome, id]) => ({ id, full_name: nome, short_name: nome, phone_e164: null, is_active: true })),
+    profiles: Object.entries(TEAM).map(([nome, id]) => ({ id, full_name: nome, short_name: nome, phone_e164: id === TEAM.gestor ? "+5564988887777" : null, is_active: true })),
   };
   let result: { data: unknown; error: { message: string } | null } = { data: rows[table] ?? [], error: null };
   const query: Record<string, unknown> = {};
   for (const step of ["select", "eq", "in", "order", "limit", "is"]) query[step] = () => query;
   query.update = (values: unknown) => {
     db.updates.push({ table, values });
-    result = { data: null, error: db.updateError };
+    result = { data: db.updateError ? null : [{ id: "x" }], error: db.updateError };
     return query;
   };
   query.maybeSingle = async () => ({ data: { id: "run-1" }, error: null });
@@ -178,12 +178,34 @@ describe("/api/whatsapp/ia-sessions", () => {
       expect(db.updates).toEqual([expect.objectContaining({ table: "ai_agent_runs" })]);
     });
 
-    it("authorize_caller devolve o erro do banco", async () => {
-      db.updateError = { message: "violates check constraint profiles_phone_e164_check" };
-      const { POST } = await import("./route");
-      const res = await POST(post(ACTIONS[0], await cookieFor(TEAM.gestor, "gestor")));
-      expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ ok: false, error: expect.stringContaining("profiles_phone_e164_check") });
+    describe("vincular número", () => {
+      const link = async (role: "gestor" | "admin", callerPhone: string, profileId: string = TEAM.vendedor) => {
+        const { POST } = await import("./route");
+        const res = await POST(post({ action: "authorize_caller", callerPhone, profileId }, await cookieFor(TEAM[role], role)));
+        return { status: res.status, body: await res.json() };
+      };
+
+      it("gestor não vincula", async () => {
+        expect(await link("gestor", "5564999990000")).toMatchObject({ status: 403, body: { ok: false } });
+        expectNothingWritten();
+      });
+
+      it.each(["5564999990000", "556499990000"])("administrador grava %s como o banco exige, com + e o 9º dígito", async (peer) => {
+        expect(await link("admin", peer)).toEqual({ status: 200, body: { ok: true } });
+        expect(db.updates).toEqual([{ table: "profiles", values: { phone_e164: "+5564999990000" } }]);
+      });
+
+      it("recusa número de outra pessoa, número inválido e pessoa desativada", async () => {
+        expect(await link("admin", "556488887777")).toMatchObject({ status: 400, body: { error: "Esse WhatsApp já está com gestor." } });
+        expect(await link("admin", "123")).toMatchObject({ status: 400, body: { ok: false } });
+        expect(await link("admin", "5564999990000", TEAM.desativado)).toMatchObject({ status: 400, body: { ok: false } });
+        expectNothingWritten();
+      });
+
+      it("devolve o erro do banco", async () => {
+        db.updateError = { message: "violates check constraint profiles_phone_e164_check" };
+        expect(await link("admin", "5564999990000")).toMatchObject({ status: 400, body: { ok: false, error: expect.stringContaining("profiles_phone_e164_check") } });
+      });
     });
   });
 });

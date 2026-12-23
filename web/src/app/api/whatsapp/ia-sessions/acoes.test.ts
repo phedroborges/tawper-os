@@ -69,16 +69,6 @@ describe("ações do Atendimento IA", () => {
     expect(await post({ action: "auto_evaluate", sessionId: SESSION })).toMatchObject({ status: 500, body: { ok: false } });
   });
 
-  it("vínculo recusado pelo banco ou sem perfil alterado não responde ok", async () => {
-    const body = { action: "authorize_caller", callerPhone: "5534999990001", profileId: SESSION };
-    mocks.updated = { data: [], error: { message: "duplicate key" } };
-    expect(await post(body)).toMatchObject({ status: 500, body: { ok: false, error: expect.stringContaining("duplicate key") } });
-    mocks.updated = { data: [], error: null };
-    expect(await post(body)).toMatchObject({ status: 404, body: { ok: false } });
-    mocks.updated = { data: [{ id: SESSION }], error: null };
-    expect(await post(body)).toEqual({ status: 200, body: { ok: true } });
-  });
-
   it("revisado grava a marca que a tela lê, e só nas falhas pendentes", async () => {
     mocks.rows = {
       data: [

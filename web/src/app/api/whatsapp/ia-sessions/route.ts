@@ -1,4 +1,3 @@
-import { storedWhatsApp } from "@/lib/br-ids";
 import { NextResponse } from "next/server";
 import {
   analyzeRunWithEvaluator,
@@ -28,6 +27,7 @@ import {
 import { jsonAuthError } from "@/server/auth/http";
 import { requireManager } from "@/server/auth/manager";
 import type { Session } from "@/server/auth/session";
+import { linkMemberWhatsApp } from "@/server/auth/team-admin";
 import { getStevoStatusCached } from "@/server/integrations/stevo-proof/client";
 
 export const dynamic = "force-dynamic";
@@ -950,19 +950,15 @@ export async function POST(req: Request) {
     }
 
     if (body.action === "authorize_caller" && body.callerPhone && body.profileId) {
+      // Trocar o telefone de alguém é do administrador, como no painel Equipe.
+      if (!session.isAdmin && session.role !== "admin") return notDone("Só o administrador vincula número à equipe.", 403);
       if (!process.env.DATABASE_URL) return NextResponse.json({ ok: true, mode: "demo" });
-      const admin = getSupabaseAdmin();
-      const phone = storedWhatsApp(body.callerPhone) ?? body.callerPhone.trim();
-      const linked = await admin
-        .from("profiles")
-        .update({ phone_e164: phone })
-        .eq("id", body.profileId)
-        .select("id");
-      if (linked.error) {
-        console.error("[ia-sessions] falha ao vincular número", linked.error);
-        return notDone(`O banco recusou o vínculo: ${linked.error.message}`, 500);
+      try {
+        await linkMemberWhatsApp(body.profileId, body.callerPhone);
+      } catch (error) {
+        console.error("[ia-sessions] falha ao vincular número", error);
+        return notDone(error instanceof Error ? error.message : "Não foi possível vincular o número.", 400);
       }
-      if (!linked.data?.length) return notDone("Este membro da equipe não foi encontrado no cadastro.");
       return NextResponse.json({ ok: true });
     }
 
