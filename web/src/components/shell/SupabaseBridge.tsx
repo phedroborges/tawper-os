@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import type { AppConfig } from "@/lib/config";
-import { adoptConfig, goToLogin, refreshCrm, rememberSnapshotEtag, setActorAliases, useStore } from "@/lib/store";
+import { adoptConfig, goToLogin, rememberSnapshotEtag, setActorAliases, syncCrmIfChanged, useStore } from "@/lib/store";
 import type { DemoData } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
 
@@ -89,7 +89,7 @@ export function CrmSync() {
     const sync = async () => {
       if (stopped || document.hidden) return;
       try {
-        await refreshCrm({ ifChanged: true });
+        await syncCrmIfChanged();
         if (failing) {
           failing = false;
           setDbHealth({ ok: true, label: "conexão com o banco restabelecida" });
