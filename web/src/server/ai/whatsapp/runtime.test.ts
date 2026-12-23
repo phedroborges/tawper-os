@@ -24,12 +24,14 @@ const mocks = vi.hoisted(() => ({
   runUndo: vi.fn(),
   visits: vi.fn(),
   evaluate: vi.fn(),
+  paused: vi.fn(),
 }));
 
 vi.mock("@/lib/ai", () => ({ ASSISTANT_HELP: "ajuda", assistantAnswer: vi.fn(() => ({ texto: "fallback" })) }));
 vi.mock("@/lib/ai-context", () => ({ systemContext: vi.fn(() => ({})) }));
 vi.mock("@/server/crm", () => ({ loadCrmSnapshot: mocks.loadSnapshot, invalidateCrmReadCache: vi.fn() }));
 vi.mock("@/server/visit-confirmations", () => ({ processVisitCommunications: mocks.visits }));
+vi.mock("@/server/integrations/stevo-proof/contacts", () => ({ agentPaused: mocks.paused }));
 vi.mock("@/server/persist", () => ({ ensureOperators: mocks.ensureOperators }));
 vi.mock("../actions", () => ({ aiAssistant: mocks.aiAssistant }));
 vi.mock("../action-engine", () => ({ executeAssistantAction: mocks.executeAction }));
@@ -85,6 +87,14 @@ describe("execução de ações pelo WhatsApp", () => {
     mocks.evaluate.mockResolvedValue(null);
     mocks.ensureOperators.mockResolvedValue({});
     mocks.resolveUser.mockImplementation((_identity: unknown, users: unknown[]) => ({ user: users[0], linked: true }));
+  });
+
+  it("não responde nem executa nada enquanto uma pessoa assumiu a conversa", async () => {
+    mocks.paused.mockResolvedValueOnce(true);
+    expect(await processWhatsAppAgentQueue(1)).toEqual({ processed: 1, failed: 0 });
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.claimAction).not.toHaveBeenCalled();
+    expect(mocks.finishJob).toHaveBeenCalledWith(expect.any(String), true);
   });
 
   it("executa a proposta pendente ao receber CONFIRMAR", async () => {

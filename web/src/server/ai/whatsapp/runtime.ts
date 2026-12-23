@@ -7,6 +7,7 @@ import { canonicalWhatsApp } from "@/lib/br-ids";
 import { isManager } from "@/lib/constants";
 import { visibleCompanies, type Data } from "@/lib/selectors";
 import { invalidateCrmReadCache, loadCrmSnapshot } from "@/server/crm";
+import { agentPaused } from "@/server/integrations/stevo-proof/contacts";
 import { ensureOperators } from "@/server/persist";
 import { aiAssistant } from "../actions";
 import { executeAssistantAction } from "../action-engine";
@@ -60,6 +61,8 @@ async function answerJob(job: WhatsAppAgentJob) {
 
   const existing = await findWhatsAppAgentReply(job.id);
   if (existing) return;
+  // Uma pessoa assumiu a conversa no painel. A mensagem fica no histórico, que a IA lê quando voltar.
+  if (await agentPaused(sender)) return;
 
   const identity = await findWhatsAppAgentIdentity(sender);
   if (!identity) throw new Error("Remetente não está mais autorizado.");

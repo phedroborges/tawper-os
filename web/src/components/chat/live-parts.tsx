@@ -1,12 +1,14 @@
 "use client";
 
-import { Ban, ChevronDown, Loader2, Mic, Paperclip, Send, Square, Trash2, X } from "lucide-react";
+import { Ban, Bot, ChevronDown, Loader2, Mic, Paperclip, Send, Square, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { TagChip } from "@/components/chat/ContactNotes";
 import { ForwardedLabel, MediaView, REVOKED_TEXT, visibleText, withoutSignature } from "@/components/chat/live-message";
 import { outgoingReceipt, WhatsAppTicks } from "@/components/chat/WhatsAppTicks";
 import { formatWhatsApp } from "@/lib/br-ids";
 import { dayDiff, fmtDateShort, fmtTime } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { AGENT_AUTHOR } from "@/lib/whatsapp-panel";
 import { initialOf, labelOf, MAX_FILE_BYTES, type LiveChat, type Thread } from "./live-engine";
 
 /** Bolinha com a inicial do contato. */
@@ -25,11 +27,19 @@ export function ThreadRow({
   active,
   compact,
   busy,
+  subtitle,
+  status,
+  tags = [],
   onOpen,
   onDelete,
 }: {
   thread: Thread;
   agentId: string;
+  /** Empresa ou função no lugar do número. */
+  subtitle?: string;
+  /** Situação no lugar do responsável (ex.: IA respondendo). */
+  status?: string;
+  tags?: string[];
   active?: boolean;
   compact?: boolean;
   busy?: boolean;
@@ -61,9 +71,9 @@ export function ThreadRow({
           </span>
           {!compact && (
             <span className="flex items-center gap-1.5">
-              <span className="truncate text-[11.5px] text-muted">{formatWhatsApp(thread.peer)}</span>
-              <span className={cn("ml-auto shrink-0 rounded-[3px] px-1 text-[10px] font-medium", thread.ownerId ? "bg-soft text-muted" : "bg-amber-50 text-amber-800")}>
-                {thread.ownerId ? (thread.ownerId === agentId ? "você" : thread.ownerName || "atribuída") : "fila"}
+              <span className="truncate text-[11.5px] text-muted">{subtitle || formatWhatsApp(thread.peer)}</span>
+              <span className={cn("ml-auto shrink-0 rounded-[3px] px-1 text-[10px] font-medium", status ? "bg-ai-soft text-ai" : thread.ownerId ? "bg-soft text-muted" : "bg-amber-50 text-amber-800")}>
+                {status ? status : thread.ownerId ? (thread.ownerId === agentId ? "você" : thread.ownerName || "atribuída") : "fila"}
               </span>
             </span>
           )}
@@ -76,6 +86,14 @@ export function ThreadRow({
             {compact && !thread.ownerId && <span className="shrink-0 rounded-[3px] bg-amber-50 px-1 text-[10px] font-medium text-amber-800">fila</span>}
             {thread.unread > 0 && <span className="shrink-0 rounded-full bg-ok px-1.5 text-[10.5px] leading-[18px] font-semibold text-white">{thread.unread}</span>}
           </span>
+          {tags.length > 0 && (
+            <span className="mt-1 flex flex-wrap gap-1">
+              {tags.slice(0, 3).map((tag) => (
+                <TagChip key={tag} tag={tag} />
+              ))}
+              {tags.length > 3 && <span className="text-[11px] leading-[18px] text-muted">+{tags.length - 3}</span>}
+            </span>
+          )}
         </span>
       </button>
     </li>
@@ -180,7 +198,12 @@ export function MessageList({
                       </>
                     )}
                     <span className="float-right mt-1 ml-2 inline-flex items-center gap-0.5 text-[10.5px] text-muted">
-                      {message.out && <span className="mr-1 font-medium">{message.author || "pelo aparelho"} ·</span>}
+                      {message.out && (
+                        <span className={cn("mr-1 inline-flex items-center gap-0.5 font-medium", message.author === AGENT_AUTHOR.name && "text-ai")}>
+                          {message.author === AGENT_AUTHOR.name && <Bot size={11} />}
+                          {message.author || "pelo celular"} ·
+                        </span>
+                      )}
                       {fmtTime(message.at)}
                       {message.out && <WhatsAppTicks receipt={outgoingReceipt(message)} />}
                     </span>

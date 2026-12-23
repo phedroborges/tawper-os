@@ -1,86 +1,168 @@
 "use client";
 
-import { ArrowLeft, Ellipsis, MessageCircle, Search, Trash2, UserRound, UserRoundCog } from "lucide-react";
-import { useEffect, useState, useTransition } from "react";
+import { ArrowLeft, Bot, Ellipsis, MessageCircle, Search, Trash2, UserRound, UserRoundCog } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { ClientPanel } from "@/components/chat/ClientPanel";
+import { ContactNotes } from "@/components/chat/ContactNotes";
+import { SellerPanel } from "@/components/chat/SellerPanel";
 import { MenuItem, Popover } from "@/components/ui/overlay";
 import { Button, Empty } from "@/components/ui/primitives";
 import { canonicalWhatsApp, formatWhatsApp, normalizeWhatsApp } from "@/lib/br-ids";
+import { phoneKey } from "@/lib/contact-match";
+import { fmtTime } from "@/lib/dates";
+import { useNow } from "@/lib/hooks";
 import { useStore } from "@/lib/store";
+import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
-import { filterThreads, labelOf, sameChat, useLiveChat, type InboxTab, type Snapshot } from "./live-engine";
+import { cleanTags, filterPanel, isAiPaused, type PanelFilter, type PanelRow, type PanelView } from "@/lib/whatsapp-panel";
+import type { LiveContact } from "@/server/integrations/stevo-proof/contacts";
+import { labelOf, sameChat, useLiveChat, type Thread } from "./live-engine";
 import { ChatAvatar, Composer, MessageList, ThreadRow } from "./live-parts";
 
-export type { Snapshot } from "./live-engine";
+const CONTACTS_EVERY_MS = 10_000;
+const VIEWS: { id: PanelView; label: string }[] = [
+  { id: "todas", label: "Todas" },
+  { id: "equipe", label: "Equipe" },
+  { id: "clientes", label: "Clientes" },
+  { id: "naolidas", label: "Não lidas" },
+];
+const SELECT = "h-8 min-w-0 rounded-[6px] border border-line bg-white px-2 text-[12px] text-ink outline-none focus:border-navy-3";
+
+async function contactsRequest<T>(init?: RequestInit): Promise<T> {
+  const res = await fetch("/api/whatsapp/contacts", { cache: "no-store", ...init });
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(body.error || "Não foi possível acessar as tags e observações.");
+  return body;
+}
+
+/** Tags, observações e pausa da IA de cada número, atualizadas enquanto o painel está aberto. */
+function useLiveContacts() {
+  const [contacts, setContacts] = useState<LiveContact[]>([]);
+  const [error, setError] = useState("");
+  const load = useCallback(
+    () =>
+      contactsRequest<{ contacts: LiveContact[] }>().then(
+        (body) => {
+          setContacts(body.contacts);
+          setError("");
+        },
+        (cause: unknown) => setError(cause instanceof Error ? cause.message : "Não foi possível ler as tags e observações."),
+      ),
+    [],
+  );
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, CONTACTS_EVERY_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [load]);
+  const save = async (peer: string, patch: { tags?: string[]; notes?: string; resumeAgent?: true }) => {
+    const { contact } = await contactsRequest<{ contact: LiveContact }>({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ peer, ...patch }) });
+    setContacts((current) => [contact, ...current.filter((c) => c.peer !== contact.peer)]);
+  };
+  return { contacts, error, load, save };
+}
+
+type Row = Thread & PanelRow;
 
 /*
  * Layout pelo espaço real do componente (container queries), não pela largura da janela:
  * recolher o menu lateral já dá espaço às colunas.
  *   < 720px   uma coluna (lista ou conversa)
  *   ≥ 720px   lista + conversa
- *   ≥ 1140px  lista + conversa + ficha do cliente
+ *   ≥ 1140px  lista + conversa + ficha
  * As colunas laterais crescem com a tela até um teto (lista 360px, ficha 440px); depois disso
  * só a conversa cresce. Nenhuma coluna fica abaixo do mínimo útil.
  */
 
-/** Tela Conversas: lista, conversa e ficha do cliente usando toda a largura da tela. */
-export function LiveInbox({ initial, selected: selectedPeer, onSelect }: { initial: Snapshot; selected: string; onSelect: (peer: string) => void }) {
-  const chat = useLiveChat({ initial, selected: selectedPeer });
-  const { agent, manager } = chat;
+/** Painel Conversas (só gestão): contatos, conversa bruta e ficha de quem está do outro lado. */
+export function LiveInbox({ selected: selectedPeer, onSelect }: { selected: string; onSelect: (peer: string) => void }) {
+  const selected = canonicalWhatsApp(selectedPeer);
+  const chat = useLiveChat({ selected });
+  const { agent, snap } = chat;
+  const notes = useLiveContacts();
+  const now = useNow();
   const users = useStore((s) => s.users);
-  const snap = chat.snap ?? initial;
-  const [tab, setTab] = useState<InboxTab>("minhas");
-  const [query, setQuery] = useState("");
+  const contacts = useStore((s) => s.contacts);
+  const companies = useStore((s) => s.companies);
+  const [filter, setFilter] = useState<PanelFilter>({ view: "todas", owner: "", tag: "", query: "" });
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useUI((state) => state.toast);
   const [pending, start] = useTransition();
   const [profileOpen, setProfileOpen] = useState(false);
-  const selected = canonicalWhatsApp(selectedPeer);
 
-  const { counts, visible } = filterThreads(chat.threads, { tab, query, agentId: agent.id, manager });
-  const active = chat.threadOf(selected);
-  const hidden = Boolean(active && !manager && active.ownerId && active.ownerId !== agent.id);
-  const listed = selected && !visible.some((t) => sameChat(t.peer, selected)) && !active ? [{ peer: selected, name: "", ownerId: null, ownerName: "", unread: 0, messages: [] }, ...visible] : visible;
-  const typedNumber = normalizeWhatsApp(query);
-  const canErase = (thread: { ownerId: string | null }) => manager || !thread.ownerId || thread.ownerId === agent.id;
-  const canTransfer = Boolean(active && (manager || active.ownerId === agent.id));
+  const team = useMemo(() => new Map(users.filter((u) => u.phone).map((u) => [phoneKey(u.phone), u])), [users]);
+  const clients = useMemo(() => {
+    const byId = new Map(companies.map((c) => [c.id, c]));
+    return new Map(contacts.filter((c) => c.whatsapp && byId.has(c.companyId)).map((c) => [phoneKey(c.whatsapp), { name: c.nome, company: byId.get(c.companyId)!.nome }]));
+  }, [contacts, companies]);
+  const noteOf = (peer: string) => notes.contacts.find((c) => sameChat(c.peer, peer));
+  const toRow = (thread: Thread): Row => {
+    const member = team.get(phoneKey(thread.peer));
+    const client = clients.get(phoneKey(thread.peer));
+    return {
+      ...thread,
+      kind: member ? "equipe" : "cliente",
+      name: member?.name || client?.name || thread.name,
+      subtitle: member ? "Equipe Tawper" : (client?.company ?? ""),
+      tags: noteOf(thread.peer)?.tags ?? [],
+    };
+  };
+
+  const rows = chat.threads.map(toRow);
+  const { counts, visible } = filterPanel(rows, filter, agent.id);
+  const tagsInUse = cleanTags(notes.contacts.flatMap((c) => c.tags)).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const thread = chat.threadOf(selected);
+  const active = selected ? toRow(thread ?? { peer: selected, name: "", ownerId: null, ownerName: "", unread: 0, messages: [] }) : null;
+  const member = active ? team.get(phoneKey(selected)) : undefined;
+  const note = noteOf(selected);
+  const paused = Boolean(member) && isAiPaused(note, now.getTime());
+  // Número novo digitado na busca ou vindo de outra tela ainda não tem conversa: aparece no topo da lista.
+  const listed = active && !thread ? [active, ...visible] : visible;
+  const typedNumber = normalizeWhatsApp(filter.query);
   const title = active ? labelOf(active.name, active.peer) : "";
   const ownerLabel = active?.ownerId ? (active.ownerId === agent.id ? "você" : active.ownerName || "outro atendente") : "sem responsável";
-  const tabs: { id: InboxTab; label: string }[] = [
-    { id: "minhas", label: "Minhas" },
-    { id: "fila", label: "Fila" },
-    ...(manager ? [{ id: "todas" as InboxTab, label: "Todas" }] : []),
-  ];
 
   const { markRead } = chat;
   useEffect(() => {
-    markRead(active);
-  }, [active, markRead]);
+    markRead(thread);
+  }, [thread, markRead]);
 
   const select = (peer: string) => {
     setProfileOpen(false);
+    setError("");
     onSelect(peer);
   };
 
   const run = (task: () => Promise<void>, done?: string) => {
     setError("");
-    setNotice("");
     start(async () => {
       try {
         await task();
-        if (done) setNotice(done);
+        if (done) toast(done);
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Não foi possível concluir.");
       }
     });
   };
 
+  const assign = (target: { id: string; name: string } | null, done: string) =>
+    run(async () => {
+      await chat.assign(selected, target);
+      await notes.load();
+    }, done);
+
   const openTyped = () => {
     if (typedNumber.length < 12) {
       setError("Informe o celular com DDD.");
       return;
     }
-    setQuery("");
+    setFilter((f) => ({ ...f, query: "" }));
     setError("");
     select(typedNumber);
   };
@@ -100,20 +182,31 @@ export function LiveInbox({ initial, selected: selectedPeer, onSelect }: { initi
     run(() => chat.removeMessage(id, scope));
   };
 
+  const side = active && (
+    <>
+      <ContactNotes key={selected} contact={note} knownTags={tagsInUse} onSave={(patch) => notes.save(selected, patch)} />
+      {member ? <SellerPanel key={member.id} user={member} peer={selected} /> : <ClientPanel peer={selected} name={active.name} />}
+    </>
+  );
+  const statusOf = (row: Row) => (row.kind !== "equipe" || (row.ownerId && row.ownerId !== agent.id) ? undefined : isAiPaused(noteOf(row.peer), now.getTime()) ? "IA pausada" : row.ownerId ? undefined : "IA");
+
+  if (!snap) return <p role={chat.loadError ? "alert" : "status"} className="px-1 py-10 text-center text-[13px] text-muted">{chat.loadError || "Carregando conversas…"}</p>;
+  if (!snap.enabled || !snap.configured) return <Empty icon={<MessageCircle size={20} />} title="WhatsApp não configurado" text="O número da Tawper ainda não está ligado a este servidor." />;
+
   return (
     <div className="@container">
-      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
-        <h1 className="text-[19px] font-bold tracking-[-0.01em] text-ink">Conversas</h1>
-        <span className="inline-flex items-center gap-1.5 text-[12px] text-muted">
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] text-muted">
+        <span className="inline-flex items-center gap-1.5">
           <span className={cn("size-2 rounded-full", snap.statusPending ? "bg-muted" : snap.status.loggedIn ? "bg-ok" : "bg-amber-500")} />
           {snap.status.name || "Tawper"} · {formatWhatsApp(snap.status.phone) || "número não identificado"} · {chat.statusLabel}
         </span>
-        <span className="ml-auto text-[12px] text-muted">
+        <span className="ml-auto">
           atendendo como <span className="font-semibold text-ink">{agent.name || "—"}</span>
         </span>
       </div>
-      {(error || notice) && (
-        <div className={cn("mb-2 rounded-[8px] border px-4 py-2 text-[13px]", error ? "border-brand/25 bg-brand-soft text-brand" : "border-ok/20 bg-ok-soft text-ok")}>{error || notice}</div>
+      {notes.error && <div role="alert" className="mb-2 rounded-[8px] border border-brand/25 bg-brand-soft px-4 py-2 text-[13px] text-brand">{notes.error}</div>}
+      {error && (
+        <div role="alert" className="mb-2 rounded-[8px] border border-brand/25 bg-brand-soft px-4 py-2 text-[13px] text-brand">{error}</div>
       )}
       {!snap.statusPending && !snap.status.loggedIn && (
         <div className="mb-2 flex flex-wrap items-center gap-3 rounded-[8px] border border-amber-200 bg-amber-50 px-4 py-2 text-[12.5px] text-amber-950">
@@ -137,16 +230,16 @@ export function LiveInbox({ initial, selected: selectedPeer, onSelect }: { initi
         {/* Lista */}
         <aside className={cn("min-h-0 min-w-0 flex-col border-r border-line", selected ? "hidden @min-[720px]:flex" : "flex")}>
           <div className="space-y-2 border-b border-line p-3">
-            <div className="flex rounded-[7px] bg-soft p-0.5">
-              {tabs.map((t) => (
+            <div className="flex flex-wrap gap-1">
+              {VIEWS.map((view) => (
                 <button
-                  key={t.id}
+                  key={view.id}
                   type="button"
-                  onClick={() => setTab(t.id)}
-                  className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-[6px] px-2 py-1.5 text-[12.5px] font-medium transition-colors", tab === t.id ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink")}
+                  aria-pressed={filter.view === view.id}
+                  onClick={() => setFilter((f) => ({ ...f, view: view.id }))}
+                  className={cn("inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-medium transition-colors", filter.view === view.id ? "bg-navy text-white" : "bg-soft text-muted hover:text-ink")}
                 >
-                  {t.label}
-                  <span className={cn("rounded-full px-1.5 text-[10.5px] leading-[17px]", tab === t.id ? "bg-navy text-white" : "bg-white text-muted")}>{counts[t.id]}</span>
+                  {view.label} <span className="tabular-nums opacity-70">{counts[view.id]}</span>
                 </button>
               ))}
             </div>
@@ -154,17 +247,31 @@ export function LiveInbox({ initial, selected: selectedPeer, onSelect }: { initi
               className="relative"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!visible.length || typedNumber.length >= 12) openTyped();
+                if (typedNumber.length >= 12) openTyped();
               }}
             >
               <Search size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
               <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                value={filter.query}
+                onChange={(e) => setFilter((f) => ({ ...f, query: e.target.value }))}
                 placeholder="Buscar conversa ou digitar um número"
+                aria-label="Buscar conversa ou digitar um número"
                 className="h-9 w-full rounded-[7px] border border-line bg-soft pr-3 pl-8 text-[12.5px] text-ink outline-none focus:border-navy-3"
               />
             </form>
+            <div className="grid grid-cols-2 gap-1.5">
+              <select aria-label="Filtrar por responsável" value={filter.owner} onChange={(e) => setFilter((f) => ({ ...f, owner: e.target.value as PanelFilter["owner"] }))} className={SELECT}>
+                <option value="">Responsável</option>
+                <option value="minhas">Comigo</option>
+                <option value="fila">Sem responsável</option>
+              </select>
+              <select aria-label="Filtrar por tag" value={filter.tag} onChange={(e) => setFilter((f) => ({ ...f, tag: e.target.value }))} className={SELECT}>
+                <option value="">Tag</option>
+                {tagsInUse.map((tag) => (
+                  <option key={tag}>{tag}</option>
+                ))}
+              </select>
+            </div>
           </div>
           <ul className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
             {typedNumber.length >= 12 && !visible.some((t) => sameChat(t.peer, typedNumber)) && (
@@ -182,14 +289,17 @@ export function LiveInbox({ initial, selected: selectedPeer, onSelect }: { initi
                 key={thread.peer}
                 thread={thread}
                 agentId={agent.id}
+                subtitle={thread.subtitle}
+                status={statusOf(thread)}
+                tags={thread.tags}
                 active={selected === thread.peer}
                 busy={pending}
                 onOpen={() => select(thread.peer)}
-                onDelete={canErase(thread) ? () => removeConversation(thread.peer, labelOf(thread.name, thread.peer)) : undefined}
+                onDelete={() => removeConversation(thread.peer, labelOf(thread.name, thread.peer))}
               />
             ))}
             {listed.length === 0 && typedNumber.length < 12 && (
-              <li className="px-4 py-10 text-center text-[12.5px] text-muted">{tab === "minhas" ? 'Nenhuma conversa com você. Veja a "Fila".' : "Nenhuma conversa aqui."}</li>
+              <li className="px-4 py-10 text-center text-[12.5px] text-muted">{rows.length === 0 ? "Nenhuma conversa ainda. As mensagens novas do WhatsApp aparecem aqui." : "Nenhuma conversa neste filtro."}</li>
             )}
           </ul>
         </aside>
@@ -199,13 +309,13 @@ export function LiveInbox({ initial, selected: selectedPeer, onSelect }: { initi
           {selected && profileOpen && (
             <div className={"absolute inset-0 z-30 flex flex-col bg-paper @min-[1140px]:hidden"}>
               <div className="flex items-center gap-2 border-b border-line bg-white px-3 py-2">
-                <span className="flex-1 text-[13px] font-semibold text-ink">Ficha do cliente</span>
+                <span className="flex-1 text-[13px] font-semibold text-ink">{member ? "Ficha do vendedor" : "Ficha do cliente"}</span>
                 <Button size="xs" variant="outline" onClick={() => setProfileOpen(false)}>
                   Voltar à conversa
                 </Button>
               </div>
               <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto p-3">
-                <ClientPanel peer={selected} name={active?.name} />
+                <div className="space-y-2">{side}</div>
               </div>
             </div>
           )}
@@ -219,24 +329,31 @@ export function LiveInbox({ initial, selected: selectedPeer, onSelect }: { initi
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[14px] font-semibold text-ink">{title || formatWhatsApp(selected)}</div>
                   <div className="truncate text-[11.5px] text-muted">
-                    {formatWhatsApp(selected)} · responsável: <span className="font-medium text-ink">{ownerLabel}</span>
+                    {formatWhatsApp(selected)}
+                    {active?.subtitle && ` · ${active.subtitle}`} · responsável: <span className="font-medium text-ink">{ownerLabel}</span>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setProfileOpen(true)}
-                  title="Ficha do cliente"
-                  aria-label="Ficha do cliente"
+                  title="Tags, observações e ficha"
+                  aria-label="Tags, observações e ficha"
                   className="grid size-8 shrink-0 place-items-center rounded-[6px] border border-line bg-white text-muted hover:bg-soft hover:text-ink @min-[1140px]:hidden"
                 >
                   <UserRound size={15} />
                 </button>
-                {active?.ownerId !== agent.id && (!active?.ownerId || manager) && (
-                  <Button size="sm" variant="dark" disabled={pending} onClick={() => run(() => chat.assign(selected, { id: agent.id, name: agent.name }), "Conversa assumida. Agora você responde por ela.")}>
-                    Assumir
+                {paused ? (
+                  <Button size="sm" variant="dark" disabled={pending} onClick={() => run(async () => { await notes.save(selected, { resumeAgent: true }); await chat.refresh(); }, "Conversa devolvida. A IA volta a responder.")}>
+                    <Bot size={14} /> Devolver<span className="hidden @min-[720px]:inline"> para a IA</span>
                   </Button>
+                ) : (
+                  (member || active?.ownerId !== agent.id) && (
+                    <Button size="sm" variant="dark" disabled={pending} onClick={() => assign({ id: agent.id, name: agent.name }, member ? "Conversa assumida. A IA parou de responder por 2 horas." : "Conversa assumida. Agora você responde por ela.")}>
+                      Assumir{member && <span className="hidden @min-[720px]:inline"> e pausar a IA</span>}
+                    </Button>
+                  )
                 )}
-                {(canTransfer || (active && canErase(active))) && (
+                {thread && (
                   <Popover
                     className="w-60 py-1"
                     trigger={() => (
@@ -247,20 +364,19 @@ export function LiveInbox({ initial, selected: selectedPeer, onSelect }: { initi
                   >
                     {(close) => (
                       <div>
-                        {active?.ownerId && canTransfer && (
+                        {active?.ownerId && (
                           <MenuItem
                             icon={<UserRoundCog size={14} />}
-                            sub="volta para a fila"
+                            sub={member ? "a IA volta a responder" : "volta para a fila"}
                             onClick={() => {
                               close();
-                              run(() => chat.assign(selected, null), "Conversa devolvida para a fila.");
+                              assign(null, member ? "Conversa liberada. A IA volta a responder." : "Conversa devolvida para a fila.");
                             }}
                           >
                             Liberar conversa
                           </MenuItem>
                         )}
-                        {canTransfer && (
-                          <>
+                        <>
                             <div className="label px-3 pt-1.5 pb-1">Transferir para</div>
                             {users
                               .filter((u) => u.id !== active?.ownerId)
@@ -270,47 +386,51 @@ export function LiveInbox({ initial, selected: selectedPeer, onSelect }: { initi
                                   icon={<UserRoundCog size={14} />}
                                   onClick={() => {
                                     close();
-                                    run(() => chat.assign(selected, { id: u.id, name: u.short || u.name }), `Conversa transferida para ${u.short || u.name}.`);
+                                    assign({ id: u.id, name: u.short || u.name }, `Conversa transferida para ${u.short || u.name}.`);
                                   }}
                                 >
                                   {u.short || u.name}
                                 </MenuItem>
                               ))}
-                          </>
-                        )}
-                        {active && canErase(active) && (
-                          <>
-                            <div className="my-1 h-px bg-line" />
+                          <div className="my-1 h-px bg-line" />
                             <MenuItem
                               icon={<Trash2 size={14} />}
                               danger
                               onClick={() => {
                                 close();
-                                removeConversation(active.peer, title || formatWhatsApp(active.peer));
+                                removeConversation(selected, title);
                               }}
                             >
                               Apagar conversa
                             </MenuItem>
-                          </>
-                        )}
+                        </>
                       </div>
                     )}
                   </Popover>
                 )}
               </div>
-              <MessageList thread={active} canErase={Boolean(active && canErase(active))} hiddenOwner={hidden ? active?.ownerName || "outro atendente" : undefined} onRemove={removeMessage} />
-              <Composer chat={chat} peer={selected} onError={setError} onSent={(number) => number !== selected && select(number)} />
+              {paused && (
+                <div className="border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-[12px] text-amber-950">
+                  IA pausada até {fmtTime(note!.aiPausedUntil!)}
+                  {note!.aiPausedBy && ` por ${note!.aiPausedBy}`}. O que {title} mandar agora não vira registro no sistema.
+                </div>
+              )}
+              <MessageList thread={thread} canErase onRemove={removeMessage} />
+              <Composer chat={chat} peer={selected} onError={setError} onSent={(number) => {
+                  void notes.load();
+                  if (number !== selected) select(number);
+                }} />
             </>
           ) : (
             <div className="grid flex-1 place-items-center bg-soft/40">
-              <Empty icon={<MessageCircle size={20} />} title="Selecione uma conversa" text="Um único WhatsApp, vários atendentes. Assuma uma conversa da fila ou digite um número na busca." />
+              <Empty icon={<MessageCircle size={20} />} title="Selecione uma conversa" text="Abra uma conversa da lista ou digite um número na busca." />
             </div>
           )}
         </section>
 
-        {/* Ficha do cliente */}
+        {/* Tags, observações e ficha */}
         <aside className={"hidden min-h-0 min-w-0 flex-col overflow-y-auto border-l border-line bg-soft/30 p-3 @min-[1140px]:flex"}>
-          <ClientPanel peer={selected} name={active?.name} />
+          {side ? <div className="space-y-2">{side}</div> : <p className="px-1 py-6 text-center text-[12.5px] text-muted">Selecione uma conversa para ver a ficha.</p>}
         </aside>
       </div>
     </div>

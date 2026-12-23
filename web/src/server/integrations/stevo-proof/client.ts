@@ -183,7 +183,7 @@ export async function sendStevoText(to: string, text: string) {
 }
 
 /** A Stevo devolve a mensagem enviada em `data.Info.ID`; a busca genérica fica de reserva. */
-function messageIdOf(body: unknown) {
+export function messageIdOf(body: unknown) {
   const data = asRecord(asRecord(body)?.data) ?? asRecord(body);
   const info = asRecord(data?.Info) ?? asRecord(data?.info);
   const direct = info?.ID ?? info?.Id ?? info?.id ?? data?.messageId ?? data?.MessageID;

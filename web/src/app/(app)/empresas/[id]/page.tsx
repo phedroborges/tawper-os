@@ -27,7 +27,7 @@ import {
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { DealTab } from "@/components/company/DealTab";
 import { CopilotCard, StrategyTab } from "@/components/company/StrategyTab";
@@ -39,10 +39,10 @@ import { fmtAgo, fmtDate, fmtDateTime } from "@/lib/dates";
 import { cadastroOfCompany, canSeeCompany, criterionMet, currentDealOf, daysInStage, inSupport, lastInteractionAt, openDealOf, pendingOf, timelineOf } from "@/lib/selectors";
 import { CadastroResumo } from "@/components/crm/CadastroResumo";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
-import { peerOf } from "@/lib/contact-match";
+import { openChat, peerOf } from "@/lib/contact-match";
 import { useUI } from "@/lib/ui-store";
 import { useAdvanceDeal } from "@/lib/use-advance";
-import { canonicalWhatsApp, formatCNPJ, formatCPF, formatWhatsApp } from "@/lib/br-ids";
+import { formatCNPJ, formatCPF, formatWhatsApp } from "@/lib/br-ids";
 import { cn, money } from "@/lib/utils";
 import { useVoiceText } from "@/lib/use-voice-text";
 
@@ -54,7 +54,8 @@ function EmpresaView() {
   const params = useSearchParams();
   const s = useStore();
   const user = useCurrentUser();
-  const { open, toast, openInbox } = useUI();
+  const { open, toast } = useUI();
+  const router = useRouter();
   const { advance } = useAdvanceDeal();
   const initialTab = params.get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(initialTab && initialTab !== ("conversa" as Tab) ? initialTab : "timeline");
@@ -106,7 +107,7 @@ function EmpresaView() {
     if (deal) advance(deal, company);
   };
 
-  /** Abre o WhatsApp na lateral, já na conversa do contato (o principal, se nenhum for escolhido). */
+  /** Abre a conversa do contato (o principal, se nenhum for escolhido). */
   const startConversation = (contact = contacts.find((c) => c.whatsapp && c.ativo) ?? contacts.find((c) => c.whatsapp)) => {
     const peer = peerOf(contact);
     if (!peer) {
@@ -114,8 +115,7 @@ function EmpresaView() {
       open({ kind: "contact", companyId: company.id });
       return;
     }
-    if (isManager(user)) openInbox(peer);
-    else window.open(`https://wa.me/${canonicalWhatsApp(contact?.whatsapp)}`, "_blank", "noopener");
+    openChat(peer, isManager(user), router.push);
   };
 
   const addNote = () => {
@@ -211,7 +211,7 @@ function EmpresaView() {
                 </Button>
               )}
               {!archived && <>
-              <Button variant="success" size="sm" onClick={() => startConversation()} title="Abre a conversa na lateral, sem sair da empresa">
+              <Button variant="success" size="sm" onClick={() => startConversation()} title="Abre a conversa com o contato">
                 <MessageCircle size={14} /> WhatsApp
               </Button>
               <Button variant="outline" size="sm" onClick={() => open({ kind: "quick", companyId: company.id })}>

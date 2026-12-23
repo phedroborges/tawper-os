@@ -6,7 +6,7 @@ function authEnforced() {
   return process.env.NEXT_PUBLIC_TAWPER_USE_SUPABASE === "true" || Boolean(process.env.TAWPER_APP_PASSWORD);
 }
 
-function isPublic(pathname: string) {
+function isPublic({ pathname, searchParams }: { pathname: string; searchParams: URLSearchParams }) {
   if (pathname === "/entrar") return true;
   if (pathname === "/api/health") return true;
   if (pathname.startsWith("/api/auth/login")) return true;
@@ -15,6 +15,8 @@ function isPublic(pathname: string) {
   if (pathname.startsWith("/apresentacao-tawper")) return true;
   if (pathname.startsWith("/api/whatsapp/webhook")) return true;
   if (pathname.startsWith("/api/whatsapp/agent/webhook")) return true;
+  // Mídia com autorização no endereço: a própria rota confere (a Stevo busca o arquivo sem login).
+  if (pathname.startsWith("/api/whatsapp/media/") && searchParams.has("t")) return true;
   // Rotas internas: cada uma confere o próprio token.
   if (pathname.startsWith("/api/internal/")) return true;
   if (pathname.startsWith("/_next")) return true;
@@ -23,7 +25,7 @@ function isPublic(pathname: string) {
 }
 
 export function middleware(request: NextRequest) {
-  if (!authEnforced() || isPublic(request.nextUrl.pathname)) {
+  if (!authEnforced() || isPublic(request.nextUrl)) {
     return NextResponse.next();
   }
   if (!request.cookies.get(SESSION_COOKIE)?.value) {
