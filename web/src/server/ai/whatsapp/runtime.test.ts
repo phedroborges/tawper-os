@@ -22,11 +22,14 @@ const mocks = vi.hoisted(() => ({
   claimUndo: vi.fn(),
   finishUndo: vi.fn(),
   runUndo: vi.fn(),
+  visits: vi.fn(),
+  evaluate: vi.fn(),
 }));
 
 vi.mock("@/lib/ai", () => ({ ASSISTANT_HELP: "ajuda", assistantAnswer: vi.fn(() => ({ texto: "fallback" })) }));
 vi.mock("@/lib/ai-context", () => ({ systemContext: vi.fn(() => ({})) }));
 vi.mock("@/server/crm", () => ({ loadCrmSnapshot: mocks.loadSnapshot, invalidateCrmReadCache: vi.fn() }));
+vi.mock("@/server/visit-confirmations", () => ({ processVisitCommunications: mocks.visits }));
 vi.mock("@/server/persist", () => ({ ensureOperators: mocks.ensureOperators }));
 vi.mock("../actions", () => ({ aiAssistant: mocks.aiAssistant }));
 vi.mock("../action-engine", () => ({ executeAssistantAction: mocks.executeAction }));
@@ -34,6 +37,7 @@ vi.mock("../agent", () => ({ AGENT_VERSION: "teste", agentToolsEnabled: mocks.to
 vi.mock("../agent/undo", () => ({ runUndo: mocks.runUndo }));
 vi.mock("./access", () => ({ resolveWhatsAppAgentUser: mocks.resolveUser }));
 vi.mock("./config", () => ({ findWhatsAppAgentIdentity: vi.fn(() => ({ phone: "5517999999999", name: "Murilo", role: "gestor" })) }));
+vi.mock("./evaluator", () => ({ evaluateSessionById: mocks.evaluate }));
 vi.mock("./render", () => ({ renderWhatsAppAnswer: vi.fn((answer) => answer.texto) }));
 vi.mock("./stevo", () => ({ sendWhatsAppAgentText: mocks.send }));
 vi.mock("./store", () => ({
@@ -78,6 +82,7 @@ describe("execução de ações pelo WhatsApp", () => {
     mocks.loadSnapshot.mockResolvedValue({ companies: [], contacts: [], deals: [], activities: [], users: [actor], quotes: [], interactions: [], audit: [], strategies: [], strategyHistory: [] });
     mocks.send.mockResolvedValue({ messageId: "out-1" });
     mocks.history.mockResolvedValue([]);
+    mocks.evaluate.mockResolvedValue(null);
     mocks.ensureOperators.mockResolvedValue({});
     mocks.resolveUser.mockImplementation((_identity: unknown, users: unknown[]) => ({ user: users[0], linked: true }));
   });
