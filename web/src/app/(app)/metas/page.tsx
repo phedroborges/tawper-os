@@ -147,7 +147,7 @@ export default function MetasPage() {
   if (!goals || goals.anual <= 0) {
     return (
       <div>
-        <PageHeader title="Metas" subtitle="O caminho da equipe até o resultado do ano." />
+        <PageHeader title="Metas" subtitle="O caminho da equipe até o resultado do ano." actions={<LinkButton href="/metas/semana" size="sm" variant="outline">Relatório semanal</LinkButton>} />
         <Card>
           <Empty
             icon={<Target size={20} />}
@@ -666,6 +666,9 @@ export default function MetasPage() {
         subtitle={`Meta de ${goals.ano}: ${money(goals.anual)}${comecaEm ? `, a partir de ${comecaEm}` : ""}. Arraste os blocos pelos 6 pontinhos no canto superior esquerdo para organizar a sua visão.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <LinkButton href="/metas/semana" size="sm" variant="outline">
+              Relatório semanal
+            </LinkButton>
             {adminUser && (
               <LinkButton href="/configuracoes/metas" size="sm" variant="outline">
                 Parâmetros das metas

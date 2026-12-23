@@ -1,3 +1,5 @@
+import { companyPhotos } from "@/server/photos";
+import { fmtWhen } from "../dates";
 import { companyBrief, findCompanies } from "../search";
 import type { AgentTool } from "../types";
 import { loadScope, str } from "./shared";
@@ -19,9 +21,16 @@ export const buscarCliente: AgentTool = {
     const { snapshot, visible, ownerName } = await loadScope(ctx.actor);
     const found = findCompanies(snapshot, consulta, 5, 0.5);
     if (!found.length) return { data: { ok: true, encontrados: 0, aviso: "Nenhum cliente com esse nome ou dado no CRM." } };
+    const fotos = await companyPhotos(found.map(({ company }) => company.id).filter((id) => visible.has(id))).catch(() => []);
+    const fotosDe = (id: string) => {
+      const list = fotos.filter((photo) => photo.companyId === id);
+      return list.length
+        ? { fotos: { total: list.length, ultimas: list.slice(0, 3).map((photo) => ({ quando: fmtWhen(photo.sentAt), de: photo.senderName, legenda: photo.caption || undefined, aparece: photo.description || undefined })) } }
+        : {};
+    };
     const clientes = found.map(({ company, motivos }) =>
       visible.has(company.id)
-        ? { ...companyBrief(company, snapshot, ownerName), encontrado_por: motivos }
+        ? { ...companyBrief(company, snapshot, ownerName), ...fotosDe(company.id), encontrado_por: motivos }
         : {
             nome: company.nome,
             bloqueado: `É da carteira de ${ownerName(company.ownerId)}. ${ctx.actor.short} não pode registrar nem agendar nada nesse cliente: diga isso ao usuário e sugira falar com ${ownerName(company.ownerId)} ou com um gestor.`,

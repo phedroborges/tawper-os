@@ -1,5 +1,6 @@
 import { canonicalWhatsApp } from "@/lib/br-ids";
 import type { WhatsAppAgentAudio } from "./audio";
+import type { WhatsAppAgentImage } from "./photo";
 
 export type WhatsAppAgentInbound = {
   eventId: string;
@@ -8,6 +9,10 @@ export type WhatsAppAgentInbound = {
   text: string;
   /** Recado de voz: o texto vem vazio e o áudio é transcrito antes de entrar na fila. */
   audio?: WhatsAppAgentAudio;
+  /** Foto (com ou sem legenda, que vem em `text`). */
+  image?: WhatsAppAgentImage;
+  /** Vídeo não é guardado: a pessoa precisa saber, para não achar que a prova ficou registrada. */
+  video?: true;
 };
 
 export function recordOf(value: unknown): Record<string, unknown> | null {
@@ -72,6 +77,20 @@ function audioOf(data: Record<string, unknown>): WhatsAppAgentAudio | null {
   return { base64: findBase64(data), mime: stringOf(node, "mimetype", "mimeType") || "audio/ogg" };
 }
 
+/** Hora em que a mensagem foi enviada: texto ISO ou segundos. Sem ela, vale a chegada. */
+function sentAtOf(value: unknown) {
+  const at = typeof value === "number" || /^\d+$/.test(String(value)) ? Number(value) * (Number(value) < 1e12 ? 1000 : 1) : Date.parse(String(value));
+  return Number.isFinite(at) && at > 0 && at <= Date.now() + 60_000 ? new Date(at) : new Date();
+}
+
+/** Foto comum ou foto enviada como arquivo. */
+function visualOf(data: Record<string, unknown>, timestamp: unknown): Pick<WhatsAppAgentInbound, "image" | "video"> {
+  const message = unwrapMessage(recordOf(data.Message) ?? recordOf(data.message) ?? data);
+  const document = stringOf(recordOf(message.documentMessage), "mimetype", "mimeType").toLowerCase();
+  if (recordOf(message.imageMessage) || document.startsWith("image/")) return { image: { base64: findBase64(data), sentAt: sentAtOf(timestamp) } };
+  return recordOf(message.videoMessage) || document.startsWith("video/") ? { video: true } : {};
+}
+
 function ignoredJid(value: string) {
   return /@(g\.us|newsletter|broadcast)$/i.test(value);
 }
@@ -96,7 +115,8 @@ export function parseWhatsAppAgentInbound(payload: unknown): WhatsAppAgentInboun
   const sender = phoneOf(rawSender) || phoneOf(chat);
   const text = textOf(data).replace(/\u0000/g, "").trim().slice(0, 4000);
   const audio = text ? null : audioOf(data);
-  if (!sender || (!text && !audio)) return null;
+  const visual = visualOf(data, info?.Timestamp ?? info?.timestamp ?? data.messageTimestamp);
+  if (!sender || (!text && !audio && !visual.image && !visual.video)) return null;
 
   const eventId =
     stringOf(root, "event_id", "eventId") ||
@@ -111,5 +131,6 @@ export function parseWhatsAppAgentInbound(payload: unknown): WhatsAppAgentInboun
     displayName: (stringOf(info, "PushName", "pushName") || stringOf(data, "pushName", "name")).slice(0, 120),
     text,
     ...(audio ? { audio } : {}),
+    ...visual,
   };
 }

@@ -1,16 +1,24 @@
 import { NextResponse } from "next/server";
+import { isManager } from "@/lib/constants";
 import { jsonAuthError, withSession } from "@/server/auth/http";
+import { validMediaToken } from "@/server/auth/session";
 import { proofEnabled } from "@/server/integrations/stevo-proof/config";
-import { loadLiveMediaFile } from "@/server/integrations/stevo-proof/live-store";
+import { getLiveConversation, getLiveMessage, loadLiveMediaFile } from "@/server/integrations/stevo-proof/live-store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await withSession(request);
-    if (!proofEnabled()) return NextResponse.json({ error: "WhatsApp desligado." }, { status: 404 });
     const { id } = await params;
+    const session = validMediaToken(id, new URL(request.url).searchParams.get("t")) ? null : await withSession(request);
+    if (!proofEnabled()) return NextResponse.json({ error: "WhatsApp desligado." }, { status: 404 });
+    if (session && !isManager(session)) {
+      // Mesma regra da lista: quem não é gestor só abre arquivo das próprias conversas e da fila.
+      const message = await getLiveMessage(id);
+      const owner = message && (await getLiveConversation(message.peer))?.ownerId;
+      if (owner && owner !== session.userId) return NextResponse.json({ error: "Mídia indisponível." }, { status: 404 });
+    }
     const file = await loadLiveMediaFile(id);
     if (!file) return NextResponse.json({ error: "Mídia indisponível." }, { status: 404 });
     const total = file.bytes.length;

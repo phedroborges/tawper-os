@@ -2,13 +2,14 @@
 
 import { ArrowRight, CalendarCheck, CalendarClock, Check, CircleAlert, Clock, MapPin, MessageCircle, Sparkles, Target } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { TypeIcon } from "@/components/crm/crm";
 import { Button, Card, CardHeader, CountUp, Empty, PageHeader, Progress } from "@/components/ui/primitives";
 import { dailyBriefing, type DailyBriefing } from "@/lib/ai";
 import { ALERT_LABEL, alertsOf, byDueAsc, cadastroOfCompany, companiesWithPhone, type AlertType } from "@/lib/selectors";
 import { isManager } from "@/lib/constants";
-import { peerOf } from "@/lib/contact-match";
+import { openChat, peerOf } from "@/lib/contact-match";
 import { addDays, dayDiff, fmtDateShort, fmtTime, longToday } from "@/lib/dates";
 import { annualGoalOf, goalStartsIn, goalSummary, salesOf, sellersOf } from "@/lib/goals";
 import { useNow } from "@/lib/hooks";
@@ -82,7 +83,9 @@ function Tile({
 function AgendaRow({ a, late }: { a: Activity; late?: boolean }) {
   const company = useStore((s) => s.companies.find((c) => c.id === a.companyId));
   const contact = useStore((s) => s.contacts.find((c) => c.companyId === a.companyId && c.ativo));
-  const { open, openInbox } = useUI();
+  const { open } = useUI();
+  const router = useRouter();
+  const manager = isManager(useCurrentUser());
   return (
     <li className="group flex flex-wrap items-center gap-3 border-b border-line/70 px-4 py-2.5 last:border-b-0 hover:bg-soft/40">
       <div className={cn("w-12 shrink-0 text-right text-[12.5px] font-semibold tabular-nums", late ? "text-brand" : "text-ink")}>{late ? fmtDateShort(a.dueAt) : fmtTime(a.dueAt)}</div>
@@ -115,7 +118,7 @@ function AgendaRow({ a, late }: { a: Activity; late?: boolean }) {
         {contact?.whatsapp && (
           <button
             type="button"
-            onClick={() => openInbox(peerOf(contact))}
+            onClick={() => openChat(peerOf(contact), manager, router.push)}
             className="inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-emerald-300 bg-emerald-50/60 px-2.5 text-[12px] font-medium text-emerald-800 transition hover:border-emerald-500 hover:bg-emerald-100"
             title={`Abrir WhatsApp com ${contact.nome} (${contact.whatsapp})`}
           >
