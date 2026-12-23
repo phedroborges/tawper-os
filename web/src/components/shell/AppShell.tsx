@@ -40,7 +40,7 @@ import { useUI } from "@/lib/ui-store";
 import { digitsQueryMatch } from "@/lib/br-ids";
 import { cn, normalize } from "@/lib/utils";
 import { InboxButton, InboxUnreadSync } from "@/components/chat/ChatDock";
-import { CrmSync, DbStatus, SupabaseBridge } from "./SupabaseBridge";
+import { CrmSync, DbStatus, resetSnapshotCache, SupabaseBridge } from "./SupabaseBridge";
 import { Toaster } from "./Toaster";
 
 const FlowHost = dynamic(() => import("@/components/flows/FlowHost").then((m) => m.FlowHost), { ssr: false });
@@ -187,8 +187,9 @@ function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => void; c
 function useLogout() {
   const router = useRouter();
   return async () => {
+    resetSnapshotCache();
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/entrar");
+    router.replace("/entrar");
     router.refresh();
   };
 }
