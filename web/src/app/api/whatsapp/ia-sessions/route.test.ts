@@ -142,6 +142,14 @@ describe("/api/whatsapp/ia-sessions", () => {
       expect(await res.text()).not.toContain("Regra guardada");
     });
 
+    it("pedido de gravação recusado não apaga a guardada", async () => {
+      const { GET, cookie } = await cachedRoute();
+      const { POST } = await import("./route");
+      expect((await POST(post(ACTIONS[1], await cookieFor(TEAM.vendedor, "vendedor")))).status).toBe(403);
+      await GET(get(cookie));
+      expect(rules.loadLearnedRules).toHaveBeenCalledTimes(1);
+    });
+
     it("vale o papel de agora, não o do login, e recusa quem foi desativado", async () => {
       const { GET } = await cachedRoute();
       expect((await GET(get(await cookieFor(TEAM.exGestor, "gestor")))).status).toBe(403);
@@ -165,7 +173,7 @@ describe("/api/whatsapp/ia-sessions", () => {
 
     it.each(["gestor", "admin"] as const)("aceita %s", async (role) => {
       const { POST } = await import("./route");
-      const res = await POST(post({ action: "resolve", sessionId: "s1" }, await cookieFor(TEAM[role], role)));
+      const res = await POST(post({ action: "flag", sessionId: "s1" }, await cookieFor(TEAM[role], role)));
       expect(res.status).toBe(200);
       expect(db.updates).toEqual([expect.objectContaining({ table: "ai_agent_runs" })]);
     });
