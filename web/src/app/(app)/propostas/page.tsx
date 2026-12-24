@@ -13,6 +13,7 @@ import {
   buildInitialProposalInput,
   buildProposalPdfBytes,
   defaultSellerEmail,
+  proposalPhone,
   type ProposalBudgetMeta,
   type ProposalDocumentInput,
 } from "@/lib/proposal";
@@ -255,7 +256,7 @@ function PropostasInner() {
         userId: found.id,
         nome: found.name,
         cargo: found.title || papelRotulo(found.role),
-        telefone: found.phone || "",
+        telefone: proposalPhone(found.phone),
         email: defaultSellerEmail(found),
         regiao: found.regions?.join(" · ") || cur.vendedor.regiao,
       },

@@ -12,3 +12,11 @@ describe("duplicateDueWindow", () => {
     expect(duplicateDueWindow("sem data")).toBeNull();
   });
 });
+
+describe("companyError", () => {
+  it("CNPJ repetido vira aviso claro; os outros erros passam como vieram", async () => {
+    const { companyError } = await import("./persist");
+    expect(companyError({ message: 'duplicate key value violates unique constraint "companies_cnpj_unique_idx"' })).toMatch(/^Já existe um cliente com este CNPJ/);
+    expect(companyError({ message: "CPF inválido" })).toBe("CPF inválido");
+  });
+});

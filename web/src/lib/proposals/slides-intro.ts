@@ -1,5 +1,5 @@
 import { rgb, type PDFDocument, type PDFImage } from "pdf-lib";
-import { pdfSafeText, type ProposalDocumentInput } from "./model";
+import { fleetTitle, pdfSafeText, type ProposalDocumentInput } from "./model";
 import { C, H, W, drawCoverImage, drawKicker, drawLines, drawTopbarAndFooter, rectTop, type TextCtx } from "./pdf-primitives";
 
 export interface IntroSlidesContext {
@@ -74,7 +74,7 @@ export function drawCoverSlide(ctx: IntroSlidesContext) {
   drawLines(
     s1,
     `A/C ${input.cliente.destinatarioNome} (${input.cliente.destinatarioCargo})  ·  Consultor Tawper: ${input.vendedor.nome}${
-      input.vendedor.telefone ? ` (${input.vendedor.telefone})` : ""
+      input.vendedor.telefone ? `, ${input.vendedor.telefone}` : ""
     }  ·  Emissão: ${emissaoFmt}`,
     {
       x: 58,
@@ -156,7 +156,7 @@ export function drawDiagnosisSlide(ctx: IntroSlidesContext) {
   const fleetItems = [
     {
       n: "01",
-      t: `Frota mapeada: ${input.frota.numColhedoras} máquina(s)`,
+      t: fleetTitle(input.frota.numColhedoras),
       d: `Equipamentos de referência: ${input.frota.marcaFrota}.`,
     },
     {
@@ -188,6 +188,7 @@ export function drawQualitySlide(ctx: IntroSlidesContext) {
   rectTop(s3, 0, 0, W, H, C.blue);
   if (relImg) {
     drawCoverImage(s3, relImg, 360, 0, W - 360, H);
+    rectTop(s3, 0, 0, 360, H, C.blue); // a foto passa da borda esquerda
     s3.drawRectangle({ x: 360, y: 0, width: 180, height: H, color: C.blue, opacity: 0.72 });
   }
   drawTopbarAndFooter(s3, fonts, {

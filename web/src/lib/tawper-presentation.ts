@@ -1,5 +1,6 @@
 import institutionalSlidesData from "./tawper-slides-data.json";
-import type { ProposalDocumentInput } from "./proposal";
+import { normalizeWhatsApp } from "./br-ids";
+import { fleetTitle, type ProposalDocumentInput } from "./proposals/model";
 
 export type PresentationDeckMode = "executive" | "complete";
 
@@ -64,9 +65,7 @@ function addDaysBr(raw: string, days: number): string {
 }
 
 function cleanPhone(raw: string): string {
-  const digits = (raw || "").replace(/\D/g, "");
-  if (!digits) return "5517991252896";
-  return digits.startsWith("55") ? digits : `55${digits}`;
+  return normalizeWhatsApp(raw) || "5517991252896";
 }
 
 interface PortfolioCardItem {
@@ -284,7 +283,7 @@ export function buildTawperPresentationDeck(
     chapter: "Abertura & Proposta",
     isCustom: true,
     customKey: "cover",
-    notes: `Apresentação e Proposta Comercial preparada exclusivamente para ${nomeCliente} (${cliente.cidadeUf || "Operação"}). Responsável técnico/comercial: ${vendedor.nome} (${vendedor.telefone || "WhatsApp Comercial"}).`,
+    notes: `Apresentação e Proposta Comercial preparada exclusivamente para ${nomeCliente} (${cliente.cidadeUf || "Operação"}). Responsável técnico/comercial: ${vendedor.nome}, ${vendedor.telefone || "WhatsApp Comercial"}.`,
     sources: `CRM Tawper · Proposta ${termos.codigo} emitida em ${emissaoFmt}.`,
     visual: "Capa oficial Tawper com conjuntos hidráulicos e prensa ao fundo, personalizada para o cliente.",
     html: `<section aria-hidden="false" aria-label="Slide 1 de ${totalSlides}: Proposta Comercial ${esc(nomeCliente)}" class="slide dark cover cover-revised proposal-cover" data-chapter="Abertura" data-title="Proposta Comercial · ${esc(nomeCliente)}" id="slide-01">
@@ -297,7 +296,7 @@ export function buildTawperPresentationDeck(
   <p class="subtitle">Tecnologia, padronização de oficina, fornecimento direto e rastreabilidade para a operação da <strong>${esc(nomeCliente)}</strong>.</p>
 </div>
 <div class="cover-bottom">
-  <p><strong>A/C ${esc(cliente.destinatarioNome || "Gestão de Manutenção e Suprimentos")}</strong>${cliente.destinatarioCargo ? ` (${esc(cliente.destinatarioCargo)})` : ""} &nbsp;·&nbsp; Consultor Tawper: <strong>${esc(vendedor.nome)}</strong>${vendedor.telefone ? ` (${esc(vendedor.telefone)})` : ""} &nbsp;·&nbsp; Emissão: ${esc(emissaoFmt)}</p>
+  <p><strong>A/C ${esc(cliente.destinatarioNome || "Gestão de Manutenção e Suprimentos")}</strong>${cliente.destinatarioCargo ? ` (${esc(cliente.destinatarioCargo)})` : ""} &nbsp;·&nbsp; Consultor Tawper: <strong>${esc(vendedor.nome)}</strong>${vendedor.telefone ? `, ${esc(vendedor.telefone)}` : ""} &nbsp;·&nbsp; Emissão: ${esc(emissaoFmt)}</p>
 </div>
 <footer class="slide-footer"><span>TAWPER · PROPOSTA ${esc(termos.codigo)} · ${esc(nomeCliente.toUpperCase())}</span><span class="page">${coverPage}</span></footer>
 </section>`,
@@ -312,7 +311,7 @@ export function buildTawperPresentationDeck(
       chapter: "Proposta Personalizada",
       isCustom: true,
       customKey: "diagnosis" as const,
-      notes: `Confirmar com ${cliente.destinatarioNome || "o cliente"} os dados mapeados da frota (${frota.numColhedoras} máquinas · ${frota.marcaFrota}), o modelo de prensa (${frota.prensa}) e os pontos críticos atuais.`,
+      notes: `Confirmar com ${cliente.destinatarioNome || "o cliente"} os dados mapeados da frota (${fleetTitle(frota.numColhedoras)} · equipamentos: ${frota.marcaFrota}), o modelo de prensa (${frota.prensa}) e os pontos críticos atuais.`,
       sources: `Ficha técnica do cliente ${nomeCliente} no Tawper CRM.`,
       visual: "Layout editorial inspirado no slide 'Como a Tawper surgiu', estruturado em fluxo flex/grid para nunca sobrepor títulos longos.",
       html: `<section aria-hidden="true" aria-label="Diagnóstico Operacional ${esc(nomeCliente)}" class="slide white company-story proposal-diagnosis" data-chapter="Proposta Personalizada" data-title="Diagnóstico Operacional · ${esc(nomeCliente)}" id="slide-${String(slideNum).padStart(2, "0")}">
@@ -354,7 +353,7 @@ export function buildTawperPresentationDeck(
     <div class="story-path proposal-fleet-panel">
       <div>
         <p class="story-number">01</p>
-        <h3>Frota mapeada: ${esc(frota.numColhedoras || "Sob medição")} máquina(s)</h3>
+        <h3>${esc(fleetTitle(frota.numColhedoras))}</h3>
         <p>Equipamentos de referência: <strong>${esc(frota.marcaFrota || "Colhedoras, tratores e transbordos")}</strong>.</p>
       </div>
       <div>

@@ -97,7 +97,7 @@ export default function MetasPage() {
   // Busca registros do WhatsApp IA para medir volume de conversas e qualidade/clareza dos pedidos
   useEffect(() => {
     let off = false;
-    fetch("/api/registros", { cache: "no-store" })
+    fetch("/api/registros?resumo=1", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : { records: [] }))
       .then((data: { records?: AgentRecord[] }) => !off && setRecords(data.records ?? []))
       .catch(() => undefined);

@@ -192,6 +192,7 @@ export function drawHydraSenseSlide(ctx: PortfolioSlidesContext) {
   rectTop(s7, 0, 0, W, H, C.hydraDark);
   if (hydraImg) {
     drawCoverImage(s7, hydraImg, 470, 0, W - 470, H);
+    rectTop(s7, 0, 0, 470, H, C.hydraDark); // a foto passa da borda esquerda
     s7.drawRectangle({ x: 470, y: 0, width: 120, height: H, color: C.hydraDark, opacity: 0.65 });
   }
   drawTopbarAndFooter(s7, fonts, {

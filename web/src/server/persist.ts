@@ -88,6 +88,13 @@ export async function regionIdForUf(uf?: string | null): Promise<string | null> 
   return (created.data?.id as string) ?? null;
 }
 
+/** O vendedor não enxerga a carteira dos outros: o CNPJ repetido só aparece na hora de gravar. */
+export function companyError(error: { message: string }) {
+  return /companies_cnpj_unique/.test(error.message)
+    ? "Já existe um cliente com este CNPJ. Se ele não aparece na sua carteira, está com outra pessoa: fale com o gestor."
+    : error.message;
+}
+
 export async function registerCompany(input: {
   actorId?: string;
   company: Partial<Company> & { nome: string };
@@ -134,7 +141,7 @@ export async function registerCompany(input: {
     })
     .select("*")
     .single();
-  if (inserted.error || !inserted.data) throw new Error(inserted.error?.message ?? "Falha ao gravar a empresa.");
+  if (inserted.error || !inserted.data) throw new Error(inserted.error ? companyError(inserted.error) : "Falha ao gravar a empresa.");
 
   const companyId = inserted.data.id as string;
   const contacts: Contact[] = [];
@@ -310,7 +317,7 @@ export async function updateCompanyRecord(id: string, patch: Partial<Company>, a
     delete row.geo_checked_at;
     upd = await sb.from("companies").update(row).eq("id", id).eq("organization_id", TAWPER_ORG_ID);
   }
-  if (upd.error) throw new Error(upd.error.message);
+  if (upd.error) throw new Error(companyError(upd.error));
   await relocateIfNeeded(id, patch);
   void actorId;
 }

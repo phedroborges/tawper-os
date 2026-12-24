@@ -47,7 +47,7 @@ export function drawCommercialSlide(ctx: CommercialSlidesContext) {
   s8.drawText(pdfSafeText(erpBadge), { x: 42, y: H - 206, font: bold, size: 9.5, color: C.red });
   const mainVal =
     hasValor && input.orcamento.valorTotal
-      ? money(input.orcamento.valorTotal)
+      ? money(input.orcamento.valorTotal, true)
       : input.orcamento.numeroExterno
         ? `Orçamento #${input.orcamento.numeroExterno}`
         : "Fornecimento & Comodato";

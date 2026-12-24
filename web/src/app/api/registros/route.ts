@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin, TAWPER_ORG_ID } from "@/lib/supabase/admin";
-import type { AgentRecord } from "@/lib/registros";
+import { recordResult, type AgentRecord } from "@/lib/registros";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { AuthError } from "@/server/auth/session";
 import { supabaseOn } from "@/server/auth/team";
@@ -12,11 +12,25 @@ export const runtime = "nodejs";
 const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
-/** Auditoria do agente do WhatsApp: o que cada pessoa informou e o que o sistema gravou. Só gestor. */
+/** Tira tudo o que identifica a conversa; sobra o que a nota de Metas conta. */
+function onlyResult(r: AgentRecord, i: number): AgentRecord {
+  const result = recordResult(r);
+  return {
+    id: String(i), at: r.at, userId: r.userId, pergunta: "", audio: false, resposta: "",
+    gravou: result === "gravado" ? ["registro"] : [], marcas: result === "erro" ? ["errou"] : [],
+  };
+}
+
+/**
+ * Auditoria do agente do WhatsApp: o que cada pessoa informou e o que o sistema gravou. Só gestor.
+ * `?resumo=1` serve a nota de Metas, igual para todos: só pessoa, data e resultado, sem texto nem cliente.
+ */
 export async function GET(request: Request) {
   try {
     const session = await withSession(request);
-    if (!session.isAdmin && session.role !== "admin" && session.role !== "gestor") {
+    const params = new URL(request.url).searchParams;
+    const summary = params.get("resumo") === "1";
+    if (!summary && !session.isAdmin && session.role !== "admin" && session.role !== "gestor") {
       const denied = new AuthError("Os registros são só para gestores.");
       denied.status = 403;
       throw denied;
@@ -24,7 +38,7 @@ export async function GET(request: Request) {
     if (!supabaseOn()) return NextResponse.json({ records: [] });
     const since = new Date(Date.now() - 120 * 86_400_000).toISOString();
     // ?user= traz só uma pessoa (ficha do vendedor no painel Conversas).
-    const user = new URL(request.url).searchParams.get("user");
+    const user = params.get("user");
     if (user && !isUuid(user)) return NextResponse.json({ records: [] });
     let query = getSupabaseAdmin()
       .from("ai_agent_runs")
@@ -52,7 +66,7 @@ export async function GET(request: Request) {
         marcas: list(output.marcas),
       };
     });
-    return NextResponse.json({ records }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ records: summary ? records.map(onlyResult) : records }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
     return jsonAuthError(e) ?? NextResponse.json({ error: e instanceof Error ? e.message : "Falha ao ler os registros." }, { status: 500 });
   }
