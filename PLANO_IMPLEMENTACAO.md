@@ -423,9 +423,9 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 - [x] Variáveis de ambiente documentadas sem segredos no repositório (`web/.env.example`; guarda de `.env` no CI).
 - [ ] Projeto Supabase local e remoto configurado por ambiente.
 - [x] CLI e bibliotecas com versões fixadas no lockfile (`web/package-lock.json`, `npm ci` no `Dockerfile` e CI).
-- [x] Migrations versionadas e reproduzíveis desde banco vazio (`supabase/migrations/`, 42 migrations até `0038` e `web/scripts/apply-migrations.mjs`).
-- [x] Pipeline de CI com instalação, lint, typecheck, testes e build (`.github/workflows/ci.yml` criado em 22/12/2026; aguardando primeira execução verde no GitHub).
-- [x] Framework de testes unitários configurado (`web/vitest.config.mts`, 82 arquivos de teste).
+- [x] Migrations versionadas e reproduzíveis desde banco vazio (`supabase/migrations/`, 43 migrations até `0039` e `web/scripts/apply-migrations.mjs`; `0035`–`0039` aplicadas em produção em 24/12/2026).
+- [x] Pipeline de CI com instalação, lint, typecheck, testes e build (`.github/workflows/ci.yml` publicado no PR #21; 3/3 jobs verdes em PR e `push` na `main` em 24/12/2026).
+- [x] Framework de testes unitários configurado (`web/vitest.config.mts`, 83 arquivos de teste).
 - [ ] Framework de testes end-to-end configurado.
 - [x] Logs estruturados, correlação de requisição e captura de erros configurados (`web/src/middleware.ts` com `x-request-id` + `web/src/server/observability/logger.ts`).
 - [x] Health check da aplicação e dependências (`web/src/app/api/health/route.ts`).
@@ -437,17 +437,17 @@ As estimativas medem duração provável, não substituem os gates. Uma fase atr
 #### Testes e validações
 
 - [ ] Um novo ambiente pode ser criado apenas com documentação e scripts versionados.
-- [ ] Uma migration sobe do zero e pode ser aplicada novamente sem divergência.
-- [ ] CI bloqueia lint, tipos, testes ou build quebrados.
+- [x] Uma migration sobe do zero e pode ser aplicada novamente sem divergência (job `postgres-commands` no GitHub Actions aplicando `0001`–`0039` do zero + `0035`–`0039` idempotentes em produção).
+- [x] CI bloqueia lint, tipos, testes ou build quebrados (validado no PR #21 e `push` na `main`).
 - [ ] Um erro intencional aparece no monitoramento com correlation ID.
 - [ ] Backup de teste é restaurado em ambiente descartável.
 
 #### Gate G1 — Fundação reproduzível
 
-- [ ] CI completamente verde.
+- [x] CI completamente verde (PR #21 e `push` na `main` em 24/12/2026: `quality`, `postgres-commands` e `security-guards`).
 - [ ] Homologação publicada automaticamente.
-- [ ] Banco reproduzível por migrations.
-- [ ] Segredos auditados.
+- [x] Banco reproduzível por migrations (`0001`–`0039` validados do zero em PostgreSQL efêmero no CI).
+- [x] Segredos auditados (guarda automática no CI + `server-only` em `admin.ts` + zero `.env` versionado).
 - [ ] Restauração comprovada.
 
 **Aprovado por:** —  
@@ -1476,6 +1476,7 @@ Atualizar esta tabela sempre que uma fase mudar de estado.
 | 23/12/2026 | F1 | EM ANDAMENTO | EM ANDAMENTO | Antigravity | [SM-2026-12-23-006](docs/changes/SM-2026-12-23-006-trilha-4-modularizacao-ia-sessions.md): Trilha 4 (Parte 4) — decomposição pura de `web/src/lib/ia-sessions.ts` (1.184 linhas) em 4 módulos coesos em `web/src/lib/ia-sessions-modules/` (`types.ts`, `evaluation.ts`, `summary.ts`, `demo.ts`), preservando `ia-sessions.ts` como fachada compatível. Nenhum gate concluído. |
 | 23/12/2026 | F1 | EM ANDAMENTO | EM ANDAMENTO | Antigravity | [SM-2026-12-23-007](docs/changes/SM-2026-12-23-007-trilha-4-modularizacao-ia-route.md): Trilha 4 (Parte 5) — decomposição pura de `web/src/app/api/whatsapp/ia-sessions/route.ts` (1.020 linhas) em 3 módulos irmãos (`mappers.ts`, `loader.ts`, `actions.ts`), preservando `route.ts` como borda HTTP enxuta (~85 linhas). Nenhum gate concluído. |
 | 23/12/2026 | F1 | EM ANDAMENTO | EM ANDAMENTO | Antigravity | [SM-2026-12-23-008](docs/changes/SM-2026-12-23-008-trilha-4-modularizacao-ia-console.md): Trilha 4 (Parte 6 — encerramento da Trilha 4) — decomposição pura de `web/src/components/chat/IaSessionsConsole.tsx` (1.480 linhas) em 5 módulos coesos sob `web/src/components/chat/ia-sessions/` (`shared.tsx`, `SessionsGridTab.tsx`, `AccessAndExternalTab.tsx`, `TrainingAndQualityTab.tsx`, `SessionAuditModal.tsx`), zerando arquivos acima de 1.000 linhas em todo `web/src/`. Nenhum gate concluído. |
+| 24/12/2026 | F1 | EM ANDAMENTO | EM ANDAMENTO | Phedro Borges / Antigravity | Encerramento integral das 4 trilhas de remediação estrutural: PR #21 (`c0aaf77`) ativou `.github/workflows/ci.yml` com 3/3 jobs verdes em PR e na `main` (`quality`, `postgres-commands` aplicando `0001`–`0039` + matriz RLS, e `security-guards`); migrations `0035`–`0039` aplicadas em produção no Supabase e `TAWPER_ENFORCE_DB_RLS=true` ativado no EasyPanel por Phedro Borges. Gate G1 mantém pendentes apenas homologação dedicada e ensaio de restauração de backup. |
 
 ---
 
