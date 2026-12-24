@@ -2,49 +2,35 @@
 
 import {
   AlertTriangle,
-  Bot,
-  Building2,
   CheckCircle2,
-  ChevronRight,
   ClipboardCheck,
-  Clock,
   MessageSquare,
   MessagesSquare,
-  Mic,
-  Pencil,
-  Plus,
   RefreshCw,
   Search,
-  ShieldCheck,
   Sparkles,
-  Trash2,
   Users,
   Zap,
-  type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { showMediaText } from "@/server/ai/whatsapp/photo";
 import { RegistrosPanel } from "@/components/chat/RegistrosPanel";
-import { WhatsAppText } from "@/components/chat/WhatsAppText";
-import { UserAvatar } from "@/components/crm/crm";
-import { Modal } from "@/components/ui/overlay";
+import { AccessAndExternalTab } from "@/components/chat/ia-sessions/AccessAndExternalTab";
+import { SessionAuditModal } from "@/components/chat/ia-sessions/SessionAuditModal";
+import { SessionsGridTab } from "@/components/chat/ia-sessions/SessionsGridTab";
+import { TrainingAndQualityTab } from "@/components/chat/ia-sessions/TrainingAndQualityTab";
 import {
-  Avatar,
-  Badge,
-  Button,
-  Card,
-  CardHeader,
-  Empty,
-  Input,
-  PageHeader,
-  Progress,
-  Segmented,
-  Select,
-  Textarea,
-} from "@/components/ui/primitives";
-import { isAdmin, ROLE_LABEL } from "@/lib/constants";
+  EMPTY_RULE,
+  PulseCard,
+  formatLatency,
+  formatPct,
+  formatPhone,
+  type FilterTab,
+  type MainTab,
+  type RuleFormState,
+} from "@/components/chat/ia-sessions/shared";
+import { Badge, Button, Input, PageHeader, Segmented } from "@/components/ui/primitives";
 import { canonicalWhatsApp } from "@/lib/br-ids";
-import { fmtAgo, fmtDateTime } from "@/lib/dates";
+import { isAdmin } from "@/lib/constants";
 import { autoEvaluateNotice, sendIaSessionAction } from "@/lib/ia-session-actions";
 import {
   DEFAULT_LEARNED_RULES,
@@ -54,155 +40,12 @@ import {
   type AllowlistMember,
   type ExternalCallerBlock,
   type IaSessionBlock,
-  type InterventionLevel,
   type LearnedRule,
 } from "@/lib/ia-sessions";
 import { useCurrentUser, useStore } from "@/lib/store";
 import { isSupabaseEnabled } from "@/lib/supabase/browser";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
-
-type MainTab = "conversas" | "equipe" | "registros" | "acesso" | "treinamento";
-type FilterTab =
-  | "todos"
-  | "alerta_ia"
-  | "aguardando_vendedor"
-  | "auto_corrigido"
-  | "alinhado";
-
-const STATUS_BADGE: Record<
-  InterventionLevel,
-  { label: string; tone: "green" | "amber" | "red" | "ai" }
-> = {
-  normal: { label: "Alinhado", tone: "green" },
-  revisado: { label: "Revisado", tone: "ai" },
-  atencao: { label: "Aguardando vendedor", tone: "amber" },
-  intervencao: { label: "Requer atenção (IA)", tone: "red" },
-};
-
-const TOOL_LABELS: Record<string, string> = {
-  buscar_cliente: "Busca de cliente",
-  buscar_empresas: "Busca de cliente",
-  consultar_crm: "Consulta ao CRM",
-  detalhar_empresa: "Leitura de ficha",
-  listar_minhas_tarefas: "Consulta de tarefas",
-  resumo_carteira: "Resumo da carteira",
-  buscar_historico_empresa: "Histórico do cliente",
-  consultar_mensagens_whatsapp: "Leitura WhatsApp",
-  registrar_atividade: "Atividade registrada",
-  registrar_interacao: "Interação registrada",
-  criar_tarefa: "Tarefa agendada",
-  reagendar_tarefa: "Tarefa reagendada",
-  concluir_tarefa: "Tarefa concluída",
-  mover_etapa: "Etapa avançada",
-  mover_etapa_empresa: "Etapa avançada",
-  atualizar_proximo_passo: "Próximo passo atualizado",
-  adicionar_nota_empresa: "Nota adicionada",
-  atualizar_cliente: "Ficha atualizada",
-  atualizar_dados_tecnicos: "Dados técnicos atualizados",
-  criar_proposta: "Proposta criada",
-  registrar_proposta: "Proposta registrada",
-  atualizar_proposta: "Proposta atualizada",
-  ganhar_negocio: "Negócio ganho",
-  perder_negocio: "Negócio perdido",
-};
-
-function formatLatency(ms: number) {
-  if (!ms || ms <= 0) return "—";
-  if (ms < 1000) return `${ms}ms`;
-  return `${(ms / 1000).toFixed(1).replace(".", ",")}s`;
-}
-
-function formatPct(value: number | null | undefined) {
-  return value == null ? "—" : `${value}%`;
-}
-
-function formatClock(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-}
-
-function formatPhone(raw: string) {
-  const digits = String(raw ?? "").replace(/\D/g, "");
-  if (digits.length === 13 && digits.startsWith("55")) {
-    return `(${digits.slice(2, 4)}) ${digits.slice(4, 9)}-${digits.slice(9)}`;
-  }
-  if (digits.length === 12 && digits.startsWith("55")) {
-    return `(${digits.slice(2, 4)}) ${digits.slice(4, 8)}-${digits.slice(8)}`;
-  }
-  if (digits.length === 11) {
-    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
-  }
-  return raw || "—";
-}
-
-function initialsOf(name: string) {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
-}
-
-const EMPTY_RULE = { rule: "", beforeQuestion: "", beforeError: "", afterResolution: "" };
-
-/** Avatar da pessoa da equipe; sem perfil no sistema, só as iniciais. */
-function SellerAvatar({ userId, name, size }: { userId?: string; name: string; size: number }) {
-  return userId ? <UserAvatar userId={userId} size={size} /> : <Avatar name={name} initials={initialsOf(name)} size={size} />;
-}
-
-function SessionAlert({ tone, icon: Icon, title, children }: { tone: string; icon: LucideIcon; title: string; children: ReactNode }) {
-  return (
-    <div className={cn("flex items-start gap-2 rounded-[6px] px-3 py-2 text-[12.5px]", tone)}>
-      <Icon size={15} className="mt-0.5 shrink-0" />
-      <div className="min-w-0 flex-1">
-        <span className="font-semibold">{title} </span>
-        <span>{children}</span>
-      </div>
-    </div>
-  );
-}
-
-/** Cartão do pulso: número, complemento e rodapé; o toque filtra a lista. */
-function PulseCard({
-  active,
-  onClick,
-  label,
-  icon,
-  value,
-  valueClass = "text-ink",
-  aside,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  label: string;
-  icon: ReactNode;
-  value: ReactNode;
-  valueClass?: string;
-  aside: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "rounded-[8px] border bg-white p-3.5 text-left transition hover:border-navy/40",
-        active ? "border-navy ring-1 ring-navy/20" : "border-line",
-      )}
-    >
-      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted">
-        <span>{label}</span>
-        {icon}
-      </div>
-      <div className="mt-1 flex items-baseline gap-2">
-        <span className={cn("text-[24px] font-bold leading-none tabular-nums", valueClass)}>{value}</span>
-        <span className="text-[12px] text-muted">{aside}</span>
-      </div>
-      <div className="mt-1 text-[11.5px] text-muted">{children}</div>
-    </button>
-  );
-}
 
 export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainTab; conversas: ReactNode }) {
   const me = useCurrentUser();
@@ -243,7 +86,7 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
   // Rule form state
   const [editingRule, setEditingRule] = useState<LearnedRule | null>(null);
   const [showNewRuleForm, setShowNewRuleForm] = useState(false);
-  const [ruleForm, setRuleForm] = useState(EMPTY_RULE);
+  const [ruleForm, setRuleForm] = useState<RuleFormState>(EMPTY_RULE);
 
   // Authorize caller state
   const [authorizingPeer, setAuthorizingPeer] = useState<string | null>(null);
@@ -629,9 +472,6 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
         )}
       </div>
 
-      {/* =====================================================================
-          ABA 1: ATENDIMENTOS DA EQUIPE (BLOCOS ENXUTOS -> CLIQUE ABRE A CONVERSA)
-         ===================================================================== */}
       {raw && conversas}
 
       {loadError && !raw && (
@@ -641,839 +481,80 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
       )}
 
       {mainTab === "equipe" && (
-        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-          {filteredSessions.length === 0 && (
-            <Card className="lg:col-span-2">
-              <Empty
-                icon={<Bot size={20} />}
-                title={sessions.length === 0 ? "Nenhum atendimento ainda" : "Nenhum atendimento neste filtro"}
-                text={
-                  sessions.length === 0
-                    ? "As conversas da equipe com a IA aparecem aqui."
-                    : "Altere os filtros acima para visualizar os atendimentos da equipe."
-                }
-              />
-            </Card>
-          )}
-
-          {filteredSessions.map((session) => {
-            const statusMeta = STATUS_BADGE[session.intervention];
-            const orderScore = session.sellerOrderScorePct;
-            const autoHealedCount = session.autoHealedCount ?? 0;
-            const companiesMentioned = session.companiesMentioned ?? [];
-            const sellerUser = users.find((u) => u.id === session.sellerId);
-
-            // Alerta curto e claro apenas quando há problema, pergunta pendente ou auto-correção
-            const alertType =
-              session.intervention === "intervencao"
-                ? "erro_ia"
-                : session.pendingOwner === "equipe"
-                  ? "aguardando_vendedor"
-                  : autoHealedCount > 0
-                    ? "auto_corrigido"
-                    : null;
-
-            return (
-              <Card
-                key={session.id}
-                className={cn(
-                  "flex flex-col justify-between p-4 transition hover:border-navy/35",
-                  session.intervention === "intervencao" && "border-brand/35",
-                )}
-              >
-                <div className="space-y-3">
-                  {/* Linha 1: Vendedor + Telefone + Modelo + Status */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <SellerAvatar userId={sellerUser?.id} name={session.sellerName} size={38} />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-[15px] font-semibold text-ink">
-                            {session.sellerName}
-                          </span>
-                          {session.modelLabel && <Badge tone="outline">{session.modelLabel}</Badge>}
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
-                          <span>{formatPhone(session.phone)}</span>
-                          <span>·</span>
-                          <span>{fmtAgo(session.lastActivityAt)}</span>
-                          <span>·</span>
-                          <span>{session.messagesTotal} mensagens</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-                      {autoHealedCount > 0 && (
-                        <Badge tone="ai">Auto-corrigido ({autoHealedCount})</Badge>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Alerta enxuto (só aparece quando teve problema, pendência do vendedor ou auto-correção) */}
-                  {alertType === "erro_ia" && (
-                    <SessionAlert tone="bg-brand-soft text-brand" icon={AlertTriangle} title="Alerta no atendimento:">
-                      {session.evaluatorSummary?.iaErrorDetail ||
-                        session.interventionReasons[0] ||
-                        "Abra a conversa para ver o que aconteceu."}
-                    </SessionAlert>
-                  )}
-
-                  {alertType === "aguardando_vendedor" && (
-                    <SessionAlert tone="bg-warn-soft text-warn" icon={Clock} title={`Aguardando ${session.sellerShort}:`}>
-                      {session.evaluatorSummary?.teamIssueDetail ||
-                        session.interventionReasons[0] ||
-                        "A última mensagem da IA ainda não teve resposta."}
-                    </SessionAlert>
-                  )}
-
-                  {alertType === "auto_corrigido" && (
-                    <SessionAlert tone="bg-ai-soft text-ai" icon={Sparkles} title="IA Avaliadora atuou:">
-                      {session.evaluatorSummary?.autoHealSummary ||
-                        "Um registro desta conversa foi corrigido no CRM."}
-                    </SessionAlert>
-                  )}
-
-                  {/* O que está sendo tratado neste atendimento (fonte clara e legível) */}
-                  <div className="rounded-[6px] border border-line bg-soft/45 px-3.5 py-2.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
-                      <span>O que estão tratando</span>
-                      <span>{session.writesCount} gravado(s) no CRM</span>
-                    </div>
-                    <p className="mt-1 text-[13.5px] leading-snug font-medium text-ink">
-                      {session.topicsSummary || session.lastQuestion || "Atendimento em andamento."}
-                    </p>
-                    {companiesMentioned.length > 0 && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                        {companiesMentioned.map((c) => (
-                          <span
-                            key={c.id ?? c.nome}
-                            className="inline-flex items-center gap-1 rounded-[4px] border border-line bg-white px-2 py-0.5 text-[11.5px] font-medium text-ink"
-                          >
-                            <Building2 size={12} className="text-navy-3" />
-                            {c.nome}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Dados lado a lado: Desempenho da IA vs Qualidade do Pedido */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="rounded-[6px] border border-line bg-white px-3 py-2.5">
-                      <div className="flex items-center justify-between text-[12px]">
-                        <span className="font-medium text-muted">Desempenho da IA</span>
-                        <span className="font-semibold tabular-nums text-ink">
-                          {formatPct(session.iaScorePct)}
-                        </span>
-                      </div>
-                      <Progress
-                        value={session.iaScorePct ?? 0}
-                        tone={
-                          (session.iaScorePct ?? 0) >= 85
-                            ? "green"
-                            : (session.iaScorePct ?? 0) >= 65
-                              ? "amber"
-                              : "red"
-                        }
-                        className="mt-1.5"
-                      />
-                      <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
-                        <span>Resp. {formatLatency(session.avgLatencyMs)}</span>
-                        <span>Fluidez {formatPct(session.fluencyScorePct)}</span>
-                      </div>
-                    </div>
-
-                    <div className="rounded-[6px] border border-line bg-white px-3 py-2.5">
-                      <div className="flex items-center justify-between text-[12px]">
-                        <span className="font-medium text-muted">Qualidade do pedido</span>
-                        <span className="font-semibold tabular-nums text-ink">
-                          {formatPct(orderScore)}
-                        </span>
-                      </div>
-                      <Progress
-                        value={orderScore ?? 0}
-                        tone={
-                          (orderScore ?? 0) >= 80 ? "green" : (orderScore ?? 0) >= 60 ? "amber" : "red"
-                        }
-                        className="mt-1.5"
-                      />
-                      <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
-                        <span>
-                          {session.audioCount} áudio(s) · {session.turnsPerClosure ?? "—"} turno/reg
-                        </span>
-                        <span>
-                          {orderScore === undefined ? "Sem dados" : orderScore >= 80 ? "Completo" : "Faltou dado"}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Rodapé do Bloco: clique abre a conversa completa e auditoria */}
-                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {session.lastGravou.slice(0, 3).map((g) => (
-                      <Badge key={g} tone="green">
-                        {TOOL_LABELS[g] ?? g}
-                      </Badge>
-                    ))}
-                    {session.lastGravou.length === 0 && (
-                      <span className="text-[12px] text-muted">
-                        Clique para ler as {session.messages.length} mensagens da conversa
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {session.intervention === "intervencao" && (
-                      <Button
-                        variant="ai"
-                        size="xs"
-                        disabled={busySessionId === session.id}
-                        onClick={() => void handleAutoEvaluate(session)}
-                      >
-                        <Sparkles size={13} />
-                        {busySessionId === session.id ? "Corrigindo..." : "Auto-corrigir"}
-                      </Button>
-                    )}
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      onClick={() => setSelectedSessionId(session.id)}
-                    >
-                      Ver conversa ({session.messages.length})
-                      <ChevronRight size={13} />
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+        <SessionsGridTab
+          totalSessions={sessions.length}
+          filteredSessions={filteredSessions}
+          users={users}
+          busySessionId={busySessionId}
+          onAutoEvaluate={(session) => void handleAutoEvaluate(session)}
+          onSelectSession={setSelectedSessionId}
+        />
       )}
 
-      {/* =====================================================================
-          ABA 2: LISTA DE ACESSO & OUTROS CONTATOS (PADRÃO TABELA/LISTA LIMPA)
-         ===================================================================== */}
       {mainTab === "registros" && <RegistrosPanel />}
 
       {mainTab === "acesso" && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Equipe Autorizada */}
-          <Card className="lg:col-span-6">
-            <CardHeader
-              kicker="Quem pode registrar e consultar o CRM pelo WhatsApp"
-              title={`Equipe na Lista de Acesso (${allowlist.length})`}
-              action={<Badge tone="green">Ativa</Badge>}
-            />
-            <div className="divide-y divide-line border-t border-line">
-              {allowlist.map((member, idx) => {
-                const matchedUser = users.find(
-                  (u) =>
-                    u.id === member.profileId ||
-                    u.name.toLowerCase() === member.name.toLowerCase(),
-                );
-                return (
-                  <div
-                    key={member.profileId ?? `${member.phone}-${idx}`}
-                    className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-soft/40"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <SellerAvatar userId={matchedUser?.id} name={member.name} size={32} />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-[13.5px] font-semibold text-ink">
-                            {member.name}
-                          </span>
-                          <Badge tone="neutral">{member.role}</Badge>
-                        </div>
-                        <div className="text-[12px] text-muted">
-                          WhatsApp: <b className="font-medium text-ink">{formatPhone(member.phone)}</b>
-                        </div>
-                      </div>
-                    </div>
-
-                    <Badge tone="green">Autorizado</Badge>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
-
-          {/* Outros Contatos Fora da Lista */}
-          <Card className="lg:col-span-6">
-            <CardHeader
-              kicker="Números fora da lista que enviaram mensagem ao WhatsApp da IA"
-              title={`Outros Contatos Bloqueados (${externalCallers.length})`}
-              action={<Badge tone="amber">{externalCallers.length} retido(s)</Badge>}
-            />
-            <div className="divide-y divide-line border-t border-line">
-              {externalCallers.length === 0 ? (
-                <Empty
-                  icon={<ShieldCheck size={20} />}
-                  title="Nenhum contato externo"
-                  text="Apenas números autorizados da equipe chamaram o WhatsApp recentemente."
-                />
-              ) : (
-                externalCallers.map((caller) => (
-                  <div key={caller.peer} className="space-y-2.5 px-4 py-3.5">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[14px] font-semibold text-ink">
-                            {caller.contactName}
-                          </span>
-                          <Badge tone="outline">{formatPhone(caller.peer)}</Badge>
-                          {caller.matchedCompanyName ? (
-                            <Badge tone="ai">Cliente: {caller.matchedCompanyName}</Badge>
-                          ) : (
-                            <Badge tone="amber">Fora da lista</Badge>
-                          )}
-                        </div>
-                        <p className="mt-0.5 text-[12px] text-muted">
-                          A IA não executou ferramentas do CRM para este número.
-                        </p>
-                      </div>
-                      <span className="text-[12px] text-muted">
-                        {fmtAgo(caller.lastMessageAt)}
-                      </span>
-                    </div>
-
-                    <div className="space-y-1 rounded-[6px] border border-line bg-soft/50 px-3 py-2 text-[12.5px] text-ink">
-                      {caller.messages.map((m) => (
-                        <div key={m.id}>
-                          <span className="text-[11px] font-medium text-muted">
-                            [{formatClock(m.at)}]{" "}
-                          </span>
-                          <WhatsAppText text={showMediaText(m.body)} />
-                        </div>
-                      ))}
-                    </div>
-
-                    <div>
-                      {!isAdmin(me) ? (
-                        <p className="text-[12px] text-muted">Só o administrador vincula este número à equipe.</p>
-                      ) : authorizingPeer === caller.peer ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Select
-                            value={selectedProfileForCaller}
-                            onChange={(e) => setSelectedProfileForCaller(e.target.value)}
-                            className="h-8.5 text-[12.5px]"
-                          >
-                            <option value="">Selecionar vendedor da equipe...</option>
-                            {/* A equipe toda: quem mais precisa do vínculo é quem ainda não está na lista de acesso. */}
-                            {users.map((u) => {
-                              const phone = allowlist.find((m) => m.profileId === u.id)?.phone;
-                              return (
-                                <option key={u.id} value={u.id}>
-                                  {u.name} ({ROLE_LABEL[u.role]}){phone ? ` · substitui ${formatPhone(phone)}` : ""}
-                                </option>
-                              );
-                            })}
-                          </Select>
-                          <Button
-                            variant="primary"
-                            size="xs"
-                            onClick={() => void handleAuthorizeCaller(caller)}
-                          >
-                            Confirmar vínculo
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            onClick={() => setAuthorizingPeer(null)}
-                          >
-                            Cancelar
-                          </Button>
-                        </div>
-                      ) : (
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={() => {
-                            setAuthorizingPeer(caller.peer);
-                            setSelectedProfileForCaller("");
-                          }}
-                        >
-                          Autorizar na Lista de Acesso
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </Card>
-        </div>
+        <AccessAndExternalTab
+          allowlist={allowlist}
+          externalCallers={externalCallers}
+          users={users}
+          canAuthorize={isAdmin(me)}
+          authorizingPeer={authorizingPeer}
+          selectedProfileForCaller={selectedProfileForCaller}
+          onStartAuthorize={(peer) => {
+            setAuthorizingPeer(peer);
+            setSelectedProfileForCaller("");
+          }}
+          onCancelAuthorize={() => setAuthorizingPeer(null)}
+          onSelectProfile={setSelectedProfileForCaller}
+          onConfirmAuthorize={(caller) => void handleAuthorizeCaller(caller)}
+        />
       )}
 
-      {/* =====================================================================
-          ABA 3: TREINAMENTO DA IA (REGRAS NO PROMPT) & QUALIDADE DOS PEDIDOS
-         ===================================================================== */}
       {mainTab === "treinamento" && (
-        <div className="space-y-5">
-          {/* Card 1: Regras Aprendidas no Prompt */}
-          <Card>
-            <CardHeader
-              kicker="Regras geradas pela IA Avaliadora ou pelo gestor · injetadas em tempo real no prompt (gpt-5.6-luna)"
-              title={`Regras Ativas no Prompt (${activeRulesCount} de ${learnedRules.length})`}
-              action={
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={() => {
-                    setEditingRule(null);
-                    setRuleForm(EMPTY_RULE);
-                    setShowNewRuleForm(true);
-                  }}
-                >
-                  <Plus size={14} /> Nova regra
-                </Button>
-              }
-            />
-
-            {(showNewRuleForm || editingRule) && (
-              <div className="border-t border-line bg-soft/50 px-4 py-4 space-y-3">
-                <div className="text-[13px] font-semibold text-ink">
-                  {editingRule ? "Editar regra do prompt" : "Nova regra para o Agente WhatsApp"}
-                </div>
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  <div>
-                    <span className="mb-1 block text-[12px] font-medium text-ink">
-                      Gatilho / Exemplo de pedido do vendedor
-                    </span>
-                    <Input
-                      value={ruleForm.beforeQuestion}
-                      onChange={(e) => setRuleForm({ ...ruleForm, beforeQuestion: e.target.value })}
-                      placeholder="Ex.: Vendedor relata visita e já diz o dia do retorno"
-                    />
-                  </div>
-                  <div>
-                    <span className="mb-1 block text-[12px] font-medium text-ink">
-                      Falha que esta regra evita
-                    </span>
-                    <Input
-                      value={ruleForm.beforeError}
-                      onChange={(e) => setRuleForm({ ...ruleForm, beforeError: e.target.value })}
-                      placeholder="Ex.: Esquecer de criar a tarefa correspondente"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <span className="mb-1 block text-[12px] font-medium text-ink">
-                    Instrução injetada no prompt da IA
-                  </span>
-                  <Textarea
-                    value={ruleForm.rule}
-                    onChange={(e) => setRuleForm({ ...ruleForm, rule: e.target.value })}
-                    placeholder="Escreva de forma direta como a IA deve agir..."
-                  />
-                </div>
-                <div className="flex items-center justify-end gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setShowNewRuleForm(false);
-                      setEditingRule(null);
-                    }}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button variant="primary" size="sm" onClick={() => void handleSaveRule()}>
-                    Salvar no prompt
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            <div className="divide-y divide-line border-t border-line">
-              {learnedRules.map((rule) => (
-                <div
-                  key={rule.id}
-                  className={cn(
-                    "px-4 py-3.5 transition hover:bg-soft/30",
-                    !rule.active && "opacity-60",
-                  )}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1 max-w-4xl">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone={rule.active ? "green" : "muted"}>
-                          {rule.active ? "Ativa no prompt" : "Inativa"}
-                        </Badge>
-                        <Badge tone={rule.autoGenerated ? "ai" : "neutral"}>
-                          {rule.autoGenerated ? "IA Avaliadora" : "Criada pelo gestor"}
-                        </Badge>
-                        {rule.originSellerName && (
-                          <span className="text-[12px] text-muted">
-                            Origem: {rule.originSellerName}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[14px] font-medium text-ink">{rule.rule}</p>
-                      {(rule.beforeQuestion || rule.beforeError) && (
-                        <p className="text-[12.5px] text-muted">
-                          {rule.beforeQuestion && (
-                            <span>
-                              Caso real: &ldquo;{rule.beforeQuestion}&rdquo; ·{" "}
-                            </span>
-                          )}
-                          {rule.beforeError && <span>Evita: {rule.beforeError}</span>}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={() => void handleToggleRule(rule.id)}
-                      >
-                        {rule.active ? "Desativar" : "Ativar"}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        onClick={() => {
-                          setEditingRule(rule);
-                          setRuleForm({
-                            rule: rule.rule,
-                            beforeQuestion: rule.beforeQuestion ?? "",
-                            beforeError: rule.beforeError ?? "",
-                            afterResolution: rule.afterResolution ?? "",
-                          });
-                          setShowNewRuleForm(false);
-                        }}
-                      >
-                        <Pencil size={12} /> Editar
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => void handleDeleteRule(rule.id)}
-                      >
-                        <Trash2 size={13} />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          {/* Card 2: Qualidade dos Pedidos por Vendedor */}
-          <Card>
-            <CardHeader
-              kicker="Separa quando o vendedor enviou um relato vago (sem cliente ou sem data) de quando enviou completo"
-              title="Qualidade dos Pedidos por Vendedor (Exemplos Reais)"
-            />
-            <div className="grid gap-px border-t border-line bg-line md:grid-cols-2">
-              {sessions.map((s) => {
-                const score = s.sellerOrderScorePct;
-                const badExamples = s.badOrderExamples ?? [];
-                const goodExamples = s.goodOrderExamples ?? [];
-                const sellerUser = users.find((u) => u.id === s.sellerId);
-
-                return (
-                  <div key={`qual-${s.id}`} className="bg-white p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <SellerAvatar userId={sellerUser?.id} name={s.sellerName} size={32} />
-                        <div>
-                          <div className="text-[14px] font-semibold text-ink">
-                            {s.sellerName}
-                          </div>
-                          <div className="text-[11.5px] text-muted">
-                            {s.turnsPerClosure ?? "—"} turno(s) por registro
-                          </div>
-                        </div>
-                      </div>
-                      <Badge
-                        tone={score === undefined ? "muted" : score >= 80 ? "green" : score >= 60 ? "amber" : "red"}
-                      >
-                        Clareza: {formatPct(score)}
-                      </Badge>
-                    </div>
-
-                    {badExamples.length > 0 && (
-                      <div className="space-y-1.5">
-                        <div className="text-[11.5px] font-semibold text-warn">
-                          Pedidos incompletos (exigiram pergunta extra da IA):
-                        </div>
-                        {badExamples.map((ex) => (
-                          <div
-                            key={ex.id}
-                            className="rounded-[6px] border border-line bg-warn-soft/45 px-3 py-2 text-[12.5px]"
-                          >
-                            <p className="font-medium text-ink">&ldquo;{ex.question}&rdquo;</p>
-                            <p className="mt-0.5 text-[11.5px] text-warn">
-                              {ex.missing.length > 0 ? `Faltou: ${ex.missing.join(", ")}` : "A IA precisou pedir mais informação."}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {goodExamples.length > 0 && (
-                      <div className="space-y-1.5">
-                        <div className="text-[11.5px] font-semibold text-ok">
-                          Pedidos completos (gravados de primeira):
-                        </div>
-                        {goodExamples.slice(0, 2).map((ex) => (
-                          <div
-                            key={ex.id}
-                            className="rounded-[6px] border border-line bg-soft/45 px-3 py-2 text-[12.5px]"
-                          >
-                            <p className="text-ink">&ldquo;{ex.question}&rdquo;</p>
-                            <p className="mt-0.5 text-[11.5px] text-ok">{ex.outcome}</p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
-        </div>
+        <TrainingAndQualityTab
+          learnedRules={learnedRules}
+          activeRulesCount={activeRulesCount}
+          sessions={sessions}
+          users={users}
+          editingRule={editingRule}
+          showNewRuleForm={showNewRuleForm}
+          ruleForm={ruleForm}
+          onChangeRuleForm={setRuleForm}
+          onOpenNewRule={() => {
+            setEditingRule(null);
+            setRuleForm(EMPTY_RULE);
+            setShowNewRuleForm(true);
+          }}
+          onEditRule={(rule) => {
+            setEditingRule(rule);
+            setRuleForm({
+              rule: rule.rule,
+              beforeQuestion: rule.beforeQuestion ?? "",
+              beforeError: rule.beforeError ?? "",
+              afterResolution: rule.afterResolution ?? "",
+            });
+            setShowNewRuleForm(false);
+          }}
+          onCancelRuleForm={() => {
+            setShowNewRuleForm(false);
+            setEditingRule(null);
+          }}
+          onSaveRule={() => void handleSaveRule()}
+          onToggleRule={(ruleId) => void handleToggleRule(ruleId)}
+          onDeleteRule={(ruleId) => void handleDeleteRule(ruleId)}
+        />
       )}
 
-      {/* =====================================================================
-          MODAL DE CONVERSA E AUDITORIA (USANDO O COMPONENTE <Modal> OFICIAL!)
-         ===================================================================== */}
       {selectedSession && (
-        <Modal
-          size="xl"
+        <SessionAuditModal
+          session={selectedSession}
+          busy={busySessionId === selectedSession.id}
           onClose={() => setSelectedSessionId(null)}
-          title={`Conversa e Auditoria — ${selectedSession.sellerName}`}
-          kicker={`${formatPhone(selectedSession.phone)} · ${
-            selectedSession.modelLabel ? `Modelo ${selectedSession.modelLabel}` : "Modelo não informado"
-          } · ${selectedSession.messages.length} mensagens`}
-          icon={<Bot size={18} />}
-          footer={
-            <div className="flex w-full flex-wrap items-center justify-between gap-2">
-              <span className="text-[12px] text-muted">
-                {selectedSession.topicsSummary}
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => openRaw(selectedSession.phone)}>
-                  <MessagesSquare size={14} /> Abrir conversa bruta
-                </Button>
-                <Button
-                  variant="ai"
-                  size="sm"
-                  disabled={busySessionId === selectedSession.id}
-                  onClick={() => void handleAutoEvaluate(selectedSession)}
-                >
-                  <Sparkles size={14} />
-                  {busySessionId === selectedSession.id
-                    ? "Auditando e corrigindo..."
-                    : "Auto-corrigir com IA Avaliadora"}
-                </Button>
-                {selectedSession.intervention === "intervencao" && (
-                  <Button
-                    variant="success"
-                    size="sm"
-                    disabled={busySessionId === selectedSession.id}
-                    onClick={() => void handleResolveIntervention(selectedSession)}
-                  >
-                    <CheckCircle2 size={14} /> Marcar como revisado
-                  </Button>
-                )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setSelectedSessionId(null)}
-                >
-                  Fechar
-                </Button>
-              </div>
-            </div>
-          }
-        >
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-            {/* Coluna Esquerda (7 cols): Conversa Completa no WhatsApp */}
-            <div className="space-y-3 lg:col-span-7">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[13.5px] font-semibold text-ink">
-                  Conversa no WhatsApp ({selectedSession.messages.length} mensagens)
-                </h3>
-                <Badge tone={STATUS_BADGE[selectedSession.intervention].tone}>
-                  {STATUS_BADGE[selectedSession.intervention].label}
-                </Badge>
-              </div>
-
-              <div className="space-y-2.5 rounded-[8px] border border-line bg-soft/50 p-4 max-h-[540px] overflow-y-auto">
-                {selectedSession.messages.map((m) => {
-                  const isInbound = m.direction === "in";
-                  return (
-                    <div
-                      key={m.id}
-                      className={cn(
-                        "flex flex-col",
-                        isInbound ? "items-start" : "items-end",
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          "max-w-[88%] rounded-[8px] border px-3.5 py-2.5 text-[13px] leading-relaxed",
-                          isInbound
-                            ? "border-line bg-white text-ink"
-                            : m.fromEvaluator
-                              ? "border-ok/30 bg-ok-soft text-ink"
-                              : "border-ai/25 bg-ai-soft text-ink",
-                        )}
-                      >
-                        <div className="mb-1 flex items-center justify-between gap-3 text-[11px] font-medium text-muted">
-                          <span className="inline-flex items-center gap-1">
-                            {isInbound ? (
-                              <>
-                                <strong className="text-ink">
-                                  {selectedSession.sellerShort}
-                                </strong>
-                                {m.audio && (
-                                  <span className="inline-flex items-center gap-0.5 rounded bg-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-navy-3">
-                                    <Mic size={10} /> Áudio
-                                  </span>
-                                )}
-                              </>
-                            ) : m.fromEvaluator ? (
-                              <strong className="text-ok">
-                                IA Avaliadora (Auto-correção)
-                              </strong>
-                            ) : (
-                              <strong className="text-ai">Agente IA Tawper</strong>
-                            )}
-                          </span>
-                          <span>{formatClock(m.at)}</span>
-                        </div>
-
-                        <WhatsAppText text={showMediaText(m.body)} className="block text-ink" />
-
-                        {m.gravou && m.gravou.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1 border-t border-line/60 pt-1.5">
-                            {m.gravou.map((g) => (
-                              <Badge key={g} tone="green">
-                                {TOOL_LABELS[g] ?? g}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Coluna Direita (5 cols): Parecer da IA Avaliadora + Turnos & Ferramentas */}
-            <div className="space-y-3 lg:col-span-5">
-              <h3 className="text-[13.5px] font-semibold text-ink">
-                Auditoria dos Turnos e Ferramentas ({selectedSession.runs.length})
-              </h3>
-
-              <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
-                {selectedSession.runs.map((run, idx) => {
-                  const isIncompleteTeamOrder =
-                    run.evaluator?.rootCause === "pedido_incompleto_equipe";
-                  const isIaError =
-                    run.evaluator?.rootCause === "erro_ia" && !run.evaluator?.autoHealed;
-
-                  return (
-                    <div
-                      key={run.id}
-                      className="rounded-[8px] border border-line bg-white p-3.5 space-y-2.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5">
-                          <Badge tone="navy">
-                            Turno #{selectedSession.runs.length - idx}
-                          </Badge>
-                          <span className="text-[11.5px] text-muted">
-                            {fmtDateTime(run.at)} · {formatLatency(run.latencyMs)}
-                          </span>
-                        </div>
-
-                        {run.evaluator?.autoHealed ? (
-                          <Badge tone="ai">Auto-corrigido</Badge>
-                        ) : isIncompleteTeamOrder ? (
-                          <Badge tone="amber">Pedido incompleto do vendedor</Badge>
-                        ) : isIaError ? (
-                          <Badge tone="red">Falha da IA</Badge>
-                        ) : (
-                          <Badge tone="green">Concluído</Badge>
-                        )}
-                      </div>
-
-                      {run.companyName && (
-                        <div className="flex items-center gap-1.5 text-[12px] font-medium text-navy-3">
-                          <Building2 size={13} />
-                          <span>Cliente: {run.companyName}</span>
-                        </div>
-                      )}
-
-                      {run.orderQuality && (
-                        <div className="rounded-[6px] bg-soft/60 px-2.5 py-1.5 text-[12px] text-ink">
-                          <div className="flex items-center justify-between">
-                            <span className="text-muted">Qualidade do pedido:</span>
-                            <span className="font-semibold">
-                              {run.orderQuality.score}% ({run.orderQuality.grade})
-                            </span>
-                          </div>
-                          {run.orderQuality.missing.length > 0 && (
-                            <p className="mt-0.5 text-[11.5px] text-warn">
-                              Faltou: {run.orderQuality.missing.join(", ")}
-                            </p>
-                          )}
-                        </div>
-                      )}
-
-                      {run.steps.length > 0 && (
-                        <div className="space-y-1.5 border-t border-line pt-2">
-                          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-                            Ferramentas executadas
-                          </div>
-                          {run.steps.map((step) => (
-                            <div
-                              key={`${run.id}-${step.stepNumber}`}
-                              className="rounded-[6px] border border-line bg-soft/35 px-2.5 py-1.5 text-[12px]"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-medium text-ink">
-                                  {step.toolName
-                                    ? TOOL_LABELS[step.toolName] ?? step.toolName
-                                    : step.kind === "model"
-                                      ? "Análise do modelo"
-                                      : step.kind}
-                                </span>
-                                <span className="text-[11px] text-ok">
-                                  {formatLatency(step.durationMs)}
-                                </span>
-                              </div>
-                              {step.requestSummary && (
-                                <p className="mt-0.5 text-[11.5px] text-muted">
-                                  Envio: {step.requestSummary}
-                                </p>
-                              )}
-                              {step.responseSummary && (
-                                <p className="text-[11.5px] text-ink/80">
-                                  Retorno: {step.responseSummary}
-                                </p>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </Modal>
+          onOpenRaw={openRaw}
+          onAutoEvaluate={(session) => void handleAutoEvaluate(session)}
+          onResolveIntervention={(session) => void handleResolveIntervention(session)}
+        />
       )}
     </div>
   );
