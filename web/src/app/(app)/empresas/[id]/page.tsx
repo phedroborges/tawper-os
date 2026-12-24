@@ -37,8 +37,9 @@ import { MenuItem, Popover } from "@/components/ui/overlay";
 import { Badge, Button, Card, CardHeader, Empty } from "@/components/ui/primitives";
 import { FUNNELS, getStage, isAdmin, isManager, isMuriloLouis, papelRotulo, placeOf } from "@/lib/constants";
 import { fmtAgo, fmtDate, fmtDateTime } from "@/lib/dates";
-import { cadastroOfCompany, canSeeCompany, criterionMet, currentDealOf, daysInStage, inSupport, lastInteractionAt, openDealOf, pendingOf, timelineOf } from "@/lib/selectors";
+import { alertsOf, cadastroOfCompany, canSeeCompany, criterionMet, currentDealOf, daysInStage, inSupport, lastInteractionAt, openDealOf, pendingOf, riscosPorCliente, timelineOf } from "@/lib/selectors";
 import { CadastroResumo } from "@/components/crm/CadastroResumo";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
 import { openChat, peerOf } from "@/lib/contact-match";
 import { useUI } from "@/lib/ui-store";
@@ -81,6 +82,8 @@ function EmpresaView() {
   const cad = company ? cadastroOfCompany(s, company) : null;
   const influencer = company?.influenciadoraId ? s.companies.find((c) => c.id === company.influenciadoraId) : undefined;
   const dependents = company ? s.companies.filter((c) => c.influenciadoraId === company.id) : [];
+  // Só esta empresa (e a de quem ela depende): a regra é a mesma da Carteira.
+  const risco = company ? riscosPorCliente(alertsOf({ ...s, companies: influencer ? [company, influencer] : [company] })).get(company.id) : undefined;
   const pendingSug = company ? s.suggestions.find((x) => x.companyId === company.id && x.status === "pendente") : undefined;
   const wins = company ? s.deals.filter((d) => d.companyId === company.id && d.status === "ganha") : [];
 
@@ -170,7 +173,7 @@ function EmpresaView() {
             <div className="min-w-0">
               <h1 className="flex flex-wrap items-center gap-2 text-[22px] leading-tight font-semibold tracking-[-0.01em] text-ink md:text-[25px]">
                 {company.nome}
-                <ClasseBadge company={company} showEmpty className="text-[12px] font-normal tracking-normal" />
+                <ClasseBadge company={company} showEmpty info className="text-[12px] font-normal tracking-normal" />
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-muted">
                 <span className="inline-flex items-center gap-1.5 text-ink">
@@ -197,6 +200,11 @@ function EmpresaView() {
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {company.status !== "ativa" && <StatusBadge c={company} />}
+                {risco && (
+                  <InfoTip id="risco_cliente" motivos={risco} className="bg-brand-soft px-2 py-0.5 text-[11.5px] font-semibold text-brand">
+                    Em risco
+                  </InfoTip>
+                )}
                 {inSupport(s, company.id) && (
                   <Badge tone="amber">
                     <Headset size={11} /> Em suporte
@@ -334,6 +342,7 @@ function EmpresaView() {
                     {stageDays} de {stage.limiteDias || "—"} dias na etapa{deal.valor ? ` · ${money(deal.valor)}` : ""}
                   </span>
                 )}
+                {deal && stage && <InfoTip id="parada_etapa" />}
                 {!deal && lastDeal.status === "perdida" && <span className="text-brand">Perdida — {lastDeal.motivo}</span>}
               </div>
               {deal && stageCriteria.length > 0 && (
@@ -652,7 +661,9 @@ function EmpresaView() {
                 ["Origem", company.origem],
               ].map(([k, v]) => (
                 <div key={k} className={cn(k === "Modelos" && "col-span-2")}>
-                  <dt className="label">{k}</dt>
+                  <dt className="label flex items-center gap-1">
+                    {k} {k === "Potencial" && <InfoTip id="potencial" />}
+                  </dt>
                   <dd className={cn("mt-0.5", v ? "font-medium text-ink" : "text-brand/80")}>{v ?? "não informado"}</dd>
                 </div>
               ))}

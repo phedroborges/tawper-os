@@ -2,6 +2,8 @@
 
 import { Eye, EyeOff, GripVertical, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { InfoTip } from "@/components/ui/InfoTip";
+import type { MetricaId } from "@/lib/metricas";
 import { useCurrentUser } from "@/lib/store";
 import type { WidgetGridPrefs, WidgetRows, WidgetSize } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -15,6 +17,8 @@ export interface DashboardWidgetDef {
   defaultRows?: WidgetRows;
   allowedRows?: WidgetRows[];
   headerRight?: ReactNode;
+  /** Explica a conta do bloco no "i" ao lado do título. */
+  info?: MetricaId;
   render: () => ReactNode;
 }
 
@@ -306,7 +310,10 @@ export function DraggableWidgetGrid({
                     <GripVertical size={15} />
                   </span>
                   <div className="min-w-0">
-                    <h3 className="truncate text-[13.5px] font-semibold text-ink">{def.title}</h3>
+                    <div className="flex items-center gap-1.5">
+                      <h3 className="truncate text-[13.5px] font-semibold text-ink">{def.title}</h3>
+                      {def.info && <InfoTip id={def.info} />}
+                    </div>
                     {def.subtitle && <p className="truncate text-[11px] text-muted">{def.subtitle}</p>}
                   </div>
                 </div>

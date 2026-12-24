@@ -1,0 +1,782 @@
+{
+  "risco_cliente": {
+    "artigo": "calculo-risco",
+    "titulo": "Cliente em risco",
+    "oque": "Cliente que precisa de ação agora para não esfriar.",
+    "como": [
+      "Tem tarefa atrasada; ou",
+      "está ativo, com negócio aberto e sem nenhuma tarefa marcada; ou",
+      "está parado na etapa além do limite de dias; ou",
+      "passou da data prevista para comprar de novo."
+    ],
+    "nota": "Basta um motivo. Não é nota nem palpite: o sistema só confere datas e tarefas. Resolvido o motivo, o risco some sozinho."
+  },
+  "risco_negocio": {
+    "artigo": "calculo-risco",
+    "titulo": "Negócio em risco",
+    "oque": "Negócio aberto do funil que precisa de ação agora.",
+    "como": [
+      "A próxima tarefa do cliente está atrasada; ou",
+      "o cliente está ativo e não tem nenhuma tarefa marcada; ou",
+      "o negócio passou do limite de dias da etapa."
+    ],
+    "nota": "Basta um motivo. Se o cliente depende de outra empresa, o prazo da etapa não conta. Cliente em espera só entra por tarefa atrasada."
+  },
+  "tarefas_atrasadas": {
+    "artigo": "calculo-risco",
+    "titulo": "Tarefas atrasadas",
+    "oque": "Tarefas que passaram do dia marcado e continuam abertas.",
+    "como": [
+      "Conta cada tarefa pendente com data anterior a hoje, de clientes ativos ou em espera."
+    ],
+    "nota": "A tarefa de hoje ainda não é atrasada. Um cliente com três tarefas vencidas conta três."
+  },
+  "sem_proximo_passo": {
+    "artigo": "calculo-risco",
+    "titulo": "Sem próximo passo",
+    "oque": "Clientes que ninguém combinou quando vai procurar de novo.",
+    "como": [
+      "Cliente ativo, com negócio aberto e nenhuma tarefa pendente."
+    ],
+    "nota": "Marcar qualquer tarefa futura tira o cliente daqui. Na Carteira, o cartão conta também os ativos sem negócio aberto."
+  },
+  "sem_proximo_carteira": {
+    "artigo": "calculo-risco",
+    "titulo": "Sem próximo passo na Carteira",
+    "oque": "Clientes ativos que ninguém combinou quando vai procurar de novo.",
+    "como": [
+      "Cliente ativo sem nenhuma tarefa pendente, com ou sem negócio aberto."
+    ],
+    "nota": "O Painel, a Gestão e o risco contam só os que têm negócio aberto, por isso lá o número pode ser menor."
+  },
+  "parada_etapa": {
+    "artigo": "calculo-risco",
+    "titulo": "Parado na etapa",
+    "oque": "Há quantos dias o negócio está na mesma etapa do funil.",
+    "como": [
+      "Dias desde a entrada na etapa atual.",
+      "Fica amarelo ao chegar a 75% do limite da etapa e vermelho quando passa do limite."
+    ],
+    "nota": "Cada etapa tem o seu limite, definido em Configurações › Requisitos das etapas. Se o cliente depende de outra empresa, a cobrança por etapa parada fica suspensa."
+  },
+  "sem_recompra": {
+    "artigo": "calculo-risco",
+    "titulo": "Sem recompra",
+    "oque": "Clientes que já deveriam ter comprado de novo.",
+    "como": [
+      "Negócio na etapa de previsão do funil de Recorrência com a data prevista de compra já vencida."
+    ]
+  },
+  "pendencias": {
+    "artigo": "calculo-risco",
+    "titulo": "Pendências e prioridade",
+    "oque": "Tudo o que pede atenção na carteira, um aviso por motivo.",
+    "como": [
+      "Soma: tarefa atrasada, sem próximo passo, parado na etapa, conta foco sem contato, espera vencida, recompra vencida, orçamento vencido ou a 5 dias de vencer, cadastro incompleto, dependência e sugestão da IA.",
+      "Prioridade alta: tarefa com 3 dias ou mais de atraso ou marcada como Alta; sem próximo passo; conta foco sem contato; recompra vencida; e etapa que passou de uma vez e meia o limite."
+    ],
+    "nota": "Um cliente pode ter mais de uma pendência, por isso o total costuma ser maior que o número de clientes."
+  },
+  "potencial": {
+    "artigo": "calculo-potencial",
+    "titulo": "Potencial mensal",
+    "oque": "Quanto o cliente pode comprar por mês, em reais.",
+    "como": [
+      "O sistema não calcula este valor: o vendedor levanta com o cliente e digita no cadastro.",
+      "Um caminho: gasto do cliente com mangueiras e conexões num mês normal, somando todos os fornecedores.",
+      "Alto, Médio e Baixo acompanham a classe A, B e C."
+    ],
+    "nota": "É o que o cliente pode comprar, não o que já compra. Sem este valor o cliente fica sem classe."
+  },
+  "classe": {
+    "artigo": "calculo-potencial",
+    "titulo": "Classe A, B ou C",
+    "oque": "O tamanho do cliente pelo potencial mensal.",
+    "como": [
+      "A: potencial a partir de {classeA} por mês.",
+      "B: de {classeB} até {classeA}.",
+      "C: abaixo de {classeB}."
+    ],
+    "nota": "Os limites ficam em Configurações › Classes e conta foco. Sem potencial mensal no cadastro, aparece \"sem classe\"."
+  },
+  "conta_foco": {
+    "artigo": "calculo-potencial",
+    "titulo": "Conta foco",
+    "oque": "Cliente que a equipe escolheu não deixar sem contato.",
+    "como": [
+      "A marcação é feita à mão no cadastro.",
+      "Vira alerta quando passa de {focoDias} dias sem contato registrado."
+    ],
+    "nota": "Contato é qualquer atividade concluída ou relato no histórico. O prazo fica em Configurações › Classes e conta foco."
+  },
+  "cadastro_minimo": {
+    "artigo": "calculo-cadastro",
+    "titulo": "Cadastro mínimo",
+    "oque": "Quantos dos 8 dados essenciais do cliente já estão preenchidos.",
+    "como": [
+      "CNPJ ou CPF; cidade e UF; local exato no mapa; ramo; se já compra; potencial mensal; contato com telefone; rota.",
+      "Cada item preenchido vale 1. Completo é 8 de 8."
+    ],
+    "nota": "O centro da cidade não conta como local exato."
+  },
+  "cadastros_completos": {
+    "artigo": "calculo-cadastro",
+    "titulo": "Cadastros completos",
+    "oque": "Quantos clientes têm o cadastro mínimo inteiro.",
+    "como": [
+      "Clientes ativos ou em espera com os 8 itens ÷ total de clientes ativos ou em espera."
+    ],
+    "nota": "Faltou um item, o cliente conta como incompleto."
+  },
+  "qualidade_ampliada": {
+    "artigo": "calculo-cadastro",
+    "titulo": "Qualidade ampliada",
+    "oque": "O quanto se conhece do cliente além do mínimo.",
+    "como": [
+      "Itens preenchidos ÷ 11: CNPJ, cidade e UF, região, ramo, número de colhedoras, tipo de prensa, marca atual, potencial, contato decisor ou comprador, contato técnico e WhatsApp de um contato."
+    ]
+  },
+  "contas_ativas": {
+    "artigo": "calculo-painel",
+    "titulo": "Contas ativas",
+    "oque": "Clientes que estão sendo trabalhados.",
+    "como": [
+      "Soma dos clientes com situação Ativa e Em espera."
+    ],
+    "nota": "Perdidos e arquivados ficam de fora."
+  },
+  "total_carteira": {
+    "artigo": "calculo-painel",
+    "titulo": "Total da carteira",
+    "oque": "Todos os clientes que você pode ver.",
+    "como": [
+      "Soma dos ativos, em espera e perdidos. Arquivados não entram."
+    ]
+  },
+  "em_espera": {
+    "artigo": "calculo-painel",
+    "titulo": "Em espera",
+    "oque": "Negociações pausadas com motivo e data para voltar.",
+    "como": [
+      "Conta os clientes colocados em espera."
+    ],
+    "nota": "Quando a data de reavaliação passa, vira pendência na Gestão."
+  },
+  "em_negociacao": {
+    "artigo": "calculo-painel",
+    "titulo": "Em negociação",
+    "oque": "Quanto dinheiro está em jogo nas etapas finais.",
+    "como": [
+      "Soma do valor dos negócios abertos nas etapas de orçamento e negociação."
+    ],
+    "nota": "Negócio sem valor informado soma zero."
+  },
+  "propostas_abertas": {
+    "artigo": "calculo-painel",
+    "titulo": "Propostas abertas",
+    "oque": "Propostas enviadas que ainda aguardam resposta.",
+    "como": [
+      "Conta as propostas marcadas como enviadas de negócios ainda abertos. O valor é a soma delas, já com desconto."
+    ]
+  },
+  "ganhos_30": {
+    "artigo": "calculo-painel",
+    "titulo": "Ganhos em 30 dias",
+    "oque": "Negócios fechados com venda.",
+    "como": [
+      "Conta os negócios marcados como ganhos nos últimos 30 dias, incluindo hoje. O valor é a soma deles."
+    ]
+  },
+  "perdas_30": {
+    "artigo": "calculo-painel",
+    "titulo": "Perdas em 30 dias",
+    "oque": "Negócios marcados como perdidos.",
+    "como": [
+      "Conta os negócios perdidos nos últimos 30 dias, incluindo hoje."
+    ]
+  },
+  "conversao_90": {
+    "artigo": "calculo-painel",
+    "titulo": "Conversão em 90 dias",
+    "oque": "De cada 100 negócios encerrados, quantos viraram venda.",
+    "como": [
+      "Ganhos ÷ (ganhos + perdidos) dos últimos 90 dias."
+    ],
+    "nota": "Negócio ainda aberto não entra. Exemplo: 6 ganhos e 4 perdidos dão 60%."
+  },
+  "execucao_30": {
+    "artigo": "calculo-painel",
+    "titulo": "Execução em 30 dias",
+    "oque": "Quanto do que foi marcado saiu no dia combinado.",
+    "como": [
+      "Tarefas concluídas até o dia marcado ÷ todas as tarefas que venceram nos últimos 30 dias.",
+      "Verde a partir de 80%, amarelo de 60% a 79%, vermelho abaixo disso."
+    ],
+    "nota": "Tarefa cancelada e tarefa que vence hoje não entram. Adiar a data muda o dia combinado."
+  },
+  "feitas_30": {
+    "artigo": "calculo-painel",
+    "titulo": "Feitas em 30 dias",
+    "oque": "Volume de atividades realizadas.",
+    "como": [
+      "Conta as atividades concluídas nos últimos 30 dias, no prazo ou não."
+    ]
+  },
+  "previsao": {
+    "artigo": "calculo-painel",
+    "titulo": "Previsão (forecast)",
+    "oque": "Estimativa de quanto o funil aberto deve render.",
+    "como": [
+      "Para cada negócio aberto com valor: valor × chance de fechar. Depois soma tudo.",
+      "A chance é a probabilidade do próprio negócio. Sem ela, usa a taxa de conversão do histórico; sem histórico, 25%."
+    ],
+    "nota": "É estimativa, não venda garantida. Negócio sem valor não entra."
+  },
+  "ticket_ciclo": {
+    "artigo": "calculo-painel",
+    "titulo": "Ticket e ciclo médio",
+    "oque": "Quanto vale uma venda e quanto tempo ela leva.",
+    "como": [
+      "Ticket: valor vendido no período ÷ número de vendas.",
+      "Ciclo: média de dias entre abrir o negócio e fechar a venda."
+    ]
+  },
+  "gargalo": {
+    "artigo": "calculo-painel",
+    "titulo": "Gargalo",
+    "oque": "A etapa que mais segura dinheiro hoje.",
+    "como": [
+      "A etapa do funil escolhido com a maior soma de valor em negócios abertos. No empate, a que tem mais clientes."
+    ]
+  },
+  "ritmo_mes": {
+    "artigo": "calculo-painel",
+    "titulo": "Ritmo da meta",
+    "oque": "Se o vendido até hoje acompanha a meta do mês.",
+    "como": [
+      "Esperado hoje: meta do mês × parte do mês que já passou.",
+      "Acima ou abaixo do ritmo: vendido − esperado hoje.",
+      "Projeção: vendido ÷ parte do mês que já passou."
+    ],
+    "nota": "No começo do mês a projeção oscila muito, porque poucos dias pesam bastante."
+  },
+  "constancia": {
+    "artigo": "calculo-painel",
+    "titulo": "Constância diária",
+    "oque": "Quem registra um pouco todo dia e quem acumula.",
+    "como": [
+      "Cada ponto é um dia. A cor fica mais forte conforme o número de atividades concluídas e relatos no histórico naquele dia."
+    ],
+    "nota": "Cobrança do gestor não conta."
+  },
+  "vendas_mes": {
+    "artigo": "calculo-painel",
+    "titulo": "Vendas por mês",
+    "oque": "O que foi vendido em cada mês.",
+    "como": [
+      "Soma do valor das vendas pela data da venda: as registradas no funil e as importadas."
+    ],
+    "nota": "A mesma venda nunca é somada duas vezes."
+  },
+  "vendido_acumulado": {
+    "artigo": "calculo-painel",
+    "titulo": "Vendido acumulado e meta",
+    "oque": "O caminho do ano contra a meta.",
+    "como": [
+      "Vendido: soma das vendas desde janeiro, mês a mês.",
+      "Meta acumulada: meta do ano ÷ 12 em cada mês, a partir do mês em que ela começa."
+    ]
+  },
+  "funil_etapas": {
+    "artigo": "calculo-painel",
+    "titulo": "Oportunidades por etapa",
+    "oque": "Onde os negócios abertos estão hoje.",
+    "como": [
+      "Conta os negócios abertos em cada etapa, de clientes ativos ou em espera, e soma o valor deles."
+    ]
+  },
+  "tempo_etapa": {
+    "artigo": "calculo-painel",
+    "titulo": "Tempo médio por etapa",
+    "oque": "Quanto os negócios demoram em cada etapa.",
+    "como": [
+      "Média de dias entre entrar e sair da etapa, só de quem já saiu dela."
+    ],
+    "nota": "Vermelho é a etapa cuja média passa do limite. Quem ainda está na etapa não entra na média."
+  },
+  "atividades_perdas": {
+    "artigo": "calculo-painel",
+    "titulo": "Atividades por tipo e perdas",
+    "oque": "No que a equipe gasta o tempo e por que se perde venda.",
+    "como": [
+      "Atividades: concluídas no período, separadas por tipo.",
+      "Perdas: negócios perdidos no período, pelo motivo informado."
+    ]
+  },
+  "funil_aberto": {
+    "artigo": "calculo-painel",
+    "titulo": "Negócios em aberto",
+    "oque": "Negócios em andamento neste funil.",
+    "como": [
+      "Conta os negócios abertos de clientes ativos ou em espera, com os filtros da tela."
+    ]
+  },
+  "pipeline": {
+    "artigo": "calculo-painel",
+    "titulo": "Valor em aberto (pipeline)",
+    "oque": "Quanto dinheiro há nos negócios em andamento.",
+    "como": [
+      "Soma do valor estimado dos negócios abertos na tela."
+    ],
+    "nota": "Soma o valor cheio, sem descontar a chance de fechar. Negócio sem valor soma zero."
+  },
+  "vendas_ganhas": {
+    "artigo": "calculo-painel",
+    "titulo": "Vendas ganhas",
+    "oque": "O que já foi vendido por este funil.",
+    "como": [
+      "Soma do valor dos negócios ganhos nos últimos 90 dias ou no período escolhido no filtro."
+    ]
+  },
+  "visitas_7": {
+    "artigo": "calculo-painel",
+    "titulo": "Visitas nos próximos 7 dias",
+    "oque": "Visitas já marcadas.",
+    "como": [
+      "Conta as visitas pendentes de hoje até os próximos 7 dias."
+    ]
+  },
+  "hoje": {
+    "artigo": "calculo-painel",
+    "titulo": "Hoje",
+    "oque": "O andamento das tarefas do dia.",
+    "como": [
+      "Número grande: tarefas marcadas para hoje que ainda faltam.",
+      "Barra: feitas hoje ÷ (feitas hoje + pendentes de hoje)."
+    ]
+  },
+  "eq_concluidas": {
+    "artigo": "calculo-equipe",
+    "titulo": "Concluídas",
+    "oque": "Atividades que a pessoa terminou.",
+    "como": [
+      "Conta as atividades concluídas dentro do período escolhido."
+    ]
+  },
+  "eq_no_prazo": {
+    "artigo": "calculo-equipe",
+    "titulo": "No prazo",
+    "oque": "Quanto do que foi feito saiu até o dia marcado.",
+    "como": [
+      "Concluídas até o dia marcado ÷ total de concluídas no período."
+    ],
+    "nota": "Diferente da Execução, aqui só entra o que foi concluído. O que ficou sem fazer aparece em Atrasadas."
+  },
+  "eq_atrasadas": {
+    "artigo": "calculo-equipe",
+    "titulo": "Atrasadas agora",
+    "oque": "Tarefas vencidas que a pessoa ainda não fez.",
+    "como": [
+      "Conta as pendentes com data anterior a hoje, separadas em 1 a 3 dias, 4 a 7 dias e mais de 7."
+    ]
+  },
+  "eq_atraso_medio": {
+    "artigo": "calculo-equipe",
+    "titulo": "Atraso médio",
+    "oque": "Quando atrasa, quanto atrasa.",
+    "como": [
+      "Média de dias de atraso das atividades concluídas depois do dia marcado."
+    ],
+    "nota": "O que saiu no prazo não entra na média."
+  },
+  "eq_anotacoes": {
+    "artigo": "calculo-equipe",
+    "titulo": "Anotações",
+    "oque": "O que a pessoa escreveu no histórico dos clientes.",
+    "como": [
+      "Conta os relatos de autoria da pessoa no período, inclusive cobranças."
+    ],
+    "nota": "A meta de registros usa outra conta: soma atividades concluídas e não conta cobranças."
+  },
+  "eq_whatsapp": {
+    "artigo": "calculo-equipe",
+    "titulo": "Pelo WhatsApp",
+    "oque": "Registros feitos falando com a IA.",
+    "como": [
+      "Conta as mensagens à IA que gravaram alguma coisa no sistema no período."
+    ]
+  },
+  "eq_sem_agir": {
+    "artigo": "calculo-equipe",
+    "titulo": "Sem agir há",
+    "oque": "Tempo desde a última ação da pessoa.",
+    "como": [
+      "Dias desde a última atividade concluída ou relato no histórico."
+    ],
+    "nota": "Vermelho a partir de 3 dias."
+  },
+  "eq_participacao": {
+    "artigo": "calculo-equipe",
+    "titulo": "Participação",
+    "oque": "A parte de cada um no trabalho da equipe.",
+    "como": [
+      "Concluídas da pessoa ÷ concluídas de todos que aparecem na tabela."
+    ]
+  },
+  "eq_avancos": {
+    "artigo": "calculo-equipe",
+    "titulo": "Avanços",
+    "oque": "Negócios que andaram no funil.",
+    "como": [
+      "Conta cada mudança de etapa dos negócios da pessoa no período."
+    ],
+    "nota": "Um negócio que passou por duas etapas conta dois avanços."
+  },
+  "eq_vendido": {
+    "artigo": "calculo-equipe",
+    "titulo": "Vendido",
+    "oque": "Valor vendido pela pessoa.",
+    "como": [
+      "Soma das vendas da pessoa no período, do funil e importadas."
+    ]
+  },
+  "foco_cobranca": {
+    "artigo": "calculo-equipe",
+    "titulo": "Foco de cobrança",
+    "oque": "Por quem começar a conversa de hoje.",
+    "como": [
+      "Quem tem mais tarefas atrasadas agora.",
+      "No empate, quem tem mais pendências no total."
+    ]
+  },
+  "sem_registrar": {
+    "artigo": "calculo-equipe",
+    "titulo": "Quem está reportando",
+    "oque": "Quem usa a IA do WhatsApp para registrar.",
+    "como": [
+      "Gravados: mensagens que gravaram algo no período.",
+      "Dias sem registrar: tempo desde o último registro gravado pela IA.",
+      "Barra: gravados da pessoa ÷ gravados da equipe."
+    ],
+    "nota": "Vermelho a partir de 3 dias. Quem registra direto na tela não aparece aqui."
+  },
+  "sem_registros": {
+    "artigo": "calculo-equipe",
+    "titulo": "Registros da semana",
+    "oque": "O quanto cada um registrou contra a meta.",
+    "como": [
+      "Atividades concluídas + relatos no histórico na semana, sem contar cobranças.",
+      "Bateu: chegou à meta. No ritmo: está no esperado para o dia. Abaixo: menos que o esperado."
+    ]
+  },
+  "sem_visitas": {
+    "artigo": "calculo-equipe",
+    "titulo": "Visitas e ligações da semana",
+    "oque": "Contatos registrados por tipo.",
+    "como": [
+      "Atividades concluídas do tipo + relatos do tipo no histórico, na semana."
+    ]
+  },
+  "sem_clientes": {
+    "artigo": "calculo-equipe",
+    "titulo": "Clientes atendidos",
+    "oque": "Clientes diferentes com algum registro.",
+    "como": [
+      "Conta cada cliente uma vez, mesmo com vários registros da pessoa na semana."
+    ]
+  },
+  "sem_atrasadas": {
+    "artigo": "calculo-equipe",
+    "titulo": "Atrasadas na semana",
+    "oque": "Tarefas vencidas até o fim da semana e ainda abertas.",
+    "como": [
+      "Conta as pendentes com data até o domingo da semana escolhida e anterior a hoje."
+    ]
+  },
+  "sem_sem_registro": {
+    "artigo": "calculo-equipe",
+    "titulo": "Clientes sem registro",
+    "oque": "Clientes ativos em que ninguém mexeu na semana.",
+    "como": [
+      "Clientes ativos da pessoa sem nenhuma atividade concluída nem relato, de ninguém, na semana."
+    ],
+    "nota": "Cliente em espera não entra."
+  },
+  "receita": {
+    "artigo": "calculo-comercial",
+    "titulo": "Receita",
+    "oque": "Quanto foi vendido.",
+    "como": [
+      "Soma das vendas do período: as do funil e as importadas."
+    ]
+  },
+  "ticket_medio": {
+    "artigo": "calculo-comercial",
+    "titulo": "Ticket médio",
+    "oque": "Valor médio de uma venda.",
+    "como": [
+      "Receita ÷ número de vendas do período."
+    ]
+  },
+  "clientes_novos": {
+    "artigo": "calculo-comercial",
+    "titulo": "Clientes novos, ativos e perdidos",
+    "oque": "Quem entrou, quem compra e quem parou.",
+    "como": [
+      "Novo: fez a primeira compra no período.",
+      "Ativo: comprou nos últimos 180 dias.",
+      "Perdido: já comprou, mas não compra há mais de 180 dias."
+    ],
+    "nota": "Aqui vale a compra, não a situação do cadastro."
+  },
+  "orcamento_previsto": {
+    "artigo": "calculo-comercial",
+    "titulo": "Orçamento previsto",
+    "oque": "Quanto se planejou gastar com os vendedores.",
+    "como": [
+      "Soma do orçamento mensal de cada vendedor nos meses do período, até o mês atual, mesmo sem venda."
+    ]
+  },
+  "gasto_informado": {
+    "artigo": "calculo-comercial",
+    "titulo": "Gasto informado",
+    "oque": "Quanto se gastou de verdade.",
+    "como": [
+      "Soma dos gastos lançados em Configurações › Orçamento dos RCAs."
+    ],
+    "nota": "Mês sem lançamento não entra."
+  },
+  "custo_elegivel": {
+    "artigo": "calculo-comercial",
+    "titulo": "Custo elegível",
+    "oque": "O custo usado no CAC e no ROI.",
+    "como": [
+      "Em cada mês: o gasto real informado; sem ele, o orçamento do vendedor."
+    ],
+    "nota": "Conta a partir do primeiro mês com venda registrada."
+  },
+  "cac": {
+    "artigo": "calculo-comercial",
+    "titulo": "CAC",
+    "oque": "Quanto custou trazer cada cliente novo.",
+    "como": [
+      "Custo dos vendedores no período ÷ clientes novos do período."
+    ],
+    "nota": "Sem cliente novo, não há o que dividir e aparece um traço."
+  },
+  "roi": {
+    "artigo": "calculo-comercial",
+    "titulo": "ROI comercial",
+    "oque": "Quanto a venda devolve do que se gastou.",
+    "como": [
+      "(Receita − custo dos vendedores) ÷ custo dos vendedores."
+    ],
+    "nota": "Usa a receita, não o lucro. Exemplo: custo de R$ 10 mil e receita de R$ 30 mil dão +200%."
+  },
+  "ltv": {
+    "artigo": "calculo-comercial",
+    "titulo": "LTV em 12 meses",
+    "oque": "Quanto um cliente rende em um ano.",
+    "como": [
+      "Receita por cliente comprador ÷ meses de histórico × 12."
+    ],
+    "nota": "Só aparece com 3 meses ou mais de vendas registradas."
+  },
+  "ltv_cac": {
+    "artigo": "calculo-comercial",
+    "titulo": "LTV ÷ CAC",
+    "oque": "Quantas vezes o cliente paga o que custou.",
+    "como": [
+      "LTV em 12 meses ÷ CAC."
+    ],
+    "nota": "Como referência de mercado, acima de 3 vezes é saudável."
+  },
+  "nota_geral": {
+    "artigo": "calculo-metas",
+    "titulo": "Nota geral",
+    "oque": "A nota de cada um para a premiação, de 0 a 100.",
+    "como": [
+      "Vendas × {pesoVendas}% + Atividades × {pesoAtividades}% + Registros × {pesoRegistros}% + WhatsApp e clareza × {pesoIa}%."
+    ],
+    "nota": "Cada parte vale até 100 pontos. Os pesos ficam em Configurações › Metas."
+  },
+  "nota_vendas": {
+    "artigo": "calculo-metas",
+    "titulo": "Nota de Vendas",
+    "oque": "Quanto da meta de venda foi atingido.",
+    "como": [
+      "Vendido no período ÷ meta original do período × 100, até 100."
+    ]
+  },
+  "nota_atividades": {
+    "artigo": "calculo-metas",
+    "titulo": "Nota de Atividades",
+    "oque": "Volume e pontualidade juntos.",
+    "como": [
+      "60% volume: atividades concluídas ÷ esperadas no período.",
+      "40% pontualidade: concluídas até a data e o horário marcados ÷ concluídas."
+    ],
+    "nota": "O esperado vem das metas de atividade. Sem elas, são 20 por mês."
+  },
+  "nota_registros": {
+    "artigo": "calculo-metas",
+    "titulo": "Nota de Registros",
+    "oque": "Quanto da meta de registros foi feito.",
+    "como": [
+      "Atividades concluídas + relatos no histórico ÷ meta de registros × 100, até 100."
+    ],
+    "nota": "Cobrança do gestor não conta."
+  },
+  "nota_ia": {
+    "artigo": "calculo-metas",
+    "titulo": "Nota de WhatsApp e clareza",
+    "oque": "Uso da IA e qualidade dos pedidos.",
+    "como": [
+      "65% clareza média dos pedidos + 35% volume de registros pelo WhatsApp.",
+      "Volume: registros gravados ÷ {metaConversas} por mês."
+    ],
+    "nota": "Sem pedido avaliado, vale só o volume."
+  },
+  "premio": {
+    "artigo": "calculo-metas",
+    "titulo": "Elegível ao prêmio",
+    "oque": "Quem cumpre as condições mínimas.",
+    "como": [
+      "Nota geral de 70 ou mais; e",
+      "pontualidade de {minPontualidade}% ou mais; e",
+      "clareza dos pedidos de {minClareza}% ou mais."
+    ],
+    "nota": "Quem ainda não tem atividade ou pedido avaliado não é barrado por aquele mínimo."
+  },
+  "meta_empresa": {
+    "artigo": "calculo-metas",
+    "titulo": "Meta original e ajustada",
+    "oque": "O objetivo do período e o que falta recuperar.",
+    "como": [
+      "Original: meta do ano ÷ 12 × meses do período.",
+      "Ajustada: o que falta no ano ÷ meses que restam × meses do período.",
+      "Ritmo: compara o vendido com a parte da meta que já deveria estar vendida hoje."
+    ],
+    "nota": "Se um mês vende pouco, a ajustada dos próximos sobe. A premiação usa sempre a original."
+  },
+  "meta_vendedor": {
+    "artigo": "calculo-metas",
+    "titulo": "Meta de cada vendedor",
+    "oque": "Como a meta da empresa é dividida.",
+    "como": [
+      "Quem tem valor próprio fica com ele.",
+      "O que sobra da meta da empresa é dividido por igual entre os demais."
+    ]
+  },
+  "caminho_meta": {
+    "artigo": "calculo-metas",
+    "titulo": "Caminho até a meta",
+    "oque": "Quantas vendas e orçamentos faltam.",
+    "como": [
+      "Vendas: o que falta no mês ÷ ticket médio.",
+      "Orçamentos: vendas ÷ taxa de conversão."
+    ],
+    "nota": "Com menos de 3 vendas da pessoa, usa o histórico da equipe. Se ainda faltar histórico, usa ticket de R$ 25 mil e conversão de 40%."
+  },
+  "na_mesa": {
+    "artigo": "calculo-metas",
+    "titulo": "Na mesa",
+    "oque": "O que a pessoa tem em negociação.",
+    "como": [
+      "Soma do valor de todos os negócios abertos da pessoa."
+    ]
+  },
+  "ranking_vendas": {
+    "artigo": "calculo-metas",
+    "titulo": "Ranking de vendas",
+    "oque": "Quem mais vendeu no período.",
+    "como": [
+      "Ordem pelo valor vendido. No empate, vem primeiro quem está mais perto da própria meta."
+    ],
+    "nota": "A porcentagem é o vendido ÷ meta original de cada um. Venda sem vendedor identificado entra no total da empresa, mas não no ranking."
+  },
+  "nota_ordem": {
+    "artigo": "calculo-metas",
+    "titulo": "Pódio",
+    "oque": "A classificação do período.",
+    "como": [
+      "Ordem pela nota geral. No empate, vem primeiro quem vendeu mais."
+    ]
+  },
+  "meta_registros": {
+    "artigo": "calculo-metas",
+    "titulo": "Meta de registros",
+    "oque": "O ritmo diário de registros.",
+    "como": [
+      "Feitos: atividades concluídas + relatos no histórico, sem cobranças.",
+      "Esperado hoje: meta × dias úteis passados ÷ dias úteis do período.",
+      "Exigido por dia: o que falta ÷ dias úteis que restam."
+    ]
+  },
+  "meta_atividades": {
+    "artigo": "calculo-metas",
+    "titulo": "Metas de atividade",
+    "oque": "O combinado de visitas, ligações e outras.",
+    "como": [
+      "Atividades daquele tipo concluídas hoje, nesta semana ou neste mês ÷ quantidade combinada."
+    ]
+  },
+  "ia_fechamento": {
+    "artigo": "calculo-ia",
+    "titulo": "Fechadas e em aberto",
+    "oque": "Conversas com a IA que terminaram em registro.",
+    "como": [
+      "Fechadas: conversas em que algo foi gravado ou corrigido.",
+      "Em aberto: conversas em que ainda falta resposta da IA ou do vendedor."
+    ]
+  },
+  "ia_pendencias": {
+    "artigo": "calculo-ia",
+    "titulo": "Pendências da IA e da equipe",
+    "oque": "De quem é a vez de agir.",
+    "como": [
+      "IA: houve erro sem correção ou a última mensagem está sem resposta há mais de 2 minutos.",
+      "Vendedor: falta confirmar uma ação ou responder uma pergunta da IA."
+    ]
+  },
+  "ia_acerto": {
+    "artigo": "calculo-ia",
+    "titulo": "Desempenho da IA",
+    "oque": "Quanto a IA acerta.",
+    "como": [
+      "Pedidos sem erro da IA ÷ total de pedidos."
+    ],
+    "nota": "Erro que a própria IA corrigiu e pedido incompleto da equipe não contam contra ela."
+  },
+  "ia_fluidez": {
+    "artigo": "calculo-ia",
+    "titulo": "Fluidez e tempo médio",
+    "oque": "Se a conversa anda sem travar.",
+    "como": [
+      "Começa em 100: cada erro tira 18, cada atendimento em modo de contingência tira 10 e ação aguardando confirmação tira 8. O mínimo é 25.",
+      "Tempo médio: média do tempo que a IA leva para responder."
+    ]
+  },
+  "ia_clareza": {
+    "artigo": "calculo-ia",
+    "titulo": "Clareza dos pedidos",
+    "oque": "Se o vendedor passa a informação completa.",
+    "como": [
+      "Cada pedido começa em 100: perde 45 sem o cliente, 30 sem o que aconteceu e 25 sem o próximo passo. O mínimo é 15.",
+      "Se a IA precisou perguntar algo que faltou, a nota não passa de 70."
+    ],
+    "nota": "Consulta e resposta curta, como \"confirmar\", não perdem ponto. O número mostrado é a média dos pedidos. Exemplo de pedido completo: \"Visitei a Fazenda X, gostaram do preço, volto na terça\"."
+  },
+  "ordem_rotas": {
+    "artigo": "calculo-rotas",
+    "titulo": "Ordem das sugestões de visita",
+    "oque": "Quem aparece primeiro na lista para montar a rota.",
+    "como": [
+      "+4 conta foco sem contato (ou +1 se for só conta foco).",
+      "+3 tarefa atrasada; +3 urgência alta; +3 classe A; +1 classe B; +2 potencial Alto sem classe.",
+      "+2 etapa que pede visita: negociação, homologação, pós-venda ou relacionamento; +1 parado na etapa.",
+      "Depois de 20 dias sem contato, +1 a cada 15 dias, até +4."
+    ],
+    "nota": "No empate, vem primeiro quem está há mais tempo sem contato."
+  }
+}

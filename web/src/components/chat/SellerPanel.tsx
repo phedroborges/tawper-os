@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CompanyLink, TaskRow, UserAvatar } from "@/components/crm/crm";
 import { Badge } from "@/components/ui/primitives";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { formatWhatsApp } from "@/lib/br-ids";
 import { dueState, fmtDateTime } from "@/lib/dates";
 import { ACTION_LABEL, type AgentRecord } from "@/lib/registros";
@@ -58,13 +59,13 @@ export function SellerPanel({ user, peer }: { user: User; peer: string }) {
         <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
           {(
             [
-              ["Clientes", portfolio, "text-ink"],
-              ["Atrasadas", late.length, late.length ? "text-brand" : "text-ok"],
-              ["Para hoje", today, "text-ink"],
+              ["Clientes", portfolio, "text-ink", null],
+              ["Atrasadas", late.length, late.length ? "text-brand" : "text-ok", "tarefas_atrasadas"],
+              ["Para hoje", today, "text-ink", null],
             ] as const
-          ).map(([label, value, tone]) => (
+          ).map(([label, value, tone, info]) => (
             <div key={label} className="flex flex-col-reverse rounded-[6px] bg-soft px-1 py-2">
-              <dt className="text-[11px] text-muted">{label}</dt>
+              <dt className="flex items-center justify-center gap-1 text-[11px] text-muted">{label} {info && <InfoTip id={info} />}</dt>
               <dd className={`text-[18px] leading-tight font-bold tabular-nums ${tone}`}>{value}</dd>
             </div>
           ))}

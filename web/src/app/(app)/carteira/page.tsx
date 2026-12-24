@@ -5,14 +5,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClasseBadge, DaysInStage, DueLabel, matchesRota, StagePill, StatusBadge, UserAvatar, userName, RegionSelect } from "@/components/crm/crm";
+import type { MetricaId } from "@/lib/metricas";
 import { classeOf, compareOwner } from "@/lib/carteira";
 import { distinctRouteNames } from "@/lib/sales-routes";
 import { Badge, Card, CountUp, Input, LinkButton, PageHeader, Segmented, Select } from "@/components/ui/primitives";
+import { InfoCorner, InfoTip } from "@/components/ui/InfoTip";
 import { FUNNELS, MARCAS, PRENSAS, isManager, placeOf } from "@/lib/constants";
 import { matchesRegionFilter } from "@/lib/regions";
 import { dayDiff, fmtAgo, fmtDate } from "@/lib/dates";
 import { useIsMobile, useNow } from "@/lib/hooks";
-import { alertsOf, currentDealOf, isStagnant, lastInteractionAt, nextStepOf, ofCompany, visibleCompanies } from "@/lib/selectors";
+import { alertsOf, currentDealOf, isStagnant, lastInteractionAt, nextStepOf, ofCompany, riscosPorCliente, visibleCompanies } from "@/lib/selectors";
 import { CARTEIRA_PAGE_SIZE, clampVisibleCount, nextVisibleCount, remainingCount } from "@/lib/window-slice";
 import type { Company } from "@/lib/types";
 import { useCurrentUser, useStore } from "@/lib/store";
@@ -39,6 +41,7 @@ function KpiCard({
   sub,
   active,
   tone,
+  info,
   onClick,
 }: {
   label: string;
@@ -46,27 +49,31 @@ function KpiCard({
   sub: string;
   active?: boolean;
   tone?: "danger" | "warn" | "neutral";
+  info: MetricaId;
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "lift min-w-0 rounded-[10px] border p-2 text-left hover:border-navy-3/40 active:scale-[0.98] sm:p-3.5",
-        active
-          ? "border-navy bg-navy text-white shadow-[0_8px_18px_-8px_rgba(10,29,63,0.55)]"
-          : tone === "danger" && value > 0
-          ? "border-brand/30 bg-brand-soft/40 text-ink shadow-card"
-          : "border-line bg-white text-ink shadow-card"
-      )}
-    >
-      <div className={cn("line-clamp-2 text-[10.5px] leading-tight font-medium sm:text-[11.5px]", active ? "text-white/80" : "text-muted")}>{label}</div>
-      <div className={cn("mt-1 text-[20px] font-bold tracking-tight tabular-nums sm:text-[26px]", active ? "text-white" : tone === "danger" && value > 0 ? "text-brand" : "text-ink")}>
-        <CountUp value={value} />
-      </div>
-      <div className={cn("mt-0.5 hidden truncate text-[11px] sm:block", active ? "text-white/70" : "text-muted")}>{sub}</div>
-    </button>
+    // No celular os quatro cartões são estreitos: o "i" desce para a linha do número.
+    <InfoCorner id={info} className={cn("top-auto! right-1.5! bottom-2.5! sm:top-3! sm:right-3! sm:bottom-auto!", active && "text-white/80 hover:text-white")}>
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          "lift min-w-0 rounded-[10px] border p-2 text-left hover:border-navy-3/40 active:scale-[0.98] sm:p-3.5",
+          active
+            ? "border-navy bg-navy text-white shadow-[0_8px_18px_-8px_rgba(10,29,63,0.55)]"
+            : tone === "danger" && value > 0
+            ? "border-brand/30 bg-brand-soft/40 text-ink shadow-card"
+            : "border-line bg-white text-ink shadow-card"
+        )}
+      >
+        <div className={cn("line-clamp-2 text-[10.5px] leading-tight font-medium sm:text-[11.5px]", active ? "text-white/80" : "text-muted")}>{label}</div>
+        <div className={cn("mt-1 text-[20px] font-bold tracking-tight tabular-nums sm:text-[26px]", active ? "text-white" : tone === "danger" && value > 0 ? "text-brand" : "text-ink")}>
+          <CountUp value={value} />
+        </div>
+        <div className={cn("mt-0.5 hidden truncate text-[11px] sm:block", active ? "text-white/70" : "text-muted")}>{sub}</div>
+      </button>
+    </InfoCorner>
   );
 }
 
@@ -108,7 +115,7 @@ export default function CarteiraPage() {
   };
 
   const alerts = useMemo(() => alertsOf(s, { now }), [s, now]);
-  const riskIds = useMemo(() => new Set(alerts.filter((a) => a.tipo === "atraso" || a.tipo === "estagnacao" || a.tipo === "sem_proximo_passo" || a.tipo === "recorrencia").map((a) => a.companyId)), [alerts]);
+  const riscos = useMemo(() => riscosPorCliente(alerts), [alerts]);
   const supportIds = useMemo(() => {
     const ids = new Set<string>();
     for (const a of s.activities) {
@@ -124,7 +131,7 @@ export default function CarteiraPage() {
   );
   const countTotal = useMemo(() => allVisible.filter((c) => c.status !== "arquivada").length, [allVisible]);
   const statusTotal = allVisible.filter((c) => matchesStatus(c, status, () => !nextStepOf(s, c.id))).length;
-  const countRisco = useMemo(() => allVisible.filter((c) => riskIds.has(c.id)).length, [allVisible, riskIds]);
+  const countRisco = useMemo(() => allVisible.filter((c) => riscos.has(c.id)).length, [allVisible, riscos]);
   const countSemProximo = useMemo(() => allVisible.filter((c) => c.status === "ativa" && !nextStepOf(s, c.id)).length, [allVisible, s]);
   const countEspera = useMemo(() => allVisible.filter((c) => c.status === "espera").length, [allVisible]);
 
@@ -149,7 +156,7 @@ export default function CarteiraPage() {
         if (etapa && deal?.stageId !== etapa) return false;
         if (marca && c.marcaAtual !== marca) return false;
         if (prensa && c.prensa !== prensa) return false;
-        if (risco && !riskIds.has(c.id)) return false;
+        if (risco && !riscos.has(c.id)) return false;
         if (classe === "foco" && !c.foco) return false;
         if (classe && classe !== "foco") {
           const k = classeOf(c.potencialMensal, carteiraCfg) ?? "sem";
@@ -192,12 +199,12 @@ export default function CarteiraPage() {
           const db = b.next?.dueAt ?? "9999";
           return mul * da.localeCompare(db);
         }
-        const ra = riskIds.has(a.c.id) ? 0 : 1;
-        const rb = riskIds.has(b.c.id) ? 0 : 1;
+        const ra = riscos.has(a.c.id) ? 0 : 1;
+        const rb = riscos.has(b.c.id) ? 0 : 1;
         if (ra !== rb) return mul * (ra - rb);
         return mul * ((a.next?.dueAt ?? "9").localeCompare(b.next?.dueAt ?? "9") || a.c.id.localeCompare(b.c.id));
       });
-  }, [allVisible, s, q, owner, regiao, rota, funil, etapa, status, marca, prensa, risco, classe, carteiraCfg, riskIds, sortField, sortDir]);
+  }, [allVisible, s, q, owner, regiao, rota, funil, etapa, status, marca, prensa, risco, classe, carteiraCfg, riscos, sortField, sortDir]);
 
   const stages = funil ? FUNNELS[funil as "aquisicao"].stages : [...FUNNELS.aquisicao.stages, ...FUNNELS.recorrencia.stages];
   const limpar = () => {
@@ -272,6 +279,7 @@ export default function CarteiraPage() {
       <div className="stagger mb-3 grid grid-cols-4 gap-2 sm:mb-4 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
         <KpiCard
           label="Total da carteira"
+          info="total_carteira"
           value={countTotal}
           sub="todas as contas sob gestão"
           active={status === "todas" && !risco}
@@ -282,6 +290,7 @@ export default function CarteiraPage() {
         />
         <KpiCard
           label="Contas com risco"
+          info="risco_cliente"
           value={countRisco}
           sub="atraso, estagnação, sem ação ou recompra"
           tone="danger"
@@ -293,6 +302,7 @@ export default function CarteiraPage() {
         />
         <KpiCard
           label="Sem próximo passo"
+          info="sem_proximo_carteira"
           value={countSemProximo}
           sub="precisam de atividade urgente"
           tone="danger"
@@ -304,6 +314,7 @@ export default function CarteiraPage() {
         />
         <KpiCard
           label="Em espera"
+          info="em_espera"
           value={countEspera}
           sub="negociações pausadas"
           tone="warn"
@@ -432,6 +443,8 @@ export default function CarteiraPage() {
                           · por classe {sortField === "classe" ? (sortDir === "asc" ? "↑" : "↓") : ""}
                         </button>
                       )}
+                      {key === "nome" && <InfoTip id="classe" className="ml-1" />}
+                      {key === "etapa" && <InfoTip id="parada_etapa" className="ml-1" />}
                     </th>
                   ))}
                   <th className="label px-4 py-2.5 text-right">Ações</th>
@@ -439,7 +452,7 @@ export default function CarteiraPage() {
               </thead>
               <tbody className="stagger">
                 {visibleRows.map(({ c, deal, next, last }) => {
-                  const risk = riskIds.has(c.id);
+                  const risk = riscos.has(c.id);
                   const daysAgo = last ? dayDiff(last, now) : null;
                   return (
                     <tr
@@ -457,9 +470,9 @@ export default function CarteiraPage() {
                           </Link>
                           <ClasseBadge company={c} />
                           {risk && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-brand">
-                              <AlertTriangle size={11} /> risco
-                            </span>
+                            <InfoTip id="risco_cliente" motivos={riscos.get(c.id)} className="bg-brand-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-brand">
+                              risco
+                            </InfoTip>
                           )}
                           {c.status !== "ativa" && <StatusBadge c={c} />}
                           {supportIds.has(c.id) && <Badge tone="amber">em suporte</Badge>}
@@ -557,7 +570,7 @@ export default function CarteiraPage() {
               href={`/empresas/${c.id}`}
               className={cn(
                 "lift min-w-0 rounded-[10px] border bg-white p-4 shadow-card active:scale-[0.99]",
-                riskIds.has(c.id) ? "border-brand/40 bg-brand-soft/10" : "border-line"
+                riscos.has(c.id) ? "border-brand/40 bg-brand-soft/10" : "border-line"
               )}
             >
               <div className="flex items-start justify-between gap-2">
@@ -565,10 +578,10 @@ export default function CarteiraPage() {
                   <div className="flex items-center gap-1.5">
                     <span className="truncate text-[14px] font-semibold text-ink">{c.nome}</span>
                     <ClasseBadge company={c} />
-                    {riskIds.has(c.id) && (
-                      <span className="rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
+                    {riscos.has(c.id) && (
+                      <InfoTip id="risco_cliente" motivos={riscos.get(c.id)} className="bg-brand-soft px-1.5 py-0.5 text-[10px] font-semibold text-brand">
                         risco
-                      </span>
+                      </InfoTip>
                     )}
                   </div>
                   <div className="text-[11.5px] text-muted">

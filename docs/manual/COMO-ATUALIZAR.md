@@ -4,7 +4,7 @@ O arquivo principal é **central-de-ajuda.html**. A cópia **manual-tawper.html*
 
 ## Conteúdo
 
-44 artigos em dez categorias. Cada artigo explica a finalidade, os passos e como conferir o resultado. Quando necessário, inclui pré-requisitos, exemplos anônimos, fluxos, comparações, checklist e dúvidas frequentes.
+53 artigos em onze categorias. Cada artigo explica a finalidade, os passos e como conferir o resultado. Quando necessário, inclui pré-requisitos, exemplos anônimos, fluxos, comparações, checklist e dúvidas frequentes.
 
 A apresentação é feita com texto, elementos e diagramas em HTML. Não há capturas de tela, painéis simulados ou dados de clientes e membros da equipe. O único arquivo de imagem incorporado é o logotipo. A fonte Poppins e as cores seguem o projeto.
 
@@ -15,6 +15,10 @@ O conteúdo editorial fica em **conteudo-ajuda.json**. Cada artigo reúne títul
 Para um novo artigo, use um identificador único, escolha uma categoria existente e complete a explicação e o resultado esperado. Confira se os assuntos relacionados existem.
 
 A montagem é feita por **montar-manual-equipe.py**, com os estilos de **central-ajuda.css** e a navegação de **central-ajuda.js**. O HTML final inclui todos os recursos necessários para abrir sozinho. Edições diretas no HTML são possíveis, mas precisam ser mantidas na fonte editorial antes de uma reconstrução.
+
+## Explicações dos cálculos
+
+As contas da categoria **Como é calculado** e do “i” das telas vêm do mesmo arquivo: **web/src/content/metricas.json**. Ao mudar uma fórmula no sistema, mude o texto ali e execute o gerador. Os limites configuráveis entram entre chaves, como `{classeA}`: a tela mostra o valor atual e a Ajuda mostra o valor inicial, guardado em **valores-padrao.json**.
 
 ## Integração com o projeto
 

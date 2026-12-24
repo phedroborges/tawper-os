@@ -312,6 +312,20 @@ export function alertsOf(d: Data & { salesRoutes?: SalesRoute[]; config?: { cart
   return out.sort((a, b) => sev[a.severidade] - sev[b.severidade] || a.id.localeCompare(b.id));
 }
 
+/** Alertas que põem o cliente em risco: a mesma regra na Carteira e na ficha. */
+const RISCO: ReadonlySet<Alert["tipo"]> = new Set<Alert["tipo"]>(["atraso", "estagnacao", "sem_proximo_passo", "recorrencia"]);
+
+/** Cliente em risco → os motivos, em frases prontas para mostrar. */
+export function riscosPorCliente(alerts: Alert[]) {
+  const out = new Map<string, string[]>();
+  for (const a of alerts) {
+    if (!RISCO.has(a.tipo)) continue;
+    const texto = a.tipo === "atraso" ? `Tarefa “${a.titulo}”: ${a.texto.toLowerCase()}` : `${a.titulo}: ${a.texto}`;
+    out.set(a.companyId, [...(out.get(a.companyId) ?? []), texto]);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Linha do tempo
 // ---------------------------------------------------------------------------

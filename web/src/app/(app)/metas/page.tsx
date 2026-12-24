@@ -6,6 +6,8 @@ import { DotMatrixChart, PillSparkBars, ProportionalBarList, SegmentedMixBar } f
 import { TypeIcon, UserAvatar } from "@/components/crm/crm";
 import { DraggableWidgetGrid, type DashboardWidgetDef } from "@/components/dashboard/DraggableWidgetGrid";
 import { Badge, Card, Empty, LinkButton, PageHeader, Progress, Segmented, Select } from "@/components/ui/primitives";
+import { InfoTip } from "@/components/ui/InfoTip";
+import type { MetricaId } from "@/lib/metricas";
 import { isAdmin, isManager } from "@/lib/constants";
 import { salesByMonth } from "@/lib/dashboard";
 import {
@@ -56,6 +58,15 @@ const MEDALS = [
     altura: "h-14",
   },
 ];
+
+/** Rótulo com o "i" da conta ao lado. */
+function Conta({ id, children }: { id: MetricaId; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      {children} <InfoTip id={id} />
+    </span>
+  );
+}
 
 /** Ritmo: vendido comparado com o que já deveria estar vendido hoje, no período. */
 function Pace({ vendido, meta, fracao }: { vendido: number; meta: number; fracao: number }) {
@@ -214,6 +225,7 @@ export default function MetasPage() {
     {
       id: "ranking-premiacao",
       title: "Pódio e premiação · Simulação",
+      info: "nota_geral",
       subtitle: awardCfg.premioDescricao || "Pontuação por Vendas + Atividades + Registros + Qualidade IA",
       defaultSize: "lg",
       allowedSizes: ["md", "lg"],
@@ -271,12 +283,12 @@ export default function MetasPage() {
                 <tr className="border-b border-line text-left text-[11px] text-muted">
                   <th className="py-2 pr-3 font-medium">#</th>
                   <th className="py-2 pr-3 font-medium">Vendedor</th>
-                  <th className="px-2 py-2 text-right font-medium">Vendas ({awardCfg.pesoVendas}%)</th>
-                  <th className="px-2 py-2 text-right font-medium">Atividades ({awardCfg.pesoAtividades}%)</th>
-                  <th className="px-2 py-2 text-right font-medium">Registros ({awardCfg.pesoRegistros}%)</th>
-                  <th className="px-2 py-2 text-right font-medium">WhatsApp & IA ({awardCfg.pesoQualidadeIA}%)</th>
-                  <th className="px-2 py-2 text-right font-medium">Nota Geral</th>
-                  <th className="py-2 pl-2 text-right font-medium">Prêmio</th>
+                  <th className="px-2 py-2 text-right font-medium"><Conta id="nota_vendas">Vendas ({awardCfg.pesoVendas}%)</Conta></th>
+                  <th className="px-2 py-2 text-right font-medium"><Conta id="nota_atividades">Atividades ({awardCfg.pesoAtividades}%)</Conta></th>
+                  <th className="px-2 py-2 text-right font-medium"><Conta id="nota_registros">Registros ({awardCfg.pesoRegistros}%)</Conta></th>
+                  <th className="px-2 py-2 text-right font-medium"><Conta id="nota_ia">WhatsApp & IA ({awardCfg.pesoQualidadeIA}%)</Conta></th>
+                  <th className="px-2 py-2 text-right font-medium"><Conta id="nota_geral">Nota Geral</Conta></th>
+                  <th className="py-2 pl-2 text-right font-medium"><Conta id="premio">Prêmio</Conta></th>
                 </tr>
               </thead>
               <tbody>
@@ -343,6 +355,7 @@ export default function MetasPage() {
     {
       id: "heatmap-vendedores",
       title: "Atividades por vendedor (Matriz de pontinhos · 21 dias)",
+      info: "constancia",
       subtitle: "Veja quem está mais ativo todos os dias no CRM e em campo",
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -360,6 +373,7 @@ export default function MetasPage() {
     {
       id: "meta-empresa",
       title: metaEmpresa > 0 ? `Meta original · ${moneyShort(vendidoEmpresa)} de ${moneyShort(metaEmpresa)}` : `Meta da empresa · ${moneyShort(vendidoEmpresa)} vendidos`,
+      info: "meta_empresa",
       subtitle: `${PERIOD_LABEL[period]} atual · evolução dos últimos 6 meses`,
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -404,6 +418,7 @@ export default function MetasPage() {
     {
       id: "ranking-vendas",
       title: "Ranking de vendas do período",
+      info: "ranking_vendas",
       subtitle: `${PERIOD_LABEL[period]} atual · clique no vendedor para detalhar`,
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -433,6 +448,7 @@ export default function MetasPage() {
     {
       id: "minha-meta",
       title: foco.id === user.id ? "Minha meta (este mês)" : `Meta de ${foco.short} (este mês)`,
+      info: "meta_vendedor",
       subtitle: "Vendas, funil aberto e caminho para fechar o mês",
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -474,12 +490,12 @@ export default function MetasPage() {
                 </div>
               ) : (
                 <div className={cn("rounded-[6px] border px-3 py-2", faltaMes === 0 ? "border-ok/30 bg-ok-soft/40" : "border-line bg-soft/40")}>
-                  <div className="text-[11px] font-medium text-muted">{faltaMes === 0 ? "Meta do mês" : "Falta neste mês"}</div>
+                  <div className="text-[11px] font-medium text-muted"><Conta id="meta_empresa">{faltaMes === 0 ? "Meta do mês" : "Falta neste mês"}</Conta></div>
                   <div className={cn("text-[15px] font-bold", faltaMes === 0 ? "text-ok" : "text-ink")}>{faltaMes === 0 ? "Batida!" : moneyShort(faltaMes)}</div>
                 </div>
               )}
               <div className="rounded-[6px] border border-line bg-soft/40 px-3 py-2">
-                <div className="text-[11px] font-medium text-muted">Na mesa (funil aberto)</div>
+                <div className="text-[11px] font-medium text-muted"><Conta id="na_mesa">Na mesa (funil aberto)</Conta></div>
                 <div className="text-[15px] font-bold text-ink">
                   {moneyShort(pipelineFoco)} <span className="text-[11px] font-normal text-muted">({openDealsFoco.length})</span>
                 </div>
@@ -510,7 +526,7 @@ export default function MetasPage() {
 
             <div className="rounded-[6px] border border-line bg-soft/40 px-3 py-2.5">
               <div className="flex items-center justify-between gap-2 text-[12px]">
-                <span className="font-semibold text-ink">Meta de registros (mês)</span>
+                <span className="font-semibold text-ink"><Conta id="meta_registros">Meta de registros (mês)</Conta></span>
                 <span className="tabular-nums text-ink">
                   <b>{focoRecPace.done}</b> de {focoRecPace.target} ({Math.round(focoRecPace.pct)}%)
                 </span>
@@ -530,7 +546,7 @@ export default function MetasPage() {
 
             {faltaMes > 0 && (
               <div className="border-t border-line/70 pt-2.5 text-[12.5px]">
-                <div className="mb-1.5 font-semibold text-ink">Caminho até a meta</div>
+                <div className="mb-1.5 font-semibold text-ink"><Conta id="caminho_meta">Caminho até a meta</Conta></div>
                 <p className="text-muted">
                   Faltam <b className="text-ink">{money(faltaMes)}</b>: cerca de <b className="text-ink">{path.vendas} vendas</b> (ticket médio {money(path.ticketMedio)}) e{" "}
                   <b className="text-ink">{path.orcamentos} orçamentos</b> (já fez {vendasMes}).
@@ -543,6 +559,7 @@ export default function MetasPage() {
     {
       id: "metas-atividade",
       title: `Metas de atividade · ${foco.short}`,
+      info: "meta_atividades",
       subtitle: "Atividades operacionais definidas para o período",
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -579,6 +596,7 @@ export default function MetasPage() {
     {
       id: "registros-regressao",
       title: "Meta de registros por vendedor (Regressão)",
+      info: "meta_registros",
       subtitle: `${PERIOD_LABEL[period]} atual · constância diária de registros`,
       defaultSize: "lg",
       allowedSizes: ["md", "lg"],

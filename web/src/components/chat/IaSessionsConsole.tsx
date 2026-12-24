@@ -29,6 +29,7 @@ import {
   type RuleFormState,
 } from "@/components/chat/ia-sessions/shared";
 import { Badge, Button, Input, PageHeader, Segmented } from "@/components/ui/primitives";
+import { isManager } from "@/lib/constants";
 import { canonicalWhatsApp } from "@/lib/br-ids";
 import { isAdmin } from "@/lib/constants";
 import { autoEvaluateNotice, sendIaSessionAction } from "@/lib/ia-session-actions";
@@ -77,6 +78,7 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
   const [whatsappConnected, setWhatsappConnected] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(false);
+  const user = useCurrentUser();
   const [mainTab, setMainTab] = useState<MainTab>(initialTab);
   const [filter, setFilter] = useState<FilterTab>("todos");
   const [search, setSearch] = useState("");
@@ -294,6 +296,9 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
   };
   const raw = mainTab === "conversas";
 
+  // Quem não é gestor vê só o aviso de acesso restrito, venha de qual aba vier.
+  if (!isManager(user)) return <>{conversas}</>;
+
   return (
     <div>
       {!raw && <PageHeader
@@ -328,6 +333,7 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
         <PulseCard
           {...filterCard("alinhado")}
           label="Fechamento vs. Aberto"
+          info="ia_fechamento"
           icon={<CheckCircle2 size={14} className="text-ok" />}
           value={summary.closedWithRecordCount}
           aside={<>fechadas · <b className="text-warn">{summary.openConversationsCount} em aberto</b></>}
@@ -337,6 +343,7 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
         <PulseCard
           {...filterCard("aguardando_vendedor")}
           label="Pendências: IA vs. Equipe"
+          info="ia_pendencias"
           icon={<AlertTriangle size={14} className={summary.iaPendingCount > 0 ? "text-brand" : summary.teamPendingCount > 0 ? "text-warn" : "text-muted"} />}
           value={`${summary.iaPendingCount} IA`}
           valueClass={summary.iaPendingCount > 0 ? "text-brand" : undefined}
@@ -347,6 +354,7 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
         <PulseCard
           {...filterCard("auto_corrigido")}
           label="IA Avaliadora (2ª Camada)"
+          info="ia_fluidez"
           icon={<Sparkles size={14} className="text-ai" />}
           value={summary.autoHealedCount}
           aside={<>auto-corrigidos · <b className={summary.iaErrorsCount > 0 ? "text-brand" : "text-ok"}>{summary.iaErrorsCount} erro(s) IA</b></>}
@@ -357,6 +365,7 @@ export function IaSessionsConsole({ initialTab, conversas }: { initialTab: MainT
           active={mainTab === "treinamento"}
           onClick={() => setMainTab("treinamento")}
           label="Qualidade & Prompt"
+          info="ia_clareza"
           icon={<Zap size={14} className="text-ok" />}
           value={formatPct(summary.teamOrderQualityPct)}
           aside="clareza dos pedidos"

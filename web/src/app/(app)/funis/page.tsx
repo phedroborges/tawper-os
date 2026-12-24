@@ -8,6 +8,7 @@ import { AIBadge } from "@/components/ai/ai";
 import { ClasseBadge, DaysInStage, DueLabel, matchesRota, PeriodFilter, RegionSelect, RotaSelect, UserAvatar } from "@/components/crm/crm";
 import { classeOf } from "@/lib/carteira";
 import { Badge, CountUp, Input, PageHeader, Segmented, Select } from "@/components/ui/primitives";
+import { InfoCorner, InfoTip } from "@/components/ui/InfoTip";
 import { FUNNELS, isManager, saleLabel, stageIndex, placeOf } from "@/lib/constants";
 import { stageKeyToUi } from "@/lib/crm-map";
 import { presetPeriod, fmtDateShort, inPeriod, NO_PERIOD, type Period } from "@/lib/dates";
@@ -237,37 +238,42 @@ function Kanban() {
       />
       {/* Resumo rápido do funil */}
       <div className="stagger mb-3 grid grid-cols-4 gap-2 sm:mb-4 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4">
-        <div className="min-w-0 rounded-[10px] border border-line bg-white px-2 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+        <div className="relative min-w-0 rounded-[10px] border border-line bg-white px-2 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+          <InfoTip id="funil_aberto" className={CANTO} />
           <div className="truncate text-[10.5px] font-medium text-muted sm:text-[11.5px]">Em aberto</div>
           <div className="mt-0.5 truncate text-[16px] font-bold tracking-tight sm:text-[22px] text-ink tabular-nums"><CountUp value={openDeals.length} /></div>
           <div className="hidden truncate text-[11px] text-muted sm:block">negócios no funil</div>
         </div>
-        <div className="min-w-0 rounded-[10px] border border-line bg-white px-2 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+        <div className="relative min-w-0 rounded-[10px] border border-line bg-white px-2 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+          <InfoTip id="pipeline" className={CANTO} />
           <div className="truncate text-[10.5px] font-medium text-muted sm:text-[11.5px]"><span className="sm:hidden">Pipeline R$</span><span className="hidden sm:inline">Pipeline em aberto</span></div>
           <div className="mt-0.5 truncate text-[16px] font-bold tracking-tight sm:text-[22px] text-ink tabular-nums"><span className="sm:hidden">{openTotal ? moneyShort(openTotal).replace(/^R\$\s?/, "").replace(" mil", "k") : "—"}</span><span className="hidden sm:inline"><CountUp value={openTotal ? moneyShort(openTotal) : "—"} /></span></div>
           <div className="hidden truncate text-[11px] text-muted sm:block">soma dos valores estimados</div>
         </div>
-        <button
-          type="button"
-          onClick={() => setOnlyRisk((v) => !v)}
-          className={cn(
-            "lift min-w-0 rounded-[10px] border px-2 py-2 text-left hover:border-navy-3/40 active:scale-[0.98] sm:px-3.5 sm:py-2.5",
-            onlyRisk
-              ? "border-navy bg-navy text-white shadow-[0_8px_18px_-8px_rgba(10,29,63,0.55)]"
-              : riskCount > 0
-              ? "border-brand/30 bg-brand-soft/40 text-ink shadow-card"
-              : "border-line bg-white text-ink shadow-card",
-          )}
-        >
-          <div className={cn("truncate text-[10.5px] font-medium sm:text-[11.5px]", onlyRisk ? "text-white/80" : "text-muted")}><span className="sm:hidden">Em risco</span><span className="hidden sm:inline">Negócios em risco</span></div>
-          <div className={cn("mt-0.5 truncate text-[16px] font-bold tracking-tight sm:text-[22px]", onlyRisk ? "text-white" : riskCount > 0 ? "text-brand" : "text-ink")}>
-            <CountUp value={riskCount} />
-          </div>
-          <div className={cn("hidden truncate text-[11px] sm:block", onlyRisk ? "text-white/70" : "text-muted")}>
-            {onlyRisk ? "clique para mostrar todos" : "clique para filtrar"}
-          </div>
-        </button>
-        <div className="min-w-0 rounded-[10px] border border-line bg-white px-2 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+        <InfoCorner id="risco_negocio" className={cn(CANTO, onlyRisk && "text-white/80 hover:text-white")}>
+          <button
+            type="button"
+            onClick={() => setOnlyRisk((v) => !v)}
+            className={cn(
+              "lift min-w-0 rounded-[10px] border px-2 py-2 text-left hover:border-navy-3/40 active:scale-[0.98] sm:px-3.5 sm:py-2.5",
+              onlyRisk
+                ? "border-navy bg-navy text-white shadow-[0_8px_18px_-8px_rgba(10,29,63,0.55)]"
+                : riskCount > 0
+                ? "border-brand/30 bg-brand-soft/40 text-ink shadow-card"
+                : "border-line bg-white text-ink shadow-card",
+            )}
+          >
+            <div className={cn("truncate text-[10.5px] font-medium sm:text-[11.5px]", onlyRisk ? "text-white/80" : "text-muted")}><span className="sm:hidden">Em risco</span><span className="hidden sm:inline">Negócios em risco</span></div>
+            <div className={cn("mt-0.5 truncate text-[16px] font-bold tracking-tight sm:text-[22px]", onlyRisk ? "text-white" : riskCount > 0 ? "text-brand" : "text-ink")}>
+              <CountUp value={riskCount} />
+            </div>
+            <div className={cn("hidden truncate text-[11px] sm:block", onlyRisk ? "text-white/70" : "text-muted")}>
+              {onlyRisk ? "clique para mostrar todos" : "clique para filtrar"}
+            </div>
+          </button>
+        </InfoCorner>
+        <div className="relative min-w-0 rounded-[10px] border border-line bg-white px-2 py-2 shadow-card sm:px-3.5 sm:py-2.5">
+          <InfoTip id="vendas_ganhas" className={CANTO} />
           <div className="truncate text-[10.5px] font-medium text-muted sm:text-[11.5px]"><span className="sm:hidden">Ganho R$</span><span className="hidden sm:inline">Vendas ganhas</span></div>
           <div className="mt-0.5 truncate text-[16px] font-bold tracking-tight sm:text-[22px] text-ok tabular-nums"><span className="sm:hidden">{wonTotal ? moneyShort(wonTotal).replace(/^R\$\s?/, "").replace(" mil", "k") : "—"}</span><span className="hidden sm:inline"><CountUp value={wonTotal ? moneyShort(wonTotal) : "—"} /></span></div>
           <div className="hidden truncate text-[11px] text-muted sm:block">
@@ -389,7 +395,6 @@ function Kanban() {
                     return (
                       <article
                         key={d.id}
-                        title={risks.get(d.id)?.join(" · ") || undefined}
                         onPointerDown={(e) => startPointerDrag(e, d)}
                         className={cn(
                           "group rounded-[8px] border bg-white p-3 transition-all duration-150 hover:border-navy-3/30",
@@ -423,6 +428,11 @@ function Kanban() {
                           <>
                             <div className="mt-2 flex flex-wrap items-center gap-1.5">
                               <DaysInStage deal={d} />
+                              {isRisk && (
+                                <InfoTip id="risco_negocio" motivos={risks.get(d.id)} className="bg-brand-soft px-1.5 text-[11px] font-semibold text-brand">
+                                  risco
+                                </InfoTip>
+                              )}
                               {c.status === "espera" && (
                                 <Badge tone="amber">
                                   <Pause size={10} /> espera
@@ -546,6 +556,9 @@ function Kanban() {
     </div>
   );
 }
+
+/** "i" no canto do cartão; no celular desce para a linha do número. */
+const CANTO = "absolute! top-auto! right-1.5! bottom-2! sm:top-3! sm:right-3! sm:bottom-auto!";
 
 export default function FunisPage() {
   return (

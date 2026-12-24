@@ -417,6 +417,7 @@
       ]
     },
     "related": [
+      "calculo-risco",
       "registrar-atividade",
       "estrategia-cliente",
       "auditoria"
@@ -1315,6 +1316,7 @@
       }
     ],
     "related": [
+      "calculo-metas",
       "painel-resultados",
       "configurar-metas",
       "registrar-venda"
@@ -1367,6 +1369,7 @@
       }
     ],
     "related": [
+      "calculo-painel",
       "metas-resultados",
       "gestao-equipe",
       "cliente-nao-aparece"
@@ -1446,6 +1449,7 @@
       "text": "Cobrar serve ao acompanhamento de andamento. O comentário pode não permanecer após recarregar; use também tarefa ou atividade quando a orientação exigir acompanhamento. Não presuma envio automático por WhatsApp."
     },
     "related": [
+      "calculo-risco",
       "registrar-atividade",
       "criar-tarefa",
       "espera-perda"
@@ -2209,5 +2213,270 @@
       "corrigir-ia"
     ],
     "outcome": "O suporte recebe uma descrição útil, limitada aos dados necessários para investigar."
+  },
+  {
+    "id": "calculo-risco",
+    "category": "calculos",
+    "title": "Como o sistema sabe que um cliente está em risco?",
+    "summary": "O risco sai de datas e tarefas, não de opinião. Basta um motivo para o cliente entrar, e ele sai sozinho quando o motivo é resolvido.",
+    "steps": [
+      {
+        "title": "Consulte na própria tela",
+        "text": "Passe o mouse no “i” ao lado do indicador, ou toque nele no celular. Aparece a mesma explicação desta página, com os limites que estão valendo hoje."
+      },
+      {
+        "title": "Veja o motivo daquele cliente",
+        "text": "Na Carteira, no Funil e na ficha, passe o mouse no selo “risco”. O quadro mostra o que falta naquele cliente."
+      },
+      {
+        "title": "Resolva o motivo",
+        "text": "Conclua ou reagende a tarefa atrasada, marque o próximo passo ou decida o avanço da etapa."
+      }
+    ],
+    "example": {
+      "situation": "O cliente está ativo, na etapa de Qualificação, sem tarefa atrasada, mas sem nenhuma tarefa marcada.",
+      "action": "Ele aparece em risco pelo motivo “sem próximo passo”. Marque a data da próxima ligação.",
+      "result": "O selo some assim que a tarefa é salva."
+    },
+    "faq": [
+      {
+        "q": "A Carteira e o Funil podem mostrar números diferentes?",
+        "a": "Sim. A Carteira conta clientes e inclui quem passou da data prevista de recompra. O Funil conta negócios abertos e segue os filtros daquela tela."
+      },
+      {
+        "q": "Risco quer dizer que vou perder o cliente?",
+        "a": "Não. Quer dizer que ele está sem o acompanhamento combinado. É um aviso para agir."
+      }
+    ],
+    "related": [
+      "calculo-potencial",
+      "gerenciar-tarefa",
+      "gestao-equipe"
+    ],
+    "outcome": "Você consegue explicar por que um cliente está em risco e o que tira ele de lá."
+  },
+  {
+    "id": "calculo-potencial",
+    "category": "calculos",
+    "title": "Como são definidos o potencial, a classe e a conta foco?",
+    "summary": "O potencial é informado pelo vendedor. A classe A, B ou C sai dele automaticamente. A conta foco é uma escolha da equipe.",
+    "steps": [
+      {
+        "title": "Consulte na própria tela",
+        "text": "Passe o mouse no “i” ao lado do indicador, ou toque nele no celular. Aparece a mesma explicação desta página, com os limites que estão valendo hoje."
+      },
+      {
+        "title": "Levante o potencial",
+        "text": "Pergunte quanto o cliente gasta por mês com mangueiras e conexões, somando todos os fornecedores. Na dúvida, use a média dos últimos meses."
+      },
+      {
+        "title": "Preencha no cadastro",
+        "text": "Abra Editar cadastro e informe o Potencial mensal. A classe aparece na hora."
+      }
+    ],
+    "example": {
+      "situation": "O cliente gasta cerca de R$ 12 mil por mês, metade com cada um de dois fornecedores.",
+      "action": "Informe R$ 12.000 no Potencial mensal: conta o gasto total, não só a parte que compra aqui.",
+      "result": "Com os limites iniciais, ele vira classe B."
+    },
+    "faq": [
+      {
+        "q": "Por que o cliente aparece “sem classe”?",
+        "a": "Porque o potencial mensal não foi preenchido. Ele também conta como cadastro incompleto."
+      }
+    ],
+    "callout": {
+      "title": "Limites que podem mudar",
+      "text": "Os números desta página são os valores iniciais do sistema. Se o administrador mudou um limite ou um peso nas Configurações, vale o que aparece no “i” da tela."
+    },
+    "related": [
+      "calculo-cadastro",
+      "cadastrar-cliente",
+      "calculo-rotas"
+    ],
+    "outcome": "Cada cliente com potencial informado tem uma classe, e você sabe explicar de onde ela veio."
+  },
+  {
+    "id": "calculo-cadastro",
+    "category": "calculos",
+    "title": "Como são medidos o cadastro mínimo e a qualidade?",
+    "summary": "O cadastro mínimo confere 8 dados essenciais. A qualidade ampliada mede o quanto se conhece do cliente além disso.",
+    "steps": [
+      {
+        "title": "Consulte na própria tela",
+        "text": "Passe o mouse no “i” ao lado do indicador, ou toque nele no celular. Aparece a mesma explicação desta página, com os limites que estão valendo hoje."
+      },
+      {
+        "title": "Complete o que falta",
+        "text": "Na ficha, os itens em amarelo mostram o que ainda falta. Em Meu dia, comece pelo cliente mais fácil de completar."
+      }
+    ],
+    "related": [
+      "calculo-potencial",
+      "cadastrar-cliente",
+      "ficha-cliente"
+    ],
+    "outcome": "Você sabe quais dados faltam e por que o cliente conta como incompleto."
+  },
+  {
+    "id": "calculo-painel",
+    "category": "calculos",
+    "title": "Como são calculados os números do Painel, do Funil e do Meu dia?",
+    "summary": "Cada número do Painel, da Carteira, do Funil e do Meu dia, com a conta por trás dele.",
+    "steps": [
+      {
+        "title": "Consulte na própria tela",
+        "text": "Passe o mouse no “i” ao lado do indicador, ou toque nele no celular. Aparece a mesma explicação desta página, com os limites que estão valendo hoje."
+      },
+      {
+        "title": "Confira o período",
+        "text": "Alguns números têm janela fixa de 30 ou 90 dias. Outros seguem o período e os filtros da tela."
+      },
+      {
+        "title": "Abra a origem",
+        "text": "Clique no indicador para ver os clientes e negócios que formam o número."
+      }
+    ],
+    "related": [
+      "painel-resultados",
+      "calculo-metas",
+      "calculo-risco"
+    ],
+    "outcome": "Você sabe de onde vem cada número antes de tomar uma decisão."
+  },
+  {
+    "id": "calculo-equipe",
+    "category": "calculos",
+    "title": "Como são medidas a execução e a atividade da equipe?",
+    "summary": "As contas da tabela por pessoa, da Gestão, do relatório semanal e dos registros pelo WhatsApp.",
+    "steps": [
+      {
+        "title": "Consulte na própria tela",
+        "text": "Passe o mouse no “i” ao lado do indicador, ou toque nele no celular. Aparece a mesma explicação desta página, com os limites que estão valendo hoje."
+      },
+      {
+        "title": "Compare pessoas no mesmo período",
+        "text": "Execução e No prazo respondem perguntas diferentes. A Execução inclui o que venceu e não foi feito."
+      }
+    ],
+    "example": {
+      "situation": "Dez tarefas venceram nos últimos 30 dias. Seis foram feitas no dia, duas com atraso e duas não foram feitas.",
+      "action": "A Execução é 6 de 10, ou 60%. Entre as oito concluídas, 6 saíram no prazo, ou 75%.",
+      "result": "Os dois números estão certos: um olha o que foi combinado, o outro só o que foi feito."
+    },
+    "permissions": "Gestor e administrador; cada vendedor vê os próprios números",
+    "related": [
+      "gestao-equipe",
+      "calculo-risco",
+      "calculo-metas"
+    ],
+    "outcome": "Você consegue explicar a cada pessoa como o número dela foi formado."
+  },
+  {
+    "id": "calculo-comercial",
+    "category": "calculos",
+    "title": "Como são calculados receita, CAC, ROI e LTV?",
+    "summary": "As contas dos Indicadores comerciais: o que entrou, quanto custou e quanto cada cliente rende.",
+    "steps": [
+      {
+        "title": "Consulte na própria tela",
+        "text": "Passe o mouse no “i” ao lado do indicador, ou toque nele no celular. Aparece a mesma explicação desta página, com os limites que estão valendo hoje."
+      },
+      {
+        "title": "Informe o gasto real",
+        "text": "Lance o gasto do mês em Configurações, Orçamento dos RCAs. Sem ele, a conta usa o orçamento."
+      },
+      {
+        "title": "Leia com histórico suficiente",
+        "text": "Com poucas vendas registradas, CAC, ROI e LTV mudam muito de um mês para o outro."
+      }
+    ],
+    "permissions": "Gestor e administrador",
+    "related": [
+      "painel-resultados",
+      "calculo-painel",
+      "registrar-venda"
+    ],
+    "outcome": "Você sabe o que entra em cada conta e quando ela ainda não é confiável."
+  },
+  {
+    "id": "calculo-metas",
+    "category": "calculos",
+    "title": "Como são calculadas a meta, o ritmo e a nota da premiação?",
+    "summary": "De onde sai a meta de cada um, como o ritmo é comparado e como a nota geral é formada.",
+    "steps": [
+      {
+        "title": "Consulte na própria tela",
+        "text": "Passe o mouse no “i” ao lado do indicador, ou toque nele no celular. Aparece a mesma explicação desta página, com os limites que estão valendo hoje."
+      },
+      {
+        "title": "Separe meta original e ajustada",
+        "text": "A original não muda e é a que vale para a premiação. A ajustada mostra o esforço para recuperar o ano."
+      },
+      {
+        "title": "Abra a nota por partes",
+        "text": "Na tabela da premiação, veja a nota de cada parte antes de olhar a nota geral."
+      }
+    ],
+    "example": {
+      "situation": "A pessoa tirou 50 em Vendas, 80 em Atividades, 90 em Registros e 60 em WhatsApp e clareza, com os pesos iniciais.",
+      "action": "Some 50 × 40%, 80 × 20%, 90 × 20% e 60 × 20%: 20 + 16 + 18 + 12.",
+      "result": "A nota geral é 66. Ainda não chega aos 70 pontos do prêmio."
+    },
+    "callout": {
+      "title": "Limites que podem mudar",
+      "text": "Os números desta página são os valores iniciais do sistema. Se o administrador mudou um limite ou um peso nas Configurações, vale o que aparece no “i” da tela."
+    },
+    "related": [
+      "metas-resultados",
+      "configurar-metas",
+      "calculo-equipe"
+    ],
+    "outcome": "Você consegue refazer a conta da meta e da nota de qualquer pessoa."
+  },
+  {
+    "id": "calculo-ia",
+    "category": "calculos",
+    "title": "Como são avaliados os atendimentos pela IA?",
+    "summary": "As contas da tela Atendimento IA: acerto da IA, fluidez da conversa e clareza dos pedidos da equipe.",
+    "steps": [
+      {
+        "title": "Consulte na própria tela",
+        "text": "Passe o mouse no “i” ao lado do indicador, ou toque nele no celular. Aparece a mesma explicação desta página, com os limites que estão valendo hoje."
+      },
+      {
+        "title": "Separe IA e equipe",
+        "text": "O desempenho mede a IA. A clareza mede se o pedido trouxe cliente, o que aconteceu e o próximo passo."
+      }
+    ],
+    "permissions": "Gestor e administrador",
+    "related": [
+      "atendimento-ia",
+      "pedir-ia",
+      "calculo-metas"
+    ],
+    "outcome": "Você sabe se o ajuste é na IA ou na forma de pedir."
+  },
+  {
+    "id": "calculo-rotas",
+    "category": "calculos",
+    "title": "Como o sistema escolhe quem visitar primeiro?",
+    "summary": "A lista de clientes em Rotas é ordenada por pontos. Quanto mais motivos para visitar, mais alto o cliente aparece.",
+    "steps": [
+      {
+        "title": "Consulte na própria tela",
+        "text": "Passe o mouse no “i” ao lado do indicador, ou toque nele no celular. Aparece a mesma explicação desta página, com os limites que estão valendo hoje."
+      },
+      {
+        "title": "Use como sugestão",
+        "text": "A ordem é um ponto de partida. Você escolhe quem entra na rota."
+      }
+    ],
+    "related": [
+      "planejar-rota",
+      "calculo-potencial",
+      "calculo-risco"
+    ],
+    "outcome": "Você entende por que um cliente aparece antes do outro."
   }
 ]

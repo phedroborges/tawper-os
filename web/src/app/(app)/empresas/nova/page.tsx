@@ -11,7 +11,7 @@ import { PlaceSearch } from "@/components/maps/PlaceSearch";
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, Textarea } from "@/components/ui/primitives";
 import { extractLead } from "@/lib/ai";
 import { aiExtractLead } from "@/server/ai/actions";
-import { ACTIVITY_TYPES, CARGOS_SUGERIDOS, influenciaDoPapel, MARCAS, ORIGENS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS } from "@/lib/constants";
+import { isManager, ACTIVITY_TYPES, CARGOS_SUGERIDOS, influenciaDoPapel, MARCAS, ORIGENS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS } from "@/lib/constants";
 import { fmtDate, fromInputDate, relUtil, toInputDate } from "@/lib/dates";
 import { formatCNPJ, formatWhatsApp, isValidCNPJ, isValidEmail, isValidWhatsApp, onlyDigits, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import { formatCEP, isValidCEP, lookupViaCep, normalizeCEP } from "@/lib/cep";
@@ -546,7 +546,7 @@ function NovaEmpresa() {
           <Card className={cn(dups.length ? "border-warn/40" : "")}>
             <CardHeader kicker="O sistema compara nome, CNPJ e telefone" title={dups.length ? `${dups.length} ${dups.length === 1 ? "cadastro parecido" : "cadastros parecidos"}` : "Nenhum cadastro parecido"} />
             <div className="p-4">
-              {dups.length === 0 && <p className="text-[12.5px] text-muted">O sistema verifica nome, CNPJ e telefone em toda a base (inclusive dados importados do Moskit) enquanto você digita.</p>}
+              {dups.length === 0 && <p className="text-[12.5px] text-muted">{isManager(user) ? "O sistema verifica nome, CNPJ e telefone em toda a base (inclusive dados importados do Moskit) enquanto você digita." : "O sistema verifica nome, CNPJ e telefone na sua carteira enquanto você digita. Ao salvar, confere o CNPJ em toda a base."}</p>}
               <div className="space-y-3">
                 {dups.map(({ c, reasons }) => {
                   const deal = currentDealOf(s, c.id);

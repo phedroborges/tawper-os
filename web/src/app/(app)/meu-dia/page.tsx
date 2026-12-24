@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { TypeIcon } from "@/components/crm/crm";
 import { Button, Card, CardHeader, CountUp, Empty, PageHeader, Progress } from "@/components/ui/primitives";
+import { InfoCorner, InfoTip } from "@/components/ui/InfoTip";
+import type { MetricaId } from "@/lib/metricas";
 import { dailyBriefing, type DailyBriefing } from "@/lib/ai";
 import { ALERT_LABEL, alertsOf, byDueAsc, cadastroOfCompany, companiesWithPhone, type AlertType } from "@/lib/selectors";
 import { isManager } from "@/lib/constants";
@@ -40,6 +42,7 @@ function Tile({
   progress,
   onClick,
   href,
+  info,
 }: {
   icon: React.ReactNode;
   label: string;
@@ -49,6 +52,7 @@ function Tile({
   progress?: number;
   onClick?: () => void;
   href?: string;
+  info: MetricaId;
 }) {
   const content = (
     <>
@@ -66,16 +70,20 @@ function Tile({
   const className = cn("block rounded-[10px] border border-line bg-white px-4 py-3.5 text-left shadow-card", (onClick || href) && "lift cursor-pointer hover:border-navy-3/30 active:scale-[0.98]");
   if (href) {
     return (
-      <Link href={href} className={className}>
-        {content}
-      </Link>
+      <InfoCorner id={info}>
+        <Link href={href} className={className}>
+          {content}
+        </Link>
+      </InfoCorner>
     );
   }
   const Comp = onClick ? "button" : "div";
   return (
-    <Comp type={onClick ? "button" : undefined} onClick={onClick} className={className}>
-      {content}
-    </Comp>
+    <InfoCorner id={info}>
+      <Comp type={onClick ? "button" : undefined} onClick={onClick} className={className}>
+        {content}
+      </Comp>
+    </InfoCorner>
   );
 }
 
@@ -302,6 +310,7 @@ export default function MeuDiaPage() {
         <Tile
           icon={<CalendarCheck size={15} />}
           label="Hoje"
+          info="hoje"
           value={hoje.length === 0 && feitasHoje > 0 ? "0 ✓" : hoje.length}
           progress={totalHoje ? (feitasHoje / totalHoje) * 100 : undefined}
           sub={
@@ -316,6 +325,7 @@ export default function MeuDiaPage() {
         <Tile
           icon={<CalendarClock size={15} />}
           label="Atrasadas"
+          info="tarefas_atrasadas"
           value={atrasadas.length}
           tone={atrasadas.length ? "bad" : undefined}
           sub={atrasadas.length ? `a mais antiga é de ${fmtDateShort(atrasadas[0].dueAt)}` : "você está em dia"}
@@ -324,6 +334,7 @@ export default function MeuDiaPage() {
         <Tile
           icon={<MapPin size={15} />}
           label="Visitas nos próximos 7 dias"
+          info="visitas_7"
           value={visitasSemana}
           sub={visitasSemana ? "abrir planejamento em Rotas →" : "ver ou planejar em Rotas →"}
           href="/rotas"
@@ -332,6 +343,7 @@ export default function MeuDiaPage() {
           <Tile
             icon={<Target size={15} />}
             label={meta.personal ? "Minha meta do mês" : "Meta da empresa no mês"}
+            info="meta_empresa"
             value={meta.comecaEm ? "—" : `${meta.alvo > 0 ? Math.round((meta.vendido / meta.alvo) * 100) : 0}%`}
             progress={meta.alvo > 0 ? (meta.vendido / meta.alvo) * 100 : 0}
             sub={meta.comecaEm ? `começa em ${meta.comecaEm.split(" de ")[0]}` : `${moneyShort(meta.vendido)} de ${moneyShort(meta.alvo)} original${meta.ajustada !== meta.alvo ? ` · ajustada ${moneyShort(meta.ajustada)}` : ""}`}
@@ -341,6 +353,7 @@ export default function MeuDiaPage() {
           <Tile
             icon={<CircleAlert size={15} />}
             label="Sem próximo passo"
+            info="sem_proximo_passo"
             value={alerts.filter((a) => a.tipo === "sem_proximo_passo").length}
             tone={alerts.some((a) => a.tipo === "sem_proximo_passo") ? "bad" : undefined}
             sub="contas ativas sem tarefa aberta"
@@ -447,7 +460,9 @@ export default function MeuDiaPage() {
             <Card className="overflow-hidden border-amber-300">
               <div className="px-4 pt-3 pb-2">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[13.5px] font-semibold text-ink">Completar cadastros</span>
+                  <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-ink">
+                    Completar cadastros <InfoTip id="cadastro_minimo" />
+                  </span>
                   <span className="text-[12px] text-muted">
                     {cadastro.total - cadastro.pend.length} de {cadastro.total} completos
                   </span>

@@ -742,6 +742,7 @@ export default function RotasPage() {
           <CardHeader
             kicker={`${candidates.length} conta(s) · ${routeId ? salesRoutes.find((r) => r.id === routeId)?.nome ?? "" : regionFilterLabel(regiao)}${picked?.length ? ` · ${picked.length} selecionada(s)` : ""}`}
             title="Clientes por prioridade de visita"
+            info="ordem_rotas"
             action={
               candidates.length > 0 ? (
                 <Button size="xs" variant="outline" onClick={pickAll}>

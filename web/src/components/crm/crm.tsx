@@ -37,6 +37,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { AIBadge } from "@/components/ai/ai";
 import { Avatar, Badge, Button, Select } from "@/components/ui/primitives";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { FUNNELS, getStage } from "@/lib/constants";
 import { dayDiff, dueState, fmtDateTime, fmtDue } from "@/lib/dates";
 import { daysInStage, stagnationLevel, type Alert, type TimelineItem } from "@/lib/selectors";
@@ -410,7 +411,7 @@ const ALERT_ICON: Record<Alert["tipo"], ReactNode> = {
 };
 
 /** Selo da classe (A/B/C pelo potencial mensal) e da conta foco. Sem potencial, não mostra classe. */
-export function ClasseBadge({ company, showEmpty, className }: { company: Pick<Company, "potencialMensal" | "foco">; showEmpty?: boolean; className?: string }) {
+export function ClasseBadge({ company, showEmpty, info, className }: { company: Pick<Company, "potencialMensal" | "foco">; showEmpty?: boolean; info?: boolean; className?: string }) {
   const cfg = useStore((s) => s.config.carteira);
   const classe = classeOf(company.potencialMensal, cfg);
   if (!classe && !company.foco && !showEmpty) return null;
@@ -438,6 +439,7 @@ export function ClasseBadge({ company, showEmpty, className }: { company: Pick<C
           <Star size={10} className="fill-current" /> foco
         </span>
       )}
+      {info && <InfoTip id="classe" />}
     </span>
   );
 }

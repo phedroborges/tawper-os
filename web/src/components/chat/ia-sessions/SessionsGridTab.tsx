@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Badge, Button, Card, Empty, Progress } from "@/components/ui/primitives";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { fmtAgo } from "@/lib/dates";
 import type { IaSessionBlock } from "@/lib/ia-sessions";
 import type { User } from "@/lib/types";
@@ -163,7 +164,7 @@ export function SessionsGridTab({
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-[6px] border border-line bg-white px-3 py-2.5">
                   <div className="flex items-center justify-between text-[12px]">
-                    <span className="font-medium text-muted">Desempenho da IA</span>
+                    <span className="inline-flex items-center gap-1 font-medium text-muted">Desempenho da IA <InfoTip id="ia_acerto" /></span>
                     <span className="font-semibold tabular-nums text-ink">
                       {formatPct(session.iaScorePct)}
                     </span>
@@ -181,13 +182,13 @@ export function SessionsGridTab({
                   />
                   <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
                     <span>Resp. {formatLatency(session.avgLatencyMs)}</span>
-                    <span>Fluidez {formatPct(session.fluencyScorePct)}</span>
+                    <span className="inline-flex items-center gap-1">Fluidez {formatPct(session.fluencyScorePct)} <InfoTip id="ia_fluidez" /></span>
                   </div>
                 </div>
 
                 <div className="rounded-[6px] border border-line bg-white px-3 py-2.5">
                   <div className="flex items-center justify-between text-[12px]">
-                    <span className="font-medium text-muted">Qualidade do pedido</span>
+                    <span className="inline-flex items-center gap-1 font-medium text-muted">Qualidade do pedido <InfoTip id="ia_clareza" /></span>
                     <span className="font-semibold tabular-nums text-ink">
                       {formatPct(orderScore)}
                     </span>

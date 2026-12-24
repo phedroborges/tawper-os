@@ -162,6 +162,7 @@ export function RegistrosPanel() {
         <CardHeader
           kicker="Disciplina de uso do WhatsApp · clique no vendedor para filtrar"
           title="Quem está reportando"
+          info="sem_registrar"
           action={
             <div className="flex shrink-0 items-center gap-3">
               {who && (

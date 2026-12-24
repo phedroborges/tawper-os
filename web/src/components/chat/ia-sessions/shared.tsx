@@ -4,6 +4,8 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { UserAvatar } from "@/components/crm/crm";
 import { Avatar } from "@/components/ui/primitives";
+import { InfoCorner } from "@/components/ui/InfoTip";
+import type { MetricaId } from "@/lib/metricas";
 import type { InterventionLevel } from "@/lib/ia-sessions";
 import { cn } from "@/lib/utils";
 
@@ -138,6 +140,7 @@ export function PulseCard({
   value,
   valueClass = "text-ink",
   aside,
+  info,
   children,
 }: {
   active: boolean;
@@ -147,26 +150,29 @@ export function PulseCard({
   value: ReactNode;
   valueClass?: string;
   aside: ReactNode;
+  info: MetricaId;
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "rounded-[8px] border bg-white p-3.5 text-left transition hover:border-navy/40",
-        active ? "border-navy ring-1 ring-navy/20" : "border-line",
-      )}
-    >
-      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted">
-        <span>{label}</span>
-        {icon}
-      </div>
-      <div className="mt-1 flex items-baseline gap-2">
-        <span className={cn("text-[24px] font-bold leading-none tabular-nums", valueClass)}>{value}</span>
-        <span className="text-[12px] text-muted">{aside}</span>
-      </div>
-      <div className="mt-1 text-[11.5px] text-muted">{children}</div>
-    </button>
+    <InfoCorner id={info} className="top-auto! bottom-3!">
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          "rounded-[8px] border bg-white p-3.5 text-left transition hover:border-navy/40",
+          active ? "border-navy ring-1 ring-navy/20" : "border-line",
+        )}
+      >
+        <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted">
+          <span>{label}</span>
+          {icon}
+        </div>
+        <div className="mt-1 flex items-baseline gap-2">
+          <span className={cn("text-[24px] font-bold leading-none tabular-nums", valueClass)}>{value}</span>
+          <span className="text-[12px] text-muted">{aside}</span>
+        </div>
+        <div className="mt-1 pr-5 text-[11.5px] text-muted">{children}</div>
+      </button>
+    </InfoCorner>
   );
 }

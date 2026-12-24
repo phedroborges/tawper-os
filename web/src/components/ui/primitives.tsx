@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { cloneElement, isValidElement, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { InfoCorner, InfoTip } from "@/components/ui/InfoTip";
+import type { MetricaId } from "@/lib/metricas";
 import { cn } from "@/lib/utils";
 
 type Variant = "primary" | "dark" | "outline" | "ghost" | "ai" | "subtle" | "danger" | "success";
@@ -105,11 +107,16 @@ export function CountUp({ value }: { value: ReactNode }) {
   return <>{value}</>;
 }
 
-export function CardHeader({ title, kicker, action, className }: { title?: ReactNode; kicker?: ReactNode; action?: ReactNode; className?: string }) {
+export function CardHeader({ title, kicker, action, info, className }: { title?: ReactNode; kicker?: ReactNode; action?: ReactNode; info?: MetricaId; className?: string }) {
   return (
     <div className={cn("flex items-center justify-between gap-3 px-4 py-3", className)}>
       <div className="min-w-0">
-        {title && <h3 className="truncate text-[14.5px] font-semibold text-ink">{title}</h3>}
+        {title && (
+          <div className="flex items-center gap-1.5">
+            <h3 className="truncate text-[14.5px] font-semibold text-ink">{title}</h3>
+            {info && <InfoTip id={info} />}
+          </div>
+        )}
         {kicker && <div className="label mt-0.5 truncate">{kicker}</div>}
       </div>
       {action}
@@ -212,7 +219,26 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
   );
 }
 
-export function Field({ label, hint, required, children, className }: { label: ReactNode; hint?: ReactNode; required?: boolean; children: ReactNode; className?: string }) {
+export function Field({ label, hint, required, info, children, className }: { label: ReactNode; hint?: ReactNode; required?: boolean; info?: MetricaId; children: ReactNode; className?: string }) {
+  const id = useId();
+  // Com o "i", o rótulo aponta para o campo pelo id: um botão dentro do <label> roubaria o clique e o nome do campo.
+  if (info && isValidElement<{ id?: string }>(children)) {
+    return (
+      <div className={cn("block", className)}>
+        <div className="mb-1 flex items-baseline justify-between gap-2 text-[12.5px] font-medium text-ink">
+          <span className="flex items-center gap-1.5">
+            <label htmlFor={children.props.id ?? id}>
+              {label}
+              {required && <span className="ml-0.5 text-brand">*</span>}
+            </label>
+            <InfoTip id={info} />
+          </span>
+          {hint && <span className="text-[11.5px] font-normal text-muted">{hint}</span>}
+        </div>
+        {cloneElement(children, { id: children.props.id ?? id })}
+      </div>
+    );
+  }
   return (
     <label className={cn("block", className)}>
       <Label hint={hint} required={required}>
@@ -283,6 +309,7 @@ export function Stat({
   tone = "neutral",
   icon,
   onClick,
+  info,
   className,
 }: {
   label: string;
@@ -291,28 +318,32 @@ export function Stat({
   tone?: "neutral" | "bad" | "good" | "warn";
   icon?: ReactNode;
   onClick?: () => void;
+  /** Explica a conta no "i" do canto. */
+  info?: MetricaId;
   className?: string;
 }) {
   const valueColor = tone === "bad" ? "text-brand" : tone === "warn" ? "text-warn" : "text-ink";
   const Comp = onClick ? "button" : "div";
   return (
-    <Comp
-      type={onClick ? "button" : undefined}
-      onClick={onClick}
-      className={cn(
-        "rounded-[10px] border border-line bg-white px-4 py-3.5 text-left shadow-card transition",
-        onClick && "lift cursor-pointer hover:border-navy-3/30 active:scale-[0.985]",
-        className,
-      )}
-    >
-      <div className="flex items-center gap-2">
-        {icon && <span className={cn("text-muted", tone === "bad" && "text-brand", tone === "warn" && "text-warn")}>{icon}</span>}
-        <span className="label line-clamp-2 leading-snug">{label}</span>
-      </div>
-      <div className={cn("mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.01em] tabular-nums", valueColor)}>
-        <CountUp value={value} />
-      </div>
-      {sub && <div className="mt-1.5 truncate text-[12px] text-muted">{sub}</div>}
-    </Comp>
+    <InfoCorner id={info}>
+      <Comp
+        type={onClick ? "button" : undefined}
+        onClick={onClick}
+        className={cn(
+          "rounded-[10px] border border-line bg-white px-4 py-3.5 text-left shadow-card transition",
+          onClick && "lift cursor-pointer hover:border-navy-3/30 active:scale-[0.985]",
+          className,
+        )}
+      >
+        <div className="flex items-center gap-2">
+          {icon && <span className={cn("text-muted", tone === "bad" && "text-brand", tone === "warn" && "text-warn")}>{icon}</span>}
+          <span className={cn("label line-clamp-2 leading-snug", info && "pr-4")}>{label}</span>
+        </div>
+        <div className={cn("mt-1.5 text-[24px] leading-none font-semibold tracking-[-0.01em] tabular-nums", valueColor)}>
+          <CountUp value={value} />
+        </div>
+        {sub && <div className="mt-1.5 truncate text-[12px] text-muted">{sub}</div>}
+      </Comp>
+    </InfoCorner>
   );
 }

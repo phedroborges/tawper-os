@@ -28,6 +28,7 @@ import { DraggableWidgetGrid, type DashboardWidgetDef } from "@/components/dashb
 import { IndicadoresComerciais } from "@/components/dashboard/IndicadoresComerciais";
 import { TvModeOverlay } from "@/components/dashboard/TvModeOverlay";
 import { Button, Empty, PageHeader, Segmented, Select, Stat } from "@/components/ui/primitives";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { FUNNELS, isManager, saleLabel } from "@/lib/constants";
 import { operationalUsers } from "@/lib/selectors";
 import { activitiesByType, cumulativeSales, lossesByReason, MONTH_LABELS, salesByMonth, scopeData, sellerDetail, type SellerDetail } from "@/lib/dashboard";
@@ -37,6 +38,7 @@ import { useNow } from "@/lib/hooks";
 import { recordResult, type AgentRecord } from "@/lib/registros";
 import { avgTimeByStage, computeMetrics, dealValue, stageDistribution, type Metric } from "@/lib/selectors";
 import { useCurrentUser, useStore } from "@/lib/store";
+import type { MetricaId } from "@/lib/metricas";
 import type { FunnelId } from "@/lib/types";
 import { useUI } from "@/lib/ui-store";
 import { cn, money, moneyShort } from "@/lib/utils";
@@ -52,17 +54,34 @@ const FAIXAS: [string, number | undefined, number | undefined][] = [
 
 type SortKey = "concluidas" | "noPrazo" | "atrasadas" | "atrasoMedio" | "registros" | "whatsapp" | "diasParado" | "participacao" | "avancos" | "vendido";
 
-const COLUNAS: { key: SortKey; label: string; hint: string }[] = [
-  { key: "concluidas", label: "Concluídas", hint: "Atividades concluídas no período" },
-  { key: "noPrazo", label: "No prazo", hint: "% das concluídas que saíram até a data marcada" },
-  { key: "atrasadas", label: "Atrasadas agora", hint: "Tarefas vencidas hoje: 1 a 3 dias, 4 a 7 e mais de 7" },
-  { key: "atrasoMedio", label: "Atraso médio", hint: "Média de dias de atraso das concluídas fora do prazo" },
-  { key: "registros", label: "Anotações", hint: "Interações de autoria da pessoa, inclusive cobranças. A meta tem outra regra." },
-  { key: "whatsapp", label: "Pelo WhatsApp", hint: "Mensagens ao agente que gravaram algo, no período" },
-  { key: "diasParado", label: "Sem agir há", hint: "Dias desde a última atividade concluída ou registro" },
-  { key: "participacao", label: "Participação", hint: "Parte das atividades concluídas da equipe" },
-  { key: "avancos", label: "Avanços", hint: "Mudanças de etapa no período" },
-  { key: "vendido", label: "Vendido", hint: "Valor vendido no período" },
+/** Explicação de cada indicador de computeMetrics. */
+const INFO: Record<string, MetricaId> = {
+  ativas: "contas_ativas",
+  negociacao: "em_negociacao",
+  ganhos: "ganhos_30",
+  perdas: "perdas_30",
+  propostas: "propostas_abertas",
+  execucao: "execucao_30",
+  atrasadas: "tarefas_atrasadas",
+  conversao: "conversao_90",
+  feitas: "feitas_30",
+  recorrencia: "sem_recompra",
+  semProximo: "sem_proximo_passo",
+  estagnadas: "parada_etapa",
+  dados: "cadastro_minimo",
+};
+
+const COLUNAS: { key: SortKey; label: string; info: MetricaId }[] = [
+  { key: "concluidas", label: "Concluídas", info: "eq_concluidas" },
+  { key: "noPrazo", label: "No prazo", info: "eq_no_prazo" },
+  { key: "atrasadas", label: "Atrasadas agora", info: "eq_atrasadas" },
+  { key: "atrasoMedio", label: "Atraso médio", info: "eq_atraso_medio" },
+  { key: "registros", label: "Anotações", info: "eq_anotacoes" },
+  { key: "whatsapp", label: "Pelo WhatsApp", info: "eq_whatsapp" },
+  { key: "diasParado", label: "Sem agir há", info: "eq_sem_agir" },
+  { key: "participacao", label: "Participação", info: "eq_participacao" },
+  { key: "avancos", label: "Avanços", info: "eq_avancos" },
+  { key: "vendido", label: "Vendido", info: "eq_vendido" },
 ];
 
 export default function DashboardPage() {
@@ -217,7 +236,7 @@ export default function DashboardPage() {
   };
   const tile = (key: string) => {
     const mt = m[key];
-    return <Stat key={key} label={mt.label} value={mt.value} sub={mt.sub} tone={mt.tone} icon={ICONS[key]} onClick={() => drill(mt)} />;
+    return <Stat key={key} label={mt.label} value={mt.value} sub={mt.sub} tone={mt.tone} icon={ICONS[key]} info={INFO[key]} onClick={() => drill(mt)} />;
   };
 
   const defaultPeriod = presetPeriod("30", now);
@@ -231,6 +250,7 @@ export default function DashboardPage() {
     {
       id: "ritmo-meta",
       title: "Ritmo da meta · Mês atual",
+      info: "ritmo_mes",
       subtitle: "Vendido no mês vs. ritmo esperado até hoje",
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -346,14 +366,16 @@ export default function DashboardPage() {
           <div className="grid grid-cols-3 divide-x divide-line/80">
             <div className="pr-3">
               <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-                <TrendingUp size={12} className="text-navy-3" /> Forecast
+                <TrendingUp size={12} className="text-navy-3" /> Forecast <InfoTip id="previsao" />
               </div>
               <div className="mt-1 text-[20px] font-bold tabular-nums text-ink">{insights.priced ? moneyShort(insights.forecast) : insights.openCount ? "Sem valores informados" : "Sem negócios abertos"}</div>
               <div className="mt-0.5 text-[11px] text-muted">{insights.priced} de {insights.openCount} abertos com valor · inclui espera</div>
             </div>
 
             <div className="px-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">Ticket & Ciclo</div>
+              <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                Ticket & Ciclo <InfoTip id="ticket_ciclo" />
+              </div>
               <div className="mt-1 text-[20px] font-bold tabular-nums text-ink">{insights.ticketMedio > 0 ? moneyShort(insights.ticketMedio) : "—"}</div>
               <div className="mt-0.5 text-[11px] text-muted">
                 {insights.avgCycle !== null ? `Ciclo médio ${insights.avgCycle}d` : `${insights.wonCount} vendas no período`}
@@ -362,7 +384,7 @@ export default function DashboardPage() {
 
             <div className="pl-3">
               <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
-                <Activity size={12} className="text-brand" /> Gargalo
+                <Activity size={12} className="text-brand" /> Gargalo <InfoTip id="gargalo" />
               </div>
               <div className="mt-1 truncate text-[15px] font-bold text-ink" title={insights.bottleneck?.stageName}>
                 {insights.bottleneck ? insights.bottleneck.stageName : "Funil limpo"}
@@ -400,26 +422,32 @@ export default function DashboardPage() {
       render: () => (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 min-[1500px]:grid-cols-6">
-            <Stat label="Em negociação" value={m.negociacao.value} sub={m.negociacao.sub} icon={<Handshake size={15} />} onClick={() => drill(m.negociacao)} />
+            <Stat label="Em negociação" value={m.negociacao.value} sub={m.negociacao.sub} icon={<Handshake size={15} />} info="em_negociacao" onClick={() => drill(m.negociacao)} />
             {["ativas", "ganhos", "propostas", "execucao", "atrasadas"].map(tile)}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[8px] border border-line/80 bg-soft/40 px-4 py-2 text-[12.5px]">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
               <span className="text-[10.5px] font-bold uppercase tracking-wider text-muted">Avanço</span>
               {["conversao", "feitas", "recorrencia"].map((k) => (
-                <button key={k} type="button" onClick={() => drill(m[k])} className={cn("flex items-baseline gap-1.5 text-left", "hover:underline")}>
-                  <span className="text-muted">{m[k].label}</span>
-                  <span className="text-[14px] font-semibold text-ink">{m[k].value}</span>
-                </button>
+                <span key={k} className="inline-flex items-center gap-1.5">
+                  <button type="button" onClick={() => drill(m[k])} className="flex items-baseline gap-1.5 text-left hover:underline">
+                    <span className="text-muted">{m[k].label}</span>
+                    <span className="text-[14px] font-semibold text-ink">{m[k].value}</span>
+                  </button>
+                  <InfoTip id={INFO[k]} />
+                </span>
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
               <span className="text-[10.5px] font-bold uppercase tracking-wider text-brand">Risco & Saúde</span>
               {["semProximo", "estagnadas", "dados", "perdas"].map((k) => (
-                <button key={k} type="button" onClick={() => drill(m[k])} className={cn("flex items-baseline gap-1.5 text-left", "hover:underline")}>
-                  <span className="text-muted">{m[k].label}</span>
-                  <span className={cn("text-[14px] font-semibold", m[k].tone === "bad" ? "text-brand" : m[k].tone === "warn" ? "text-warn" : "text-ink")}>{m[k].value}</span>
-                </button>
+                <span key={k} className="inline-flex items-center gap-1.5">
+                  <button type="button" onClick={() => drill(m[k])} className="flex items-baseline gap-1.5 text-left hover:underline">
+                    <span className="text-muted">{m[k].label}</span>
+                    <span className={cn("text-[14px] font-semibold", m[k].tone === "bad" ? "text-brand" : m[k].tone === "warn" ? "text-warn" : "text-ink")}>{m[k].value}</span>
+                  </button>
+                  <InfoTip id={INFO[k]} />
+                </span>
               ))}
             </div>
           </div>
@@ -429,6 +457,7 @@ export default function DashboardPage() {
     {
       id: "heatmap-atividade",
       title: "Constância diária por vendedor (14 dias)",
+      info: "constancia",
       subtitle: "Atividades concluídas e registros no CRM dia a dia",
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -443,6 +472,7 @@ export default function DashboardPage() {
     {
       id: "atencao-imediata",
       title: "Onde agir agora",
+      info: "pendencias",
       subtitle: "Exceções que pedem ação imediata",
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -470,6 +500,7 @@ export default function DashboardPage() {
     {
       id: "vendas-mensais",
       title: "Vendas por mês",
+      info: "vendas_mes",
       subtitle: "Últimos 6 meses · clique na coluna para abrir",
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -496,6 +527,7 @@ export default function DashboardPage() {
     {
       id: "vendido-acumulado",
       title: metaAnual > 0 ? "Vendido acumulado e meta" : "Vendido acumulado no ano",
+      info: "vendido_acumulado",
       subtitle: `Ano de ${now.getFullYear()}`,
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -516,6 +548,7 @@ export default function DashboardPage() {
     {
       id: "funil-etapas",
       title: "Oportunidades por etapa",
+      info: "funil_etapas",
       subtitle: FUNNELS[funnel].subtitulo,
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -564,6 +597,7 @@ export default function DashboardPage() {
     {
       id: "tempo-etapa",
       title: "Tempo médio por etapa (dias)",
+      info: "tempo_etapa",
       subtitle: "Contas que já passaram pela etapa · vermelho = acima do limite",
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -596,6 +630,7 @@ export default function DashboardPage() {
     {
       id: "atividades-perdas",
       title: "Atividades por tipo & Perdas",
+      info: "atividades_perdas",
       subtitle: "Distribuição no período selecionado",
       defaultSize: "md",
       allowedSizes: ["sm", "md", "lg"],
@@ -672,9 +707,12 @@ export default function DashboardPage() {
                 <th className="py-2 pr-3 font-medium">Pessoa</th>
                 {COLUNAS.filter((c) => manager || c.key !== "whatsapp").map((c) => (
                   <th key={c.key} className="px-3 py-2 text-right font-medium" aria-sort={sort === c.key ? "descending" : undefined}>
-                    <button type="button" title={c.hint} onClick={() => setSort(c.key)} className={cn("whitespace-nowrap hover:text-ink", sort === c.key && "font-semibold text-ink underline underline-offset-4")}>
-                      {c.label}
-                    </button>
+                    <span className="inline-flex items-center gap-1">
+                      <button type="button" onClick={() => setSort(c.key)} className={cn("whitespace-nowrap hover:text-ink", sort === c.key && "font-semibold text-ink underline underline-offset-4")}>
+                        {c.label}
+                      </button>
+                      <InfoTip id={c.info} />
+                    </span>
                   </th>
                 ))}
               </tr>
