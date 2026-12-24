@@ -1,0 +1,105 @@
+name: CI — Tawper OS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Typecheck, lint, testes e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Testes unitários (Vitest)
+        run: npm test
+
+      - name: Build de produção (Next.js)
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+  postgres-commands:
+    name: Comandos transacionais em PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Instalar binários do PostgreSQL
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql
+
+      - name: Instalar dependências
+        run: npm ci --no-audit --no-fund
+
+      - name: Rodar suíte em PostgreSQL efêmero
+        run: |
+          PG_BIN="$(find /usr/lib/postgresql -maxdepth 2 -name bin -type d | sort -V | tail -n 1)"
+          export PATH="${PG_BIN}:${PATH}"
+          sh scripts/test-crm-postgres.sh
+
+  security-guards:
+    name: Guardas de segurança e migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Conferir ausência de chave de serviço em Client Components
+        run: |
+          if grep -rl '"use client"' web/src | xargs -r grep -nE 'lib/supabase/admin|SUPABASE_SERVICE_ROLE_KEY|TAWPER_APP_SECRET'; then
+            echo "ERRO: referência a módulo/segredo de servidor detectada em componente cliente."
+            exit 1
+          fi
+
+      - name: Conferir arquivos de migration não vazios e sem .env versionado
+        run: |
+          test -z "$(find supabase/migrations -name '*.sql' -empty)"
+          if git ls-files | grep -E '(^|/)\.env(\.local|\.production)?$'; then
+            echo "ERRO: arquivo .env com segredos versionado no Git."
+            exit 1
+          fi
