@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
 import { resetSnapshotCache } from "@/components/shell/SupabaseBridge";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { useStore } from "@/lib/store";
 
 // Login com Google desligado até o OAuth ser configurado no Supabase.
@@ -46,10 +47,7 @@ function EnterForm() {
   const [busy, setBusy] = useState(false);
   const [busyGoogle, setBusyGoogle] = useState(false);
 
-  const next = useMemo(() => {
-    const value = params.get("next") || "/meu-dia";
-    return value.startsWith("/") ? value : "/meu-dia";
-  }, [params]);
+  const next = useMemo(() => safeNextPath(params.get("next"), "/meu-dia"), [params]);
 
   // Processa retorno do Google OAuth (#access_token=... ou ?code=...)
   useEffect(() => {

@@ -3,6 +3,7 @@ import { withAuditActor } from "@/server/auth/actor-context";
 import { jsonAuthError } from "@/server/auth/http";
 import { requireManager } from "@/server/auth/manager";
 import type { Session } from "@/server/auth/session";
+import { checkRateLimit, rateLimitResponse } from "@/server/security/rate-limit";
 import { handleIaSessionAction, type IaSessionPostBody } from "./actions";
 import { loadDemoIaSessionsPayload, loadLiveIaSessionsPayload } from "./loader";
 
@@ -59,6 +60,12 @@ export async function POST(req: Request) {
     cachedResponseAt = 0;
     return await withAuditActor(activeSession, async () => {
       const body = (await req.json().catch(() => ({}))) as IaSessionPostBody;
+      if (body.action === "auto_evaluate") {
+        const limit = checkRateLimit(`ai:auto-evaluate:${activeSession.userId}`, { limit: 15, windowMs: 10 * 60_000 });
+        if (!limit.allowed) {
+          return rateLimitResponse(limit.retryAfterSec, "Muitas avaliações automáticas em sequência. Aguarde alguns minutos.");
+        }
+      }
       return handleIaSessionAction(body, activeSession);
     });
   } catch (error) {

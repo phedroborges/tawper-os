@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { checkBudgetPdf } from "@/server/proposal-check";
 import { aiConfigured } from "@/server/ai/openai";
 import { jsonAuthError, withSession } from "@/server/auth/http";
+import { checkRateLimit, rateLimitResponse } from "@/server/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -203,7 +204,9 @@ async function readPdfWithAi(bytes: Uint8Array, fileName: string): Promise<Recor
 
 export async function POST(request: Request) {
   try {
-    await withSession(request);
+    const session = await withSession(request);
+    const limit = checkRateLimit(`ai:ler-orcamento:${session.userId}`, { limit: 15, windowMs: 10 * 60_000 });
+    if (!limit.allowed) return rateLimitResponse(limit.retryAfterSec, "Limite temporário de leitura de PDFs atingido. Aguarde um instante.");
     const form = await request.formData();
     const file = form.get("arquivo");
     if (!(file instanceof File)) {

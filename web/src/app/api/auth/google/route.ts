@@ -1,16 +1,17 @@
 import { NextResponse } from "next/server";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getSupabaseAnon } from "@/lib/supabase/anon";
 import { AuthError, createSessionForUser, encodeSession, sessionCookie } from "@/server/auth/session";
 import { invalidateTeam, loadTeam } from "@/server/auth/team";
+import { checkRateLimit, clientIp, rateLimitResponse } from "@/server/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
   const reqUrl = new URL(request.url);
-  const rawNext = reqUrl.searchParams.get("next") || "/meu-dia";
-  const next = rawNext.startsWith("/") ? rawNext : "/meu-dia";
+  const next = safeNextPath(reqUrl.searchParams.get("next"), "/meu-dia");
   // Atrás do proxy do EasyPanel, request.url chega como http://0.0.0.0:4100: use o endereço público.
   const origin = (process.env.APP_PUBLIC_URL || "").replace(/\/$/, "") || reqUrl.origin;
 
@@ -45,6 +46,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const ipLimit = checkRateLimit(`auth:google:ip:${clientIp(request)}`, { limit: 15, windowMs: 15 * 60_000 });
+    if (!ipLimit.allowed) return rateLimitResponse(ipLimit.retryAfterSec);
+
     const body = (await request.json().catch(() => ({}))) as {
       accessToken?: string;
       code?: string;

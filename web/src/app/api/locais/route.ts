@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { searchPlaces } from "@/server/geo/place-search";
+import { checkRateLimit, rateLimitResponse } from "@/server/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -10,7 +11,9 @@ const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s
 /** Procura no mapa um lugar pelo nome. Nada é gravado: quem escolhe o ponto é a pessoa, no cadastro. */
 export async function POST(request: Request) {
   try {
-    await withSession(request);
+    const session = await withSession(request);
+    const limit = checkRateLimit(`geo:locais:${session.userId}`, { limit: 40, windowMs: 5 * 60_000 });
+    if (!limit.allowed) return rateLimitResponse(limit.retryAfterSec, "Muitas buscas de localização em sequência. Aguarde um instante.");
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const nome = text(body.nome, 120);
     if (nome.length < 3) return NextResponse.json({ error: "Digite pelo menos 3 letras do nome." }, { status: 400 });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { sendProofText } from "@/server/integrations/stevo-proof/actions";
+import { checkRateLimit, rateLimitResponse } from "@/server/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,7 +12,9 @@ export const runtime = "nodejs";
  */
 export async function POST(request: Request) {
   try {
-    await withSession(request);
+    const session = await withSession(request);
+    const limit = checkRateLimit(`whatsapp:send-text:${session.userId}`, { limit: 60, windowMs: 60_000 });
+    if (!limit.allowed) return rateLimitResponse(limit.retryAfterSec, "Envio temporariamente limitado. Aguarde alguns segundos.");
     const body = (await request.json().catch(() => null)) as { to?: unknown; text?: unknown } | null;
     if (typeof body?.to !== "string" || typeof body.text !== "string") {
       return NextResponse.json({ error: "Envio inválido." }, { status: 400 });

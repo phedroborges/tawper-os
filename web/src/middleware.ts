@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { applySecurityHeaders, isCsrfOriginAllowed } from "@/lib/http-security";
 
 const SESSION_COOKIE = "tawper_session";
 const REQUEST_ID_RE = /^[a-zA-Z0-9._-]{4,128}$/;
@@ -13,12 +14,16 @@ function resolveRequestId(request: NextRequest): string {
   return crypto.randomUUID();
 }
 
+function finalize(res: NextResponse, requestId: string) {
+  res.headers.set("x-request-id", requestId);
+  applySecurityHeaders(res.headers, process.env.NODE_ENV === "production");
+  return res;
+}
+
 function nextWithRequestId(request: NextRequest, requestId: string) {
   const headers = new Headers(request.headers);
   headers.set("x-request-id", requestId);
-  const res = NextResponse.next({ request: { headers } });
-  res.headers.set("x-request-id", requestId);
-  return res;
+  return finalize(NextResponse.next({ request: { headers } }), requestId);
 }
 
 function isPublic({ pathname, searchParams }: { pathname: string; searchParams: URLSearchParams }) {
@@ -41,22 +46,43 @@ function isPublic({ pathname, searchParams }: { pathname: string; searchParams: 
 
 export function middleware(request: NextRequest) {
   const requestId = resolveRequestId(request);
+
+  if (
+    !isCsrfOriginAllowed({
+      method: request.method,
+      pathname: request.nextUrl.pathname,
+      origin: request.headers.get("origin"),
+      host: request.headers.get("host"),
+      forwardedHost: request.headers.get("x-forwarded-host"),
+      publicUrl: process.env.APP_PUBLIC_URL,
+    })
+  ) {
+    return finalize(
+      NextResponse.json(
+        { error: "Origem da requisição não autorizada.", requestId },
+        { status: 403 },
+      ),
+      requestId,
+    );
+  }
+
   if (!authEnforced() || isPublic(request.nextUrl)) {
     return nextWithRequestId(request, requestId);
   }
   if (!request.cookies.get(SESSION_COOKIE)?.value) {
     if (request.nextUrl.pathname.startsWith("/api/")) {
-      return NextResponse.json(
-        { error: "Faça login para continuar.", requestId },
-        { status: 401, headers: { "x-request-id": requestId } },
+      return finalize(
+        NextResponse.json(
+          { error: "Faça login para continuar.", requestId },
+          { status: 401 },
+        ),
+        requestId,
       );
     }
     const url = request.nextUrl.clone();
     url.pathname = "/entrar";
     url.searchParams.set("next", request.nextUrl.pathname);
-    const res = NextResponse.redirect(url);
-    res.headers.set("x-request-id", requestId);
-    return res;
+    return finalize(NextResponse.redirect(url), requestId);
   }
   return nextWithRequestId(request, requestId);
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { jsonAuthError, withSession } from "@/server/auth/http";
 import { activeMember } from "@/server/auth/team";
 import { MAX_MEDIA_BYTES, sendProofMedia } from "@/server/integrations/stevo-proof/outbound";
+import { checkRateLimit, rateLimitResponse } from "@/server/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -14,6 +15,8 @@ function field(form: FormData, key: string) {
 export async function POST(request: Request) {
   try {
     const session = await withSession(request);
+    const limit = checkRateLimit(`whatsapp:send-media:${session.userId}`, { limit: 20, windowMs: 5 * 60_000 });
+    if (!limit.allowed) return rateLimitResponse(limit.retryAfterSec, "Muitos envios de mídia em sequência. Aguarde um instante.");
     const actor = await activeMember(session.userId);
     if (!actor) throw new Error("Perfil da sessão inválido.");
     let form: FormData;
