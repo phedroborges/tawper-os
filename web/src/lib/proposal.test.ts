@@ -1,7 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PROPOSAL_STANDARD } from "./config";
-import { buildInitialProposalInput, buildProposalPdfBytes, pdfSafeText } from "./proposal";
+import { buildInitialProposalInput, buildProposalPdfBytes, fleetTitle, pdfSafeText, proposalPhone } from "./proposal";
 import { buildTawperPresentationDeck } from "./tawper-presentation";
 import type { Company, Contact, Deal, User } from "./types";
 
@@ -85,10 +85,37 @@ describe("proposal official HTML presentation (9 slides) & ERP PDF merge", () =>
     expect(input.frota.numColhedoras).toBe(22);
     expect(input.frota.marcaFrota).toContain("Case A8800");
     expect(input.vendedor.nome).toBe("Douglas Ferreira");
-    expect(input.vendedor.telefone).toBe("5517981640028");
+    expect(input.vendedor.telefone).toBe("(17) 9 8164-0028");
     expect(input.cliente.destinatarioNome).toBe("Marcelo Prado");
     expect(DEFAULT_PROPOSAL_STANDARD.condicoesPagamento).toContain(input.termos.condicaoPagamento);
     expect(DEFAULT_PROPOSAL_STANDARD.validadesDias).toContain(input.termos.validadeDias);
+  });
+
+  it("não inventa frota quando o cadastro não tem quantidade nem modelo", () => {
+    const company = { ...sampleCompany, colhedoras: undefined, modelos: undefined };
+    const input = buildInitialProposalInput({ company, owner: sampleSeller, standard: DEFAULT_PROPOSAL_STANDARD });
+    const { html } = buildTawperPresentationDeck(input);
+    expect(html).toContain("Frota a levantar em conjunto");
+    expect(html).toContain("a confirmar na visita técnica");
+    expect(html).not.toMatch(/Frota mapeada|Case \/ John Deere/);
+    expect(fleetTitle(5)).toBe("Frota mapeada: 5 máquina(s)");
+  });
+
+  it("não leva as observações internas do cadastro para a proposta", () => {
+    const company = { ...sampleCompany, observacoes: "ANOTACAO INTERNA: conferir na planilha" };
+    const input = buildInitialProposalInput({ company, owner: sampleSeller, standard: DEFAULT_PROPOSAL_STANDARD });
+    expect(JSON.stringify(input)).not.toContain("ANOTACAO INTERNA");
+    expect(buildTawperPresentationDeck(input).html).toContain("Padronização da montagem de conjuntos hidráulicos");
+  });
+
+  it("telefone sai formatado e o link do WhatsApp continua certo, inclusive no DDD 55", () => {
+    expect(proposalPhone("+5517981640028")).toBe("(17) 9 8164-0028");
+    expect(proposalPhone("")).toBe("");
+    const owner = { ...sampleSeller, phone: "+5555981640028" };
+    const { html } = buildTawperPresentationDeck(buildInitialProposalInput({ company: sampleCompany, owner, standard: DEFAULT_PROPOSAL_STANDARD }));
+    expect(html).toContain("https://wa.me/5555981640028");
+    expect(html).toContain("(55) 9 8164-0028");
+    expect(html).not.toContain("((55)");
   });
 
   it("generates strictly 9 presentation slides in PDF without ERP attachment and merges all ERP pages cleanly", async () => {

@@ -5,7 +5,9 @@
 export {
   buildInitialProposalInput,
   defaultSellerEmail,
+  fleetTitle,
   pdfSafeText,
+  proposalPhone,
   type ProposalBudgetMeta,
   type ProposalClientData,
   type ProposalDocumentInput,

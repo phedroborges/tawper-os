@@ -1,4 +1,5 @@
 import { DEFAULT_PROPOSAL_STANDARD, type ProposalStandardConfig } from "../config";
+import { formatWhatsApp } from "../br-ids";
 import { papelRotulo } from "../constants";
 import type { Company, Contact, Deal, User } from "../types";
 
@@ -92,6 +93,16 @@ export function defaultSellerEmail(user?: Pick<User, "name" | "short"> | null): 
   return `${base || "comercial"}@tawper.com.br`;
 }
 
+/** Telefone como o resto da proposta escreve: (17) 9 9125-2896. */
+export function proposalPhone(raw?: string | null): string {
+  return formatWhatsApp(raw).replace(/\) 9(\d{4}-\d{4})$/, ") 9 $1");
+}
+
+/** Sem a quantidade no cadastro (0), a proposta não inventa número. */
+export function fleetTitle(numColhedoras: number): string {
+  return numColhedoras > 0 ? `Frota mapeada: ${numColhedoras} máquina(s)` : "Frota a levantar em conjunto";
+}
+
 export function pdfSafeText(v: string | number | null | undefined): string {
   return String(v ?? "")
     .normalize("NFC")
@@ -144,7 +155,6 @@ export function buildInitialProposalInput(args: {
     contactsList.find((c) => c.whatsapp || c.email) ??
     contactsList[0];
 
-  const colhedoras = Math.max(1, company.colhedoras ?? 10);
   const condicaoDefault =
     standard.condicaoPagamento || standard.condicoesPagamento[0] || DEFAULT_PROPOSAL_STANDARD.condicaoPagamento;
   const freteDefault = standard.frete || standard.opcoesFrete[0] || DEFAULT_PROPOSAL_STANDARD.frete;
@@ -171,13 +181,13 @@ export function buildInitialProposalInput(args: {
       userId: seller?.id || "",
       nome: seller?.name || "Consultor Tawper",
       cargo: seller?.title || (seller ? papelRotulo(seller.role) : "Consultor Comercial"),
-      telefone: seller?.phone || "",
+      telefone: proposalPhone(seller?.phone),
       email: defaultSellerEmail(seller),
       regiao: seller?.regions?.join(" · ") || company.regiao || "",
     },
     frota: {
-      numColhedoras: colhedoras,
-      marcaFrota: company.modelos || "Case / John Deere",
+      numColhedoras: company.colhedoras ?? 0,
+      marcaFrota: company.modelos?.trim() || "a confirmar na visita técnica",
       prensa: company.prensa || "A avaliar em oficina",
       conector: "JIC / ORFS / SAE",
       espiral: "Proteção antichama / alta abrasão",
@@ -186,8 +196,8 @@ export function buildInitialProposalInput(args: {
         company.prensa === "Comodato Tawper"
           ? "Recorrência & Comodato Ativo Tawper"
           : "Venda Direta & Comodato de Estrutura",
+      // As observações do cadastro são anotação interna: nunca entram na proposta.
       gargaloPrincipal:
-        company.observacoes?.trim() ||
         "Padronização da montagem de conjuntos hidráulicos na unidade, redução do tempo de máquina parada por rompimento e rastreabilidade individual HydraSense.",
     },
     orcamento: {

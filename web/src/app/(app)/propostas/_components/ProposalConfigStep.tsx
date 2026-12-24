@@ -249,7 +249,7 @@ export function ProposalConfigStep({
             <div className="grid grid-cols-2 gap-3 text-[12.5px]">
               <div className="rounded-[6px] border border-line/80 bg-soft/40 p-2.5">
                 <div className="text-[10.5px] font-bold text-muted uppercase">Colhedoras / Máquinas</div>
-                <div className="font-bold text-ink">{draft.frota.numColhedoras} unidade(s)</div>
+                <div className="font-bold text-ink">{draft.frota.numColhedoras > 0 ? `${draft.frota.numColhedoras} unidade(s)` : "Não informado"}</div>
               </div>
               <div className="rounded-[6px] border border-line/80 bg-soft/40 p-2.5">
                 <div className="text-[10.5px] font-bold text-muted uppercase">Modelos / Frota</div>
