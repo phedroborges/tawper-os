@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { Fragment, Suspense, useMemo, useState } from "react";
 import { CompanyLink, UserAvatar } from "@/components/crm/crm";
 import { Badge, Button, Card, Checkbox, Empty, LinkButton, PageHeader } from "@/components/ui/primitives";
+import { InfoTip } from "@/components/ui/InfoTip";
+import type { MetricaId } from "@/lib/metricas";
 import { isAdmin, isManager } from "@/lib/constants";
 import { useNow } from "@/lib/hooks";
 import { reportError, useCurrentUser, useStore } from "@/lib/store";
@@ -61,12 +63,12 @@ function RelatorioSemanal() {
     }
   };
 
-  const tiles: [string, string, string][] = [
-    ["Registros", `${t.registros} de ${t.meta}`, "meta da semana"],
-    ["Visitas", String(t.visitas), "registradas"],
-    ["Ligações", String(t.ligacoes), "registradas"],
-    ["Tarefas atrasadas", String(t.atrasadas), "abertas até hoje"],
-    ["Clientes sem registro", `${t.semRegistro} de ${t.carteira}`, "clientes ativos"],
+  const tiles: [string, string, string, MetricaId][] = [
+    ["Registros", `${t.registros} de ${t.meta}`, "meta da semana", "sem_registros"],
+    ["Visitas", String(t.visitas), "registradas", "sem_visitas"],
+    ["Ligações", String(t.ligacoes), "registradas", "sem_visitas"],
+    ["Tarefas atrasadas", String(t.atrasadas), "abertas até hoje", "sem_atrasadas"],
+    ["Clientes sem registro", `${t.semRegistro} de ${t.carteira}`, "clientes ativos", "sem_sem_registro"],
   ];
 
   return (
@@ -96,9 +98,9 @@ function RelatorioSemanal() {
 
       <Card>
         <dl className="grid grid-cols-2 gap-px overflow-hidden bg-line sm:grid-cols-5">
-          {tiles.map(([label, value, sub]) => (
+          {tiles.map(([label, value, sub, info]) => (
             <div key={label} className="bg-white px-4 py-3 first:col-span-2 sm:first:col-span-1">
-              <dt className="text-[12px] text-muted">{label}</dt>
+              <dt className="flex items-center gap-1.5 text-[12px] text-muted">{label} <InfoTip id={info} /></dt>
               <dd className="mt-0.5 text-[20px] leading-tight font-semibold text-ink tabular-nums">{value}</dd>
               <dd className="text-[11.5px] text-muted">{sub}</dd>
             </div>
@@ -114,10 +116,10 @@ function RelatorioSemanal() {
             <thead>
               <tr className="border-b border-line text-left text-[11.5px] tracking-wide text-muted uppercase">
                 <th className="px-4 py-2.5 font-medium">Vendedor</th>
-                <th className="px-3 py-2.5 font-medium">Registros</th>
+                <th className="px-3 py-2.5 font-medium"><span className="inline-flex items-center gap-1">Registros <InfoTip id="sem_registros" /></span></th>
                 <th className="px-3 py-2.5 text-right font-medium">Visitas</th>
                 <th className="px-3 py-2.5 text-right font-medium">Ligações</th>
-                <th className="px-3 py-2.5 text-right font-medium">Clientes</th>
+                <th className="px-3 py-2.5 text-right font-medium"><span className="inline-flex items-center gap-1">Clientes <InfoTip id="sem_clientes" /></span></th>
                 <th className="px-3 py-2.5 text-right font-medium">Tarefas feitas</th>
                 <th className="px-3 py-2.5 text-right font-medium">Atrasadas</th>
                 <th className="px-4 py-2.5 text-right font-medium">Sem registro</th>

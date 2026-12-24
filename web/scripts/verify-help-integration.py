@@ -43,7 +43,7 @@ def verify():
         assert page.url==BASE+'/ajuda'
         assert desktop.get_by_role('link',name='Ajuda',exact=True).get_attribute('class').find('bg-soft')>=0
         assert page.locator('[data-help-center] img, [data-help-center] iframe, [data-help-center] code').count()==0
-        assert page.locator('[data-help-center] .help-article').count()==44
+        assert page.locator('[data-help-center] .help-article').count()==53
         assert page.locator('[data-help-center] .site-header').count()==0
         page.locator('#help-search').fill('confirmar visita')
         page.locator('#result-list a[href="#confirmar-visita"]').click()

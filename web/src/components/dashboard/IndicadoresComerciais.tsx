@@ -4,17 +4,21 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { UserAvatar } from "@/components/crm/crm";
 import { Segmented } from "@/components/ui/primitives";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { budgetUsers, FAIXA_LABEL, faixaRange, indicadoresDoPeriodo, MESES_MIN_LTV, vendasConsolidadas, type FaixaIndicadores, type OrcamentoRca } from "@/lib/indicadores";
+import type { MetricaId } from "@/lib/metricas";
 import { fetchOrcamento } from "@/lib/orcamento-client";
 import { useStore } from "@/lib/store";
 import { cn, moneyShort } from "@/lib/utils";
 
 const pct = (v: number | null) => (v === null ? "—" : `${v >= 0 ? "+" : ""}${Math.round(v * 100).toLocaleString("pt-BR")}%`);
 
-function Tile({ label, value, sub, hint, tone }: { label: string; value: string; sub?: string; hint: string; tone?: "good" | "bad" }) {
+function Tile({ label, value, sub, info, tone }: { label: string; value: string; sub?: string; info: MetricaId; tone?: "good" | "bad" }) {
   return (
-    <div className="rounded-[8px] border border-line bg-white px-3 py-2.5" title={hint}>
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</div>
+    <div className="rounded-[8px] border border-line bg-white px-3 py-2.5">
+      <div className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+        {label} <InfoTip id={info} />
+      </div>
       <div className={cn("mt-0.5 text-[19px] font-bold leading-tight tabular-nums text-ink", tone === "good" && "text-ok", tone === "bad" && "text-brand")}>{value}</div>
       {sub && <div className="mt-0.5 truncate text-[11.5px] text-muted">{sub}</div>}
     </div>
@@ -68,21 +72,21 @@ export function IndicadoresComerciais({ ownerId }: { ownerId?: string }) {
         </Link>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Tile label="Receita" value={moneyShort(geral.receita)} sub={`${geral.vendas} vendas`} hint="Soma das vendas do período: as do funil e as importadas." />
-        <Tile label="Ticket médio" value={geral.vendas ? moneyShort(geral.ticketMedio) : "—"} hint="Receita dividida pelo número de vendas do período." />
-        <Tile label="Clientes novos" value={String(geral.clientesNovos)} sub={`${geral.clientesAtivos} ativos · ${geral.clientesPerdidos} perdidos`} hint="Novo: primeira compra no período. Ativo: comprou nos últimos 180 dias. Perdido: já comprou, mas não há mais de 180 dias." />
-        <Tile label="Orçamento previsto" value={moneyShort(geral.previsto)} hint="Orçamento das competências até o mês atual, mesmo sem venda." />
-        <Tile label="Gasto informado" value={geral.gastoInformado === null ? "—" : moneyShort(geral.gastoInformado)} hint="Soma somente os gastos lançados, inclusive zero." />
-        <Tile label="Custo elegível" value={geral.mesesDeCusto ? moneyShort(geral.custo) : "—"} sub={custoSub} hint="Gasto real do mês informado no orçamento; sem ele, o orçamento do vendedor ou a base geral. Conta a partir do primeiro mês com venda registrada." />
-        <Tile label="CAC" value={geral.cac === null ? "—" : moneyShort(geral.cac)} sub={geral.cac === null ? "sem cliente novo" : "custo por cliente novo"} hint="Custo dos RCAs no período dividido pelos clientes novos do período." />
-        <Tile label="ROI comercial" value={pct(geral.roi)} tone={geral.roi === null ? undefined : geral.roi >= 0 ? "good" : "bad"} sub="sobre a receita" hint="(Receita − custo dos RCAs) ÷ custo dos RCAs. Usa a receita, não a margem." />
+        <Tile label="Receita" value={moneyShort(geral.receita)} sub={`${geral.vendas} vendas`} info="receita" />
+        <Tile label="Ticket médio" value={geral.vendas ? moneyShort(geral.ticketMedio) : "—"} info="ticket_medio" />
+        <Tile label="Clientes novos" value={String(geral.clientesNovos)} sub={`${geral.clientesAtivos} ativos · ${geral.clientesPerdidos} perdidos`} info="clientes_novos" />
+        <Tile label="Orçamento previsto" value={moneyShort(geral.previsto)} info="orcamento_previsto" />
+        <Tile label="Gasto informado" value={geral.gastoInformado === null ? "—" : moneyShort(geral.gastoInformado)} info="gasto_informado" />
+        <Tile label="Custo elegível" value={geral.mesesDeCusto ? moneyShort(geral.custo) : "—"} sub={custoSub} info="custo_elegivel" />
+        <Tile label="CAC" value={geral.cac === null ? "—" : moneyShort(geral.cac)} sub={geral.cac === null ? "sem cliente novo" : "custo por cliente novo"} info="cac" />
+        <Tile label="ROI comercial" value={pct(geral.roi)} tone={geral.roi === null ? undefined : geral.roi >= 0 ? "good" : "bad"} sub="sobre a receita" info="roi" />
         <Tile
           label="LTV (12 meses)"
           value={geral.ltv === null ? "—" : moneyShort(geral.ltv)}
           sub={geral.ltv === null ? `a partir de ${MESES_MIN_LTV} meses de venda` : `${geral.mesesHistorico} meses de histórico`}
-          hint="Quanto um cliente comprador rende em 12 meses, pela média do histórico de vendas. Considera meses decorridos desde a primeira venda da base, inclusive meses sem venda."
+          info="ltv"
         />
-        <Tile label="LTV ÷ CAC" value={geral.ltv !== null && geral.cac ? `${(geral.ltv / geral.cac).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}x` : "—"} hint="Quantas vezes o cliente paga o custo de trazê-lo. Acima de 3x é saudável." />
+        <Tile label="LTV ÷ CAC" value={geral.ltv !== null && geral.cac ? `${(geral.ltv / geral.cac).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}x` : "—"} info="ltv_cac" />
       </div>
       {porVendedor.length > 0 && (
         <div className="min-h-0 overflow-x-auto">

@@ -5,6 +5,9 @@ import base64,json,re,subprocess
 
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent.parent
+METRICAS=json.loads((ROOT/'web/src/content/metricas.json').read_text(encoding='utf-8'))
+# Valores iniciais (web/src/lib/carteira.ts e goals.ts). Um teste confere que são os mesmos.
+PADRAO=json.loads((HERE/'valores-padrao.json').read_text(encoding='utf-8'))
 CATEGORIES={
  'primeiros-passos':('Primeiros passos','Entenda a rotina, sua conta e os perfis de acesso.','<path d="M3 10 12 3l9 7v10H3Z"/><path d="M9 20v-7h6v7"/>'),
  'clientes':('Clientes e contatos','Cadastre, encontre e entenda cada relacionamento.','<path d="M4 21V4h11v17M15 9h5v12M8 8h3M8 12h3M8 16h3M2 21h20"/>'),
@@ -13,6 +16,7 @@ CATEGORIES={
  'propostas':('Propostas','Prepare o documento, envie e acompanhe o retorno.','<path d="M14 3H5v18h14V8Zm0 0v5h5M8 12h8M8 16h6"/>'),
  'rotas':('Rotas','Planeje deslocamentos e confira a agenda de campo.','<circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h8a4 4 0 0 1 0 8H9a4 4 0 0 0 0 8h8"/>'),
  'metas-gestao':('Metas, Painel e Gestão','Interprete resultados e transforme alertas em ações.','<path d="M4 4v16h17M8 16v-4m5 4V7m5 9V4"/>'),
+ 'calculos':('Como é calculado','Entenda de onde sai cada número do sistema.','<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>'),
  'ia-whatsapp':('IA e WhatsApp','Peça registros, confirme visitas e acompanhe respostas.','<path d="M21 11a8 8 0 0 1-8 8H7l-5 3 2-6a8 8 0 1 1 17-5Z"/><path d="M8 10h8m-8 4h5"/>'),
  'administracao':('Administração','Configure o processo, a equipe e a qualidade do atendimento.','<circle cx="12" cy="12" r="3"/><path d="m9 3-1 3-3 1-2 5 2 5 3 1 1 3h6l1-3 3-1 2-5-2-5-3-1-1-3Z"/>'),
  'solucionar':('Resolver uma dificuldade','Confira filtros, resultados e como pedir ajuda.','<circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 4h.01"/>'),
@@ -22,6 +26,14 @@ def icon(category):
  return '<svg viewBox="0 0 24 24" aria-hidden="true">'+CATEGORIES[category][2]+'</svg>'
 def arrow():
  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>'
+def calculos(article_id):
+ """Contas do artigo: a mesma fonte do "i" das telas, com os limites iniciais do sistema."""
+ linhas=[]
+ for m in METRICAS.values():
+  if m['artigo']!=article_id:continue
+  texto=lambda t:escape(re.sub(r'\{(\w+)\}',lambda x:PADRAO[x.group(1)],t))
+  linhas.append('<h3>'+texto(m['titulo'])+'</h3><p>'+texto(m['oque'])+'</p><ul>'+''.join('<li>'+texto(c)+'</li>' for c in m['como'])+'</ul>'+('<p><small>'+texto(m['nota'])+'</small></p>' if m.get('nota') else ''))
+ return ''.join(linhas)
 def uri(path,mime):
  return 'data:'+mime+';base64,'+base64.b64encode(path.read_bytes()).decode()
 def heading(id,key,title):
@@ -38,6 +50,7 @@ def build():
  for article in articles:
   assert article['category'] in CATEGORIES
   assert all(id in by_id for id in article.get('related',[]))
+ assert {m['artigo'] for m in METRICAS.values()}=={a['id'] for a in articles if a['category']=='calculos'}
  logo=uri(ROOT/'web/public/brand/tawper-logo.png','image/png')
  fonts=''
  for weight in [400,500,600,700]:
@@ -59,6 +72,7 @@ def build():
   if a.get('comparison'):
    body+='<div class="comparison">'+''.join('<div class="comparison-card"><h3>'+escape(x['title'])+'</h3><p>'+escape(x['text'])+'</p></div>' for x in a['comparison'])+'</div>'
   for journey in a.get('journeys',[]):body+=flow(journey['items'],journey['title'])
+  if a['category']=='calculos':body+=heading(id,'contas','Como cada número é calculado')+'<div class="calculos">'+calculos(id)+'</div>'
   body+=heading(id,'passos','Como fazer')+'<ol class="step-list">'+''.join('<li class="step"><span class="step-number">'+str(i+1)+'</span><div><h3>'+escape(s['title'])+'</h3><p>'+escape(s['text'])+'</p></div></li>' for i,s in enumerate(a['steps']))+'</ol>'
   if a.get('table'):
    t=a['table'];body+=heading(id,'referencia','Consulte durante o uso')+'<div class="table-wrap"><table><thead><tr>'+''.join('<th scope="col">'+escape(x)+'</th>' for x in t['headers'])+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+escape(x)+'</td>' for x in row)+'</tr>' for row in t['rows'])+'</tbody></table></div>'

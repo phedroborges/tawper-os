@@ -11,6 +11,7 @@ import { PinPicker } from "@/components/maps/PinPicker";
 import { PlaceSearch } from "@/components/maps/PlaceSearch";
 import { Modal } from "@/components/ui/overlay";
 import { Button, Checkbox, Field, Input, Select, Textarea } from "@/components/ui/primitives";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { formatCNPJ, formatCPF, formatWhatsApp, isValidCNPJ, isValidEmail, isValidWhatsApp, storedCNPJ, storedWhatsApp } from "@/lib/br-ids";
 import { formatCEP, isValidCEP, lookupViaCep, normalizeCEP } from "@/lib/cep";
 import { CARGOS_SUGERIDOS, geoLabel, influenciaDoPapel, isManager, isMuriloLouis, JA_COMPRA, MARCAS, PAPEIS, PAPEL_GUIA, papelRotulo, PRENSAS, RAMOS, placeOf } from "@/lib/constants";
@@ -406,6 +407,7 @@ export function EditCompanyModal({ companyId, queue }: { companyId: string; queu
         </Field>
         <Field
           label="Potencial mensal (R$)"
+          info="potencial"
           hint={classeAtual ? `${CLASSE_LABEL[classeAtual]} · ${classeRegra(s.config.carteira)}` : classeRegra(s.config.carteira)}
         >
           <MoneyInput
@@ -623,6 +625,12 @@ export function DrillModal({ title, subtitle, companyIds, rows }: { rows?: impor
   return (
     <Modal onClose={close} size="lg" kicker="Registros que formam este número" title={title}>
       {subtitle && <p className="-mt-1 mb-3 text-[12.5px] text-muted">{subtitle}</p>}
+      {list.length > 0 && (
+        <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
+          <span className="inline-flex items-center gap-1">Cadastro mínimo <InfoTip id="cadastro_minimo" /></span>
+          <span className="inline-flex items-center gap-1">Qualidade ampliada <InfoTip id="qualidade_ampliada" /></span>
+        </p>
+      )}
       <div className="overflow-hidden rounded-[6px] border border-line">
         {list.length === 0 && <div className="px-4 py-10 text-center text-[13px] text-muted">Nenhum registro compõe este número agora.</div>}
         {list.map((c) => {

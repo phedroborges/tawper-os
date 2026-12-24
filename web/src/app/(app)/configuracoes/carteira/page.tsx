@@ -5,6 +5,7 @@ import { useSaveConfig } from "@/lib/use-save-config";
 import { useMemo, useState } from "react";
 import { Button, Card, Field, Input, PageHeader } from "@/components/ui/primitives";
 import { MoneyInput } from "@/components/ui/money-input";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { classeOf, classeRegra, parseCarteira, type CarteiraConfig } from "@/lib/carteira";
 import { validateConfig } from "@/lib/validate-config";
 import { isAdmin } from "@/lib/constants";
@@ -59,13 +60,13 @@ export default function CarteiraConfigPage() {
       <PageHeader title="Carteira" subtitle="A classe de cada cliente sai do potencial mensal do cadastro. Conta foco é o cliente que o vendedor não pode deixar sem contato." />
       <Card className="mb-5 p-4">
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Classe A a partir de (R$/mês)">
+          <Field label="Classe A a partir de (R$/mês)" info="classe">
             <MoneyInput disabled={!admin} value={f.classeA} onValueChange={(v) => setF((x) => ({ ...x, classeA: Math.round(v ?? 0) }))} />
           </Field>
           <Field label="Classe B a partir de (R$/mês)" hint="abaixo disso é C">
             <MoneyInput disabled={!admin} value={f.classeB} onValueChange={(v) => setF((x) => ({ ...x, classeB: Math.round(v ?? 0) }))} />
           </Field>
-          <Field label="Conta foco: prazo sem contato (dias)">
+          <Field label="Conta foco: prazo sem contato (dias)" info="conta_foco">
             <Input inputMode="numeric" disabled={!admin} value={f.focoDias || ""} onChange={(e) => setF((x) => ({ ...x, focoDias: dias(e.target.value) }))} />
           </Field>
         </div>
@@ -79,7 +80,9 @@ export default function CarteiraConfigPage() {
         )}
       </Card>
       <Card className="p-4">
-        <div className="label mb-2">Carteira ativa com estes limites</div>
+        <div className="label mb-2 flex items-center gap-1.5">
+          Carteira ativa com estes limites <InfoTip id="classe" />
+        </div>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
           {[
             ["A", dist.A],

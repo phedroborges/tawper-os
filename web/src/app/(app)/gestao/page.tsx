@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { AlertRow, UserAvatar, userName } from "@/components/crm/crm";
 import { Modal } from "@/components/ui/overlay";
 import { Button, Card, CardHeader, Empty, Input, Progress } from "@/components/ui/primitives";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { isManager } from "@/lib/constants";
 import { fmtAgo, fmtDateTime } from "@/lib/dates";
 import { useNow } from "@/lib/hooks";
@@ -133,24 +134,25 @@ export default function GestaoPage() {
           <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-white px-3 py-1.5 text-[12px]">
             <div>
               <span className="text-muted">Pendências:</span>{" "}
-              <span className="font-bold text-ink">{alerts.length}</span>
+              <span className="font-bold text-ink">{alerts.length}</span> <InfoTip id="pendencias" />
             </div>
             <span className="h-3 w-px bg-line" />
             <div>
               <span className="text-muted">Atrasos:</span>{" "}
-              <span className={cn("font-bold", atrasosCount > 0 ? "text-brand" : "text-ok")}>{atrasosCount}</span>
+              <span className={cn("font-bold", atrasosCount > 0 ? "text-brand" : "text-ok")}>{atrasosCount}</span> <InfoTip id="tarefas_atrasadas" />
             </div>
             <span className="h-3 w-px bg-line" />
             <div>
               <span className="text-muted">Execução (30d):</span>{" "}
               <span className={cn("font-bold", execution.tone === "good" ? "text-ok" : execution.tone === "warn" ? "text-warn" : "text-ink")}>
                 {execution.value}
-              </span>
+              </span>{" "}
+              <InfoTip id="execucao_30" />
             </div>
             <span className="h-3 w-px bg-line" />
             <div>
               <span className="text-muted">Ganhos 30d:</span>{" "}
-              <span className="font-bold text-ink">{metrics.ganhos.value}</span>
+              <span className="font-bold text-ink">{metrics.ganhos.value}</span> <InfoTip id="ganhos_30" />
             </div>
           </div>
 
@@ -177,7 +179,7 @@ export default function GestaoPage() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-brand">
                     <AlertTriangle size={12} />
-                    Foco de cobrança
+                    Foco de cobrança <InfoTip id="foco_cobranca" />
                   </div>
                   <div className="truncate text-[14px] font-bold text-ink">{pulse.focus.st.user.name}</div>
                   <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px]">
@@ -215,7 +217,7 @@ export default function GestaoPage() {
         {/* 2. Comprometimento visual (líder vs quem precisa de apoio) */}
         <Card className="flex flex-col justify-center px-3.5 py-2.5">
           <div className="mb-1.5 flex items-center justify-between text-[10.5px] font-bold uppercase tracking-wider text-muted">
-            <span>Comprometimento · no prazo</span>
+            <span className="inline-flex items-center gap-1">Comprometimento · no prazo <InfoTip id="execucao_30" /></span>
             <span className={cn("text-[12px]", execution.tone === "good" ? "text-ok" : execution.tone === "warn" ? "text-warn" : "text-ink")}>
               {execution.sub}
             </span>
@@ -280,21 +282,21 @@ export default function GestaoPage() {
         <Card className="grid grid-cols-3 divide-x divide-line/80 px-2 py-2.5">
           <div className="flex flex-col justify-center px-2">
             <div className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-muted">
-              <CheckCircle2 size={11} className="text-navy-3" /> Feitas
+              <CheckCircle2 size={11} className="text-navy-3" /> Feitas <InfoTip id="feitas_30" />
             </div>
             <div className="mt-0.5 text-[20px] font-bold leading-tight tabular-nums text-ink">{pulse.totalFeitas}</div>
             <div className="text-[10.5px] text-muted">atividades 30d</div>
           </div>
           <div className="flex flex-col justify-center px-2.5">
             <div className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-muted">
-              <TrendingUp size={11} className="text-navy-3" /> Avanços
+              <TrendingUp size={11} className="text-navy-3" /> Avanços <InfoTip id="eq_avancos" />
             </div>
             <div className="mt-0.5 text-[20px] font-bold leading-tight tabular-nums text-ink">{pulse.totalAvancos}</div>
             <div className="text-[10.5px] text-muted">de etapa</div>
           </div>
           <div className="flex flex-col justify-center px-2.5">
             <div className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wider text-ok">
-              <Trophy size={11} /> Ganhos
+              <Trophy size={11} /> Ganhos <InfoTip id="ganhos_30" />
             </div>
             <div className="mt-0.5 text-[20px] font-bold leading-tight tabular-nums text-ok">{pulse.totalGanhos}</div>
             <div className="truncate text-[10.5px] font-semibold text-ink">
@@ -311,6 +313,7 @@ export default function GestaoPage() {
           <CardHeader
             kicker={`${list.length} de ${alerts.length} pendências`}
             title="Fila de exceções"
+            info="pendencias"
             action={
               <div className="flex items-center gap-2">
                 {selectedOwnerName && (
@@ -386,6 +389,7 @@ export default function GestaoPage() {
           <CardHeader
             kicker="Execução × resultado · 30 dias"
             title="Quem está executando o processo"
+            info="execucao_30"
             action={
               selectedOwnerName ? (
                 <button
@@ -480,7 +484,12 @@ export default function GestaoPage() {
             })}
           </div>
           <div className="shrink-0 border-t border-line/70 px-4 py-2 text-[11px] text-muted">
-            Taxa de execução = atividades concluídas no prazo ÷ atividades que venceram no período.
+            <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="inline-flex items-center gap-1">Execução <InfoTip id="execucao_30" /></span>
+              <span className="inline-flex items-center gap-1">Cadastro % <InfoTip id="cadastros_completos" /></span>
+              <span className="inline-flex items-center gap-1">Avanços <InfoTip id="eq_avancos" /></span>
+              <span className="inline-flex items-center gap-1">Sem próximo passo <InfoTip id="sem_proximo_passo" /></span>
+            </span>
           </div>
         </Card>
       </div>

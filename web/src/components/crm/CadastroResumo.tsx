@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, ClipboardCheck } from "lucide-react";
+import { InfoTip } from "@/components/ui/InfoTip";
 import type { cadastroOf } from "@/lib/cadastro";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +17,7 @@ export function CadastroResumo({ cad, action, compact, className }: { cad: Cad; 
           {cad.complete ? <Check size={15} /> : <ClipboardCheck size={15} />}
           {cad.complete ? "Cadastro completo" : `Cadastro ${cad.done} de ${cad.total}`}
         </span>
+        <InfoTip id="cadastro_minimo" />
         <div className="h-1.5 min-w-24 flex-1 overflow-hidden rounded-full bg-white">
           <div className={cn("h-full rounded-full", cad.complete ? "bg-ok" : "bg-amber-500")} style={{ width: `${pct}%` }} />
         </div>
