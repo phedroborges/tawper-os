@@ -2,18 +2,29 @@ import { NextResponse } from "next/server";
 import { getSupabaseAnon } from "@/lib/supabase/anon";
 import { AuthError, createSessionForUser, encodeSession, sessionCookie } from "@/server/auth/session";
 import { loadTeam } from "@/server/auth/team";
+import { checkRateLimit, clientIp, rateLimitResponse } from "@/server/security/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
+    const ipLimit = checkRateLimit(`auth:login:ip:${clientIp(request)}`, { limit: 10, windowMs: 15 * 60_000 });
+    if (!ipLimit.allowed) {
+      return rateLimitResponse(ipLimit.retryAfterSec, "Muitas tentativas de login. Aguarde alguns minutos para tentar novamente.");
+    }
+
     const body = (await request.json()) as { email?: string; password?: string };
     const email = String(body.email ?? "")
       .trim()
       .toLowerCase();
     const password = String(body.password ?? "");
     if (!email || !password) throw new AuthError("Informe e-mail e senha.");
+
+    const emailLimit = checkRateLimit(`auth:login:email:${email}`, { limit: 8, windowMs: 15 * 60_000 });
+    if (!emailLimit.allowed) {
+      return rateLimitResponse(emailLimit.retryAfterSec, "Muitas tentativas para este e-mail. Aguarde alguns minutos.");
+    }
 
     const auth = getSupabaseAnon();
     const signed = await auth.auth.signInWithPassword({ email, password });

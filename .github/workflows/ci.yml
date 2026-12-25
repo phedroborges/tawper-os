@@ -103,3 +103,6 @@ jobs:
             echo "ERRO: arquivo .env com segredos versionado no Git."
             exit 1
           fi
+
+      - name: Auditar dependências de produção (alta/crítica)
+        run: npm --prefix web audit --omit=dev --audit-level=high
